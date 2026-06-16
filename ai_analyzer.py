@@ -8,8 +8,12 @@ GPU memory is managed carefully: LLaVA and Whisper never run simultaneously.
 """
 
 import base64
+import importlib.util
 import json
 import re
+import shutil
+import subprocess
+import sys
 import requests
 import numpy as np
 from pathlib import Path
@@ -46,10 +50,77 @@ def check_ollama(required_model: str = "llava") -> tuple:
 
 
 def check_ffmpeg() -> tuple:
-    import shutil
     if shutil.which("ffmpeg"):
         return True, "ffmpeg found"
     return False, "ffmpeg not installed or not on PATH"
+
+
+def get_system_report() -> dict:
+    """Return dependency and GPU details for onboarding/status screens."""
+    ffmpeg_ok, ffmpeg_msg = check_ffmpeg()
+    ollama_ok, ollama_msg = check_ollama()
+    packages = {
+        "customtkinter": "customtkinter",
+        "Pillow": "PIL",
+        "openai-whisper": "whisper",
+        "requests": "requests",
+        "sentence-transformers": "sentence_transformers",
+        "numpy": "numpy",
+        "torch": "torch",
+    }
+
+    package_status = []
+    for display, module in packages.items():
+        package_status.append({
+            "name": display,
+            "ok": importlib.util.find_spec(module) is not None,
+        })
+
+    gpu = {
+        "available": False,
+        "name": "No CUDA GPU detected",
+        "vram_gb": "",
+        "source": "",
+    }
+    try:
+        import torch
+        if torch.cuda.is_available():
+            props = torch.cuda.get_device_properties(0)
+            gpu = {
+                "available": True,
+                "name": props.name,
+                "vram_gb": f"{props.total_memory / (1024 ** 3):.1f} GB",
+                "source": "PyTorch CUDA",
+            }
+    except Exception:
+        pass
+
+    if not gpu["available"] and shutil.which("nvidia-smi"):
+        try:
+            out = subprocess.check_output([
+                "nvidia-smi",
+                "--query-gpu=name,memory.total",
+                "--format=csv,noheader,nounits",
+            ], timeout=5, stderr=subprocess.DEVNULL, text=True)
+            first = out.strip().splitlines()[0]
+            name, mem_mb = [p.strip() for p in first.split(",", 1)]
+            gpu = {
+                "available": True,
+                "name": name,
+                "vram_gb": f"{float(mem_mb) / 1024:.1f} GB",
+                "source": "nvidia-smi",
+            }
+        except Exception:
+            pass
+
+    return {
+        "python": sys.version.split()[0],
+        "executable": sys.executable,
+        "gpu": gpu,
+        "ffmpeg": {"ok": ffmpeg_ok, "message": ffmpeg_msg},
+        "ollama": {"ok": ollama_ok, "message": ollama_msg},
+        "packages": package_status,
+    }
 
 
 # ── LLaVA frame analysis ──────────────────────────────────────────────────────
@@ -67,7 +138,15 @@ def analyze_frame(image_path: str, prompt: str, model: str = DEFAULT_MODEL) -> d
             "prompt":     prompt,
             "images":     [img_b64],
             "stream":     False,
+            "format":     "json",
             "keep_alive": "30m",   # keep model hot during indexing phase
+            "options": {
+                "temperature": 0,
+                "top_p": 0.1,
+                "top_k": 10,
+                "repeat_penalty": 1.15,
+                "num_ctx": 2048,
+            },
         }, timeout=180)
 
         if res.status_code != 200:
@@ -89,10 +168,24 @@ def _parse_llava_response(text: str) -> dict:
     fields = [
         "GAME", "SCENE", "ACTION", "CHARACTER", "LOCATION",
         "ONSCREEN_TEXT", "ROUND_INFO", "UI_ELEMENTS",
-        "COLORS", "EMOTION", "NOTABLE", "TAGS",
+        "COLORS", "EMOTION", "NOTABLE", "CONFIDENCE", "TAGS",
     ]
     result = {f.lower(): "" for f in fields}
     result["raw"] = text
+
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            lower = {str(k).lower(): v for k, v in parsed.items()}
+            for field in fields:
+                key = field.lower()
+                value = lower.get(key, "")
+                if isinstance(value, list):
+                    value = ", ".join(str(v).strip() for v in value if str(v).strip())
+                result[key] = str(value).strip()
+            return result
+    except Exception:
+        pass
 
     for line in text.strip().splitlines():
         line = line.strip()

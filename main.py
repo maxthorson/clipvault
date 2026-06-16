@@ -244,6 +244,127 @@ class DebugWindow(ctk.CTkToplevel):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+#  Onboarding Window
+# ══════════════════════════════════════════════════════════════════════════════
+
+class OnboardingWindow(ctk.CTkToplevel):
+    def __init__(self, parent, on_saved):
+        super().__init__(parent)
+        self.title("ClipVault — First Run Setup")
+        self.geometry("720x620")
+        self.minsize(640, 560)
+        self.configure(fg_color=BG)
+        self.grab_set()
+        self.on_saved = on_saved
+        self.status_labels = {}
+
+        ctk.CTkLabel(self, text="ClipVault Setup", font=FONT_H1,
+                      text_color=TEXT).pack(padx=24, pady=(22, 4), anchor="w")
+        ctk.CTkLabel(
+            self,
+            text="Check your local AI/video dependencies, then choose the folder ClipVault should index.",
+            font=FONT_SM, text_color=MUTED, wraplength=660, justify="left"
+        ).pack(padx=24, pady=(0, 16), anchor="w")
+
+        body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=24, pady=(0, 12))
+        body.grid_columnconfigure(0, weight=1)
+
+        self.system_panel = ctk.CTkFrame(body, fg_color=SIDEBAR, corner_radius=8,
+                                         border_width=1, border_color=BORDER)
+        self.system_panel.grid(row=0, column=0, sticky="ew")
+        self.system_panel.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(self.system_panel, text="System", font=FONT_H3,
+                      text_color=ACCENT2).grid(row=0, column=0, columnspan=2,
+                                               padx=16, pady=(14, 8), sticky="w")
+        self._status_row("gpu", "GPU", "Checking...", 1)
+        self._status_row("python", "Python", "Checking...", 2)
+        self._status_row("ffmpeg", "ffmpeg", "Checking...", 3)
+        self._status_row("ollama", "Ollama", "Checking...", 4)
+        self._status_row("packages", "Python packages", "Checking...", 5)
+
+        folder_panel = ctk.CTkFrame(body, fg_color=SIDEBAR, corner_radius=8,
+                                    border_width=1, border_color=BORDER)
+        folder_panel.grid(row=1, column=0, sticky="ew", pady=(14, 0))
+        folder_panel.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(folder_panel, text="Clip Folder", font=FONT_H3,
+                      text_color=ACCENT2).grid(row=0, column=0, columnspan=2,
+                                               padx=16, pady=(14, 8), sticky="w")
+        self.dir_entry = ctk.CTkEntry(folder_panel, font=FONT_LBL, fg_color=CARD,
+                                      border_color=BORDER, text_color=TEXT, height=38)
+        existing = db.get_setting("clips_dir", "")
+        if existing:
+            self.dir_entry.insert(0, existing)
+        self.dir_entry.grid(row=1, column=0, padx=(16, 8), pady=(0, 16), sticky="ew")
+        ctk.CTkButton(folder_panel, text="Browse...", width=100, height=38,
+                       fg_color=BORDER, hover_color=CARD,
+                       command=self._browse_dir).grid(row=1, column=1, padx=(0, 16),
+                                                      pady=(0, 16))
+
+        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons.pack(fill="x", padx=24, pady=(0, 18))
+        ctk.CTkButton(buttons, text="Skip for now", fg_color="transparent",
+                       hover_color=BORDER, border_width=1, border_color=BORDER,
+                       text_color=MUTED, width=130, height=38,
+                       command=self.destroy).pack(side="left")
+        ctk.CTkButton(buttons, text="Save and Start", fg_color=ACCENT,
+                       hover_color="#6040e0", width=150, height=38,
+                       command=self._save).pack(side="right")
+
+        threading.Thread(target=self._load_report, daemon=True).start()
+
+    def _status_row(self, key, label, value, row):
+        ctk.CTkLabel(self.system_panel, text=label, font=FONT_LBL,
+                      text_color=MUTED).grid(row=row, column=0, padx=16, pady=5, sticky="w")
+        lbl = ctk.CTkLabel(self.system_panel, text=value, font=FONT_LBL,
+                            text_color=MUTED, anchor="w", justify="left", wraplength=470)
+        lbl.grid(row=row, column=1, padx=(0, 16), pady=5, sticky="ew")
+        self.status_labels[key] = lbl
+
+    def _load_report(self):
+        report = ai.get_system_report()
+        self.after(0, lambda: self._render_report(report))
+
+    def _render_report(self, report):
+        gpu = report["gpu"]
+        gpu_text = f"{gpu['name']} ({gpu['vram_gb']}, {gpu['source']})" if gpu["available"] else gpu["name"]
+        self.status_labels["gpu"].configure(
+            text=gpu_text, text_color=SUCCESS if gpu["available"] else WARN)
+        self.status_labels["python"].configure(
+            text=f"{report['python']} at {report['executable']}", text_color=SUCCESS)
+        self.status_labels["ffmpeg"].configure(
+            text=report["ffmpeg"]["message"],
+            text_color=SUCCESS if report["ffmpeg"]["ok"] else DANGER)
+        self.status_labels["ollama"].configure(
+            text=report["ollama"]["message"],
+            text_color=SUCCESS if report["ollama"]["ok"] else DANGER)
+        missing = [p["name"] for p in report["packages"] if not p["ok"]]
+        if missing:
+            self.status_labels["packages"].configure(
+                text="Missing: " + ", ".join(missing), text_color=DANGER)
+        else:
+            self.status_labels["packages"].configure(text="All required packages found", text_color=SUCCESS)
+
+    def _browse_dir(self):
+        path = filedialog.askdirectory(title="Select your clips folder")
+        if path:
+            self.dir_entry.delete(0, "end")
+            self.dir_entry.insert(0, path)
+
+    def _save(self):
+        clips_dir = self.dir_entry.get().strip()
+        if not clips_dir or not Path(clips_dir).exists():
+            messagebox.showerror("ClipVault", "Choose an existing clips folder before continuing.")
+            return
+        db.set_setting("clips_dir", clips_dir)
+        db.set_setting("onboarding_complete", "1")
+        self.destroy()
+        self.on_saved()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 #  Clip Card Widget
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -389,6 +510,7 @@ class ClipVaultApp(ctk.CTk):
         self._refresh_stats()
         self._check_system_status()
         self._load_browse(reset=True)
+        self.after(300, self._maybe_show_onboarding)
 
     # ── Layout ────────────────────────────────────────────────────────────────
 
@@ -451,7 +573,10 @@ class ClipVaultApp(ctk.CTk):
         self.ollama_status.pack(anchor="w", padx=8)
         self.ffmpeg_status = ctk.CTkLabel(bottom, text="⏳ Checking ffmpeg...",
                                            font=FONT_XS, text_color=MUTED)
-        self.ffmpeg_status.pack(anchor="w", padx=8, pady=(0, 8))
+        self.ffmpeg_status.pack(anchor="w", padx=8)
+        self.gpu_status = ctk.CTkLabel(bottom, text="⏳ Checking GPU...",
+                                        font=FONT_XS, text_color=MUTED)
+        self.gpu_status.pack(anchor="w", padx=8, pady=(0, 8))
 
         self.index_btn = ctk.CTkButton(
             bottom, text="⚡  Index New Clips",
@@ -750,7 +875,7 @@ class ClipVaultApp(ctk.CTk):
         heading(0, "📁  Clips Directory")
 
         field_label(panel, "Clips folder path", 1)
-        clips_dir_var = db.get_setting("clips_dir", r"E:\\")
+        clips_dir_var = db.get_setting("clips_dir", "")
         dir_row = ctk.CTkFrame(panel, fg_color="transparent")
         dir_row.grid(row=1, column=1, padx=(0, 20), pady=6, sticky="ew")
         dir_row.grid_columnconfigure(0, weight=1)
@@ -786,8 +911,7 @@ class ClipVaultApp(ctk.CTk):
         )
 
         ctk.CTkLabel(panel,
-                      text="⚡ Your 4070 Super (12GB) handles llava (7B) + Whisper large-v2 sequentially.\n"
-                           "   They are automatically unloaded between passes to avoid VRAM collision.",
+                      text="LLaVA and Whisper run sequentially and are unloaded between passes to reduce VRAM pressure.",
                       font=FONT_XS, text_color=MUTED, justify="left").grid(
             row=6, column=0, columnspan=2, padx=20, pady=(4, 12), sticky="w")
 
@@ -796,6 +920,17 @@ class ClipVaultApp(ctk.CTk):
                        fg_color=ACCENT, hover_color="#6040e0",
                        font=FONT_H3, command=self._save_settings).grid(
             row=7, column=0, columnspan=2, padx=20, pady=(8, 20))
+
+    def _maybe_show_onboarding(self):
+        clips_dir = db.get_setting("clips_dir", "").strip()
+        complete = db.get_setting("onboarding_complete", "0") == "1"
+        if complete and clips_dir and Path(clips_dir).exists():
+            return
+        OnboardingWindow(self, on_saved=lambda: (
+            self._check_system_status(),
+            self._refresh_stats(),
+            self._show_browse(),
+        ))
 
     def _browse_dir(self):
         path = filedialog.askdirectory(title="Select your clips folder")
@@ -808,6 +943,8 @@ class ClipVaultApp(ctk.CTk):
         db.set_setting("clips_dir", clips_dir)
         db.set_setting("whisper_model", self.whisper_select.get())
         db.set_setting("ollama_model",  self.ollama_select.get())
+        if clips_dir and Path(clips_dir).exists():
+            db.set_setting("onboarding_complete", "1")
         messagebox.showinfo("ClipVault", "Settings saved!")
 
     # ── Game filter pills ─────────────────────────────────────────────────────
@@ -860,14 +997,15 @@ class ClipVaultApp(ctk.CTk):
 
     def _check_system_status(self):
         def check():
-            ollama_ok, ollama_msg = ai.check_ollama()
-            ffmpeg_ok, ffmpeg_msg = ai.check_ffmpeg()
-            self.after(0, lambda: self._update_status_labels(
-                ollama_ok, ollama_msg, ffmpeg_ok, ffmpeg_msg))
+            report = ai.get_system_report()
+            self.after(0, lambda: self._update_status_labels(report))
 
         threading.Thread(target=check, daemon=True).start()
 
-    def _update_status_labels(self, ollama_ok, ollama_msg, ffmpeg_ok, ffmpeg_msg):
+    def _update_status_labels(self, report):
+        ollama_ok = report["ollama"]["ok"]
+        ffmpeg_ok = report["ffmpeg"]["ok"]
+        gpu = report["gpu"]
         self.ollama_status.configure(
             text=("✓ Ollama ready" if ollama_ok else "✗ Ollama offline"),
             text_color=(SUCCESS if ollama_ok else DANGER)
@@ -875,6 +1013,10 @@ class ClipVaultApp(ctk.CTk):
         self.ffmpeg_status.configure(
             text=("✓ ffmpeg ready" if ffmpeg_ok else "✗ ffmpeg missing"),
             text_color=(SUCCESS if ffmpeg_ok else DANGER)
+        )
+        self.gpu_status.configure(
+            text=(f"✓ {gpu['name']} {gpu['vram_gb']}" if gpu["available"] else "⚠ No CUDA GPU detected"),
+            text_color=(SUCCESS if gpu["available"] else WARN)
         )
 
     # ── Indexing ──────────────────────────────────────────────────────────────
@@ -929,6 +1071,7 @@ class ClipVaultApp(ctk.CTk):
             )
 
         threading.Thread(target=run, daemon=True).start()
+
 
     def _clear_index(self):
         if self._indexing:
