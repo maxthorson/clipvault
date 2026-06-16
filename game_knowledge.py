@@ -810,31 +810,240 @@ def get_llava_prompt(game: str, frame_index: int, total_frames: int) -> str:
     Build the full LLaVA analysis prompt for a given frame.
     frame_index is 1-based.
     """
-    context = GAME_CONTEXTS.get(game, GAME_CONTEXTS["Unknown"])
     pct = int((frame_index / total_frames) * 100)
+    known_game = "" if game == "Unknown" else game
 
-    return f"""You are an expert gaming clip analyst with perfect vision. This is frame {frame_index}/{total_frames} (at {pct}% through the clip).
+    return f"""Analyze one video frame for a local clip index. This is frame {frame_index} of {total_frames}, about {pct}% through the clip.
 
-GAME CONTEXT:
-{context}
+Known game from filename: {known_game or "unknown"}
 
-Analyze this frame with MAXIMUM DETAIL. Check every pixel of the HUD, kill feed, chat, and announcements.
+Use the image only. Do not use outside game knowledge. Do not guess.
 
-Respond in EXACTLY this format (one value per line, never skip a field, write "none" if truly not applicable):
+Strict rules:
+- If a thing is not plainly visible or readable in this frame, return "none".
+- Do not infer kills, spike/bomb status, round type, map, agent, weapon, rank, score, mood, or highlight status.
+- Do not list possibilities.
+- Do not include examples or generic game facts.
+- Do not describe what usually happens in the game.
+- Tags must be copied from visible evidence or simple visible UI elements only.
 
-GAME: [exact game name, e.g. Valorant]
-SCENE: [2-3 sentences describing exactly what is happening right now]
-ACTION: [primary action: kill / death / ability_use / movement / building / mining / menu / loading / celebration / etc]
-CHARACTER: [agent/hero/skin name if visible, e.g. "Jett" or "Spider-Man"]
-LOCATION: [map name or area or biome, e.g. "Ascent B-site" or "Nether Fortress"]
-ONSCREEN_TEXT: [ALL text visible anywhere: kill feed entries, chat messages, announcements, HUD numbers, scoreboard text, UI labels - be exhaustive, comma separated]
-ROUND_INFO: [round number, score, economy round type, objective status if visible]
-UI_ELEMENTS: [list every HUD element visible: minimap, scoreboard, health bar, ability icons, etc]
-COLORS: [dominant colors and what they indicate: red flash=taking damage, yellow spike=planted, etc]
-EMOTION: [player emotion if detectable from chat/actions: celebrating, frustrated, focused, laughing, surprised]
-NOTABLE: [is this a highlight moment? ace / clutch / impressive shot / funny / rare event / skillful play / explain why]
-TAGS: [generate exactly 15 searchable tags, comma-separated. Mix of: game name, agent/hero, map, action type, event type, weapon used if visible, emotion, round type, highlight quality descriptors. Examples: ace, clutch, jett, ascent, vandal, headshot, 1v3, spike-plant, eco-round, highlight, funny, impressive, pistol-round, team-wipe, celebration]
+Return only valid JSON with these exact keys:
+{{
+  "game": "{known_game or "Unknown"}",
+  "scene": "one short literal description of visible pixels only, or none",
+  "action": "visible action only, or none",
+  "character": "visible character/agent/hero name only if text or portrait clearly identifies it, otherwise none",
+  "location": "visible map/place name only if readable text identifies it, otherwise none",
+  "onscreen_text": "readable text copied from the frame only, otherwise none",
+  "round_info": "readable round/score/objective text only, otherwise none",
+  "ui_elements": "visible UI elements, comma-separated",
+  "colors": "basic dominant colors only",
+  "emotion": "none unless visible face/chat clearly shows emotion",
+  "notable": "visible highlight announcement only, otherwise none",
+  "confidence": "high, medium, or low",
+  "tags": "5-10 evidence-only tags, comma-separated"
+}}
 """
+
+
+GENERIC_TAGS = {
+    "gaming", "gameplay", "competitive", "strategy", "strategic", "teamwork",
+    "mechanics", "focus", "focused", "attention", "in-game", "match",
+    "match in progress", "skillful", "highlight", "online multiplayer",
+    "competitive-gaming", "highlight-moment", "player-emotion", "round-type",
+}
+
+TRANSCRIPT_TAGS = {
+    "insane", "crazy", "let's go", "lets go", "no way", "gg", "ez", "easy",
+    "laugh", "laughing", "funny", "haha", "lol", "wtf", "omg",
+}
+
+UNRELIABLE_VALUE_PATTERNS = [
+    r"\bnot specified\b",
+    r"\bnot visible\b",
+    r"\bno visible\b",
+    r"\bnone visible\b",
+    r"\brecent events\b",
+    r"\bunknown\b",
+    r"\bwithout context\b",
+    r"\ball characters\b",
+    r"\ball agents\b",
+    r"\bdoes not display\b",
+    r"\bavailable in valorant\b",
+    r"\bimpossible to determine\b",
+    r"\bmap location\b",
+    r"\bround is taking place\b",
+    r"\bcould be\b",
+    r"\blikely\b",
+    r"\bappears to be\b",
+    r"\btypical moment\b",
+    r"\bregular moment\b",
+    r"\bcommon moment\b",
+    r"\bmultiplayer game .* in progress\b",
+    r"\bno unusual\b",
+    r"\bdoes not seem\b",
+]
+
+VALORANT_AGENTS = {
+    "jett", "reyna", "phoenix", "sage", "omen", "brimstone", "viper",
+    "killjoy", "cypher", "sova", "breach", "raze", "skye", "yoru",
+    "astra", "kay/o", "chamber", "neon", "fade", "harbor", "gekko",
+    "deadlock", "iso", "clove", "vyse",
+}
+
+EVENT_TEXT_TAGS = {
+    "ace": "ACE",
+    "clutch": "CLUTCH",
+    "spikeplant": "SPIKE PLANTED",
+    "spike-plant": "SPIKE PLANTED",
+    "spike planted": "SPIKE PLANTED",
+    "defuse": "DEFUSED",
+    "spike-defuse": "DEFUSED",
+    "round-win": "ROUND WIN",
+    "round win": "ROUND WIN",
+    "victory": "VICTORY",
+    "defeat": "DEFEAT",
+    "thrifty": "THRIFTY",
+    "headshot": "HEADSHOT",
+    "team-wipe": ("ACE", "TEAM ACE", "FLAWLESS"),
+    "pistol-round": ("ROUND 1", "ROUND 13", "PISTOL"),
+}
+
+
+def _is_unreliable_value(value: str) -> bool:
+    v = (value or "").strip().lower()
+    if not v or v in {"none", "no", "n/a", "unreadable"}:
+        return True
+    return any(re.search(pattern, v) for pattern in UNRELIABLE_VALUE_PATTERNS)
+
+
+def _split_values(value: str) -> list:
+    return [p.strip() for p in re.split(r"[,|;]+", value or "") if p.strip()]
+
+
+def _clean_tag(tag: str) -> str:
+    tag = tag.strip().lower()
+    tag = re.sub(r"[\[\]\"']", "", tag)
+    tag = re.sub(r"\s+", "-", tag)
+    return tag.strip("-")
+
+
+def _event_visible(tag: str, visible_text: str) -> bool:
+    required = EVENT_TEXT_TAGS.get(tag)
+    if not required:
+        return True
+    if isinstance(required, tuple):
+        return any(item in visible_text.upper() for item in required)
+    return required in visible_text.upper()
+
+
+def _any_event_visible(visible_text: str) -> bool:
+    text = visible_text.upper()
+    for required in EVENT_TEXT_TAGS.values():
+        if isinstance(required, tuple):
+            if any(item in text for item in required):
+                return True
+        elif required in text:
+            return True
+    return False
+
+
+def _contains_token(text: str, token: str) -> bool:
+    return re.search(rf"(?<![a-z0-9]){re.escape(token)}(?![a-z0-9])", text.lower()) is not None
+
+
+def _filter_frame_analysis(fa: dict) -> dict:
+    """Drop values that are probably model prior knowledge rather than evidence."""
+    cleaned = dict(fa)
+    onscreen_text = cleaned.get("onscreen_text", "")
+    event_mentions = [
+        required for required in EVENT_TEXT_TAGS.values()
+        if isinstance(required, str) and required in onscreen_text.upper()
+    ]
+    dropped_prompt_examples = len(event_mentions) >= 4
+    if dropped_prompt_examples or _is_unreliable_value(onscreen_text):
+        cleaned["onscreen_text"] = ""
+    if dropped_prompt_examples:
+        cleaned["scene"] = ""
+        cleaned["action"] = ""
+        cleaned["character"] = ""
+        cleaned["location"] = ""
+        cleaned["notable"] = ""
+        cleaned["tags"] = ""
+
+    observed_text = " ".join([
+        cleaned.get("onscreen_text", ""),
+        cleaned.get("round_info", ""),
+    ])
+
+    for key in ("character", "location", "emotion", "notable"):
+        if _is_unreliable_value(cleaned.get(key, "")):
+            cleaned[key] = ""
+
+    scene_lower = cleaned.get("scene", "").lower()
+    if _is_unreliable_value(scene_lower):
+        cleaned["scene"] = ""
+
+    character = cleaned.get("character", "")
+    char_parts = _split_values(character)
+    if len(char_parts) > 2:
+        cleaned["character"] = ""
+    elif len(char_parts) == 1 and char_parts[0].lower() in VALORANT_AGENTS:
+        cleaned["character"] = char_parts[0]
+
+    tags = []
+    no_objective_visible = "NO OBJECTIVE STATUS VISIBLE" in observed_text.upper()
+    if no_objective_visible and any(word in scene_lower for word in ("spike", "plant", "defus", "objective")):
+        cleaned["scene"] = ""
+    for raw in _split_values(cleaned.get("tags", "")):
+        tag = _clean_tag(raw)
+        if not tag or tag in GENERIC_TAGS:
+            continue
+        if no_objective_visible and tag in {"spike", "objective", "plant", "spikeplant", "spike-plant", "defuse"}:
+            continue
+        if tag in VALORANT_AGENTS and not _contains_token(observed_text, tag) and cleaned.get("character", "").lower() != tag:
+            continue
+        if not _event_visible(tag, observed_text):
+            continue
+        tags.append(tag)
+    cleaned["tags"] = ", ".join(dict.fromkeys(tags))
+
+    action = cleaned.get("action", "")
+    if _is_unreliable_value(action):
+        cleaned["action"] = ""
+    else:
+        lower_action = action.lower()
+        action_tag = _clean_tag(action)
+        action_mentions_event = any(word in lower_action for word in EVENT_TEXT_TAGS)
+        contradicted_objective = no_objective_visible and any(
+            word in lower_action for word in ("spike", "plant", "defus", "objective")
+        )
+        unsupported_headshot = "headshot" in lower_action and "HEADSHOT" not in observed_text.upper()
+        unsupported_spike = any(word in lower_action for word in ("spike", "plant", "defus")) and not any(
+            marker in observed_text.upper() for marker in ("SPIKE PLANTED", "SPIKE DEFUSED", "DEFUSED")
+        )
+        if contradicted_objective or unsupported_headshot or unsupported_spike:
+            cleaned["action"] = ""
+        elif (action_tag in EVENT_TEXT_TAGS or action_mentions_event) and not _any_event_visible(observed_text):
+            cleaned["action"] = ""
+        else:
+            cleaned["action"] = action.strip().lower()
+
+    notable_tag = _clean_tag(cleaned.get("notable", ""))
+    lower_notable = cleaned.get("notable", "").lower()
+    if no_objective_visible and any(word in lower_notable for word in ("spike", "plant", "defus", "objective")):
+        cleaned["notable"] = ""
+    elif any(event in notable_tag for event in EVENT_TEXT_TAGS) and not _any_event_visible(observed_text):
+        cleaned["notable"] = ""
+
+    return cleaned
+
+
+def sanitize_frame_analysis(frame_analysis: dict) -> dict:
+    """Public wrapper used before logging or storing model output."""
+    if not frame_analysis or "error" in frame_analysis:
+        return frame_analysis
+    return _filter_frame_analysis(frame_analysis)
 
 
 def build_clip_summary(frame_analyses: list, transcript: str, meta: dict) -> dict:
@@ -861,6 +1070,7 @@ def build_clip_summary(frame_analyses: list, transcript: str, meta: dict) -> dic
     for fa in frame_analyses:
         if not fa:
             continue
+        fa = _filter_frame_analysis(fa)
         tags_raw = fa.get("tags", "")
         all_tags.extend([t.strip().lower() for t in tags_raw.split(",") if t.strip()])
         text = fa.get("onscreen_text", "")
@@ -919,18 +1129,11 @@ def build_clip_summary(frame_analyses: list, transcript: str, meta: dict) -> dic
     if date:
         final_tags.append(date.lower().replace(",", "").replace(" ", "-"))
 
-    # Add transcript-based tags (simple word extraction for gaming terms)
+    # Add transcript-based reaction tags only. Gameplay terms from speech stay in
+    # the transcript/summary but are not promoted to confirmed visual tags.
     if transcript:
-        gaming_keywords = [
-            "ace", "clutch", "headshot", "kill", "die", "died", "win", "lose", "lost",
-            "nice", "good", "bad", "wow", "insane", "crazy", "let's go", "lets go",
-            "no way", "what", "gg", "ez", "easy", "hard", "rush", "rotate", "push",
-            "plant", "defuse", "spike", "bomb", "ultimate", "ult", "ability",
-            "laugh", "laughing", "funny", "haha", "lol", "wtf", "omg", "bro",
-            "one-shot", "oneshot", "wallbang", "flick", "no-scope", "noscope",
-        ]
         transcript_lower = transcript.lower()
-        for kw in gaming_keywords:
+        for kw in TRANSCRIPT_TAGS:
             if kw in transcript_lower and kw not in final_tags:
                 final_tags.append(kw)
 

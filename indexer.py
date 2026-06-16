@@ -286,7 +286,8 @@ def run_debug_single_clip(
 
             on_log(f"  Frame {fi+1}/6 ({int(pct*100)}% • {seek:.1f}s) → sending to LLaVA ({ollama_model})...", "info")
             prompt   = gk.get_llava_prompt(meta["game"], fi + 1, len(FRAME_TIMES))
-            analysis = ai.analyze_frame(frame_path, prompt, ollama_model)
+            raw_analysis = ai.analyze_frame(frame_path, prompt, ollama_model)
+            analysis = gk.sanitize_frame_analysis(raw_analysis)
 
             if "error" in analysis:
                 on_log(f"    ✗ LLaVA error: {analysis['error']}", "err")
@@ -299,7 +300,7 @@ def run_debug_single_clip(
 
             result["frames"].append({
                 "index": fi + 1, "pct": pct, "seek_sec": seek,
-                "raw_response": analysis.get("raw", ""), "parsed": analysis,
+                "raw_response": raw_analysis.get("raw", ""), "parsed": analysis,
             })
 
             try:
@@ -512,7 +513,8 @@ def run_indexing(
                         break
                     on_progress(i + 1, total, filename, f"AI vision — frame {fi+1}/{len(temp_frames)}...")
                     prompt   = gk.get_llava_prompt(meta["game"], fi + 1, len(temp_frames))
-                    analysis = ai.analyze_frame(frame_path, prompt, ollama_model)
+                    raw_analysis = ai.analyze_frame(frame_path, prompt, ollama_model)
+                    analysis = gk.sanitize_frame_analysis(raw_analysis)
                     if "error" in analysis:
                         on_log(f"  ⚠ Frame {fi+1} error: {analysis['error']}", "warn")
                     else:
