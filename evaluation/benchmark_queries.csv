@@ -1,0 +1,26 @@
+query_id,query,relevant_ordinals,reason
+q001,show me the among us body report and voting screen,3,distinct report and voting transition
+q002,find the card game clip where a hand gets scored,5,shop-to-scoring sequence
+q003,find the valorant clip that ends in a loss and scoreboard,8,late result missed by sparse frames
+q004,show fortnite sniper target practice,15,sustained activity without match result
+q005,find the fortnite clip with a reboot van,18,localized objective event
+q006,show the fortnite victory royale,24,explicit win text
+q007,find fortnite character selection with no gameplay,28,menu-only negative gameplay example
+q008,show a forza car leaving the track and finishing first,36,driving plus jump and explicit result
+q009,find the forza collision and spin at night,38,short vehicle-crash event
+q010,show the geometry dash boss fight,40,sustained boss combat
+q011,find marvel rivals victory and MVP,43,win and post-match sequence
+q012,show the marvel rivals character menu with no gameplay,46,static menu-only clip
+q013,find minecraft discovering and attacking a pig,49,discovery followed by combat
+q014,show overwatch pushing the robot through the tram street,54,objective plus location appearance
+q015,find the planet coaster path construction,58,brief construction action
+q016,find the clip labeled roblox that is actually minecraft,59,filename-label mismatch
+q017,show the jackbox question answers and results,62,multi-stage dialogue event
+q018,find a valorant death followed by respawn,63|65|66|68|69|74|75|79|82|84|86|87|88|96|97,repeated temporal pattern
+q019,find valorant settings then map loading then gameplay,72,long menu-to-game transition
+q020,show the valorant victory scoreboard that stays up all clip,78,static full-duration scoreboard
+q021,find the valorant round with two deaths and respawns,75,multiple same-clip events
+q022,show valorant holding an angle then winning,77,late outcome after low activity
+q023,find valorant combat that ends in a lost round,81|82|86|87|89,loss retrieval set
+q024,show valorant winning then starting another round,64|76|77|80|85|92|96|98,multi-round retrieval set
+q025,find the valorant match that ends in victory after a respawn,97,match-level late victory

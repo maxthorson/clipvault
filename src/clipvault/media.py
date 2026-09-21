@@ -7,7 +7,7 @@ from pathlib import Path
 from clipvault.domain import ProbeResult
 
 
-FRAME_TIMES = (0.10, 0.22, 0.38, 0.55, 0.72, 0.90)
+TIMELINE_SAMPLE_INTERVAL_SECONDS = 0.5
 
 
 class MediaError(RuntimeError):
@@ -37,16 +37,13 @@ class FFmpegMedia:
 
     def extract_frames(self, path: Path, output_dir: Path, duration: float) -> list[Path]:
         output_dir.mkdir(parents=True, exist_ok=True)
-        frames = []
-        for index, fraction in enumerate(FRAME_TIMES, start=1):
-            output = output_dir / f"frame-{index}.jpg"
-            seek = max(duration * fraction, 0)
-            self._run([
-                self.ffmpeg, "-ss", str(seek), "-i", str(path), "-frames:v", "1",
-                "-q:v", "2", "-vf", "scale=1280:-1", str(output), "-y", "-loglevel", "error",
-            ])
-            if output.exists():
-                frames.append(output)
+        output_pattern = output_dir / "frame-%06d.jpg"
+        rate = 1.0 / TIMELINE_SAMPLE_INTERVAL_SECONDS
+        self._run([
+            self.ffmpeg, "-i", str(path), "-vf", f"fps={rate:g},scale=1280:-1",
+            "-q:v", "2", str(output_pattern), "-y", "-loglevel", "error",
+        ], timeout=max(180, int(duration * 4)))
+        frames = sorted(output_dir.glob("frame-*.jpg"))
         if not frames:
             raise MediaError("ffmpeg produced no frames")
         return frames

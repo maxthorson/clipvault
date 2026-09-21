@@ -360,6 +360,7 @@ dev = [
     { name = "pytest-cov" },
 ]
 mlx = [
+    { name = "huggingface-hub" },
     { name = "mlx" },
     { name = "mlx-embedding-models" },
     { name = "mlx-vlm" },
@@ -372,6 +373,7 @@ watch = [
 
 [package.metadata]
 requires-dist = [
+    { name = "huggingface-hub", marker = "extra == 'mlx'", specifier = ">=1.0" },
     { name = "mlx", marker = "extra == 'mlx'", specifier = ">=0.31" },
     { name = "mlx-embedding-models", marker = "extra == 'mlx'", specifier = ">=0.0.8" },
     { name = "mlx-vlm", marker = "extra == 'mlx'", specifier = ">=0.6" },

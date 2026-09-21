@@ -13,6 +13,9 @@ final class AppModel: ObservableObject {
     @Published var clipsFolder = ""
     @Published var gameApplications: [URL] = []
     @Published var isGameRunning = false
+    @Published var modelStatuses: [ModelStatusRecord] = []
+    @Published var modelDownloadStatus = ""
+    @Published var isDownloadingModels = false
 
     private let backend = BackendClient()
     private let gameMonitor = GameActivityMonitor()
@@ -21,10 +24,12 @@ final class AppModel: ObservableObject {
     init() {
         backend.onDiagnostic = { [weak self] text in self?.diagnostic.append(text) }
         backend.onTermination = { [weak self] code in self?.status = "Backend stopped (\(code))" }
-        backend.onEvent = { [weak self] event, _ in
+        backend.onEvent = { [weak self] event, payload in
             guard let self else { return }
             if ["libraryChanged", "jobChanged", "batchFinished"].contains(event) { self.refresh() }
             if event == "batchFinished" { self.status = "Indexing finished" }
+            if event == "modelDownloadProgress" { self.receiveModelProgress(payload) }
+            if event == "indexProgress" { self.receiveIndexProgress(payload) }
         }
         gameMonitor.onActivityChanged = { [weak self] active in
             guard let self else { return }
@@ -58,7 +63,11 @@ final class AppModel: ObservableObject {
             )
             backend.send(method: "handshake", params: ["protocolVersion": BackendClient.protocolVersion]) { [weak self] result in
                 switch result {
-                case .success: self?.status = "Ready"; self?.loadSettings(); self?.refresh()
+                case .success:
+                    self?.status = "Ready"
+                    self?.loadSettings()
+                    self?.refreshModelStatus()
+                    self?.refresh()
                 case let .failure(error): self?.status = error.localizedDescription
                 }
             }
@@ -87,6 +96,62 @@ final class AppModel: ObservableObject {
                 self?.jobs = values.compactMap(JobRecord.init)
             }
         }
+    }
+
+    func refreshModelStatus() {
+        backend.send(method: "getModelStatus") { [weak self] result in
+            if case let .success(values as [[String: Any]]) = result {
+                self?.modelStatuses = values.compactMap(ModelStatusRecord.init)
+            }
+        }
+    }
+
+    func downloadModels() {
+        guard !isDownloadingModels else { return }
+        isDownloadingModels = true
+        modelDownloadStatus = "Preparing download…"
+        backend.send(method: "downloadModels") { [weak self] result in
+            guard let self else { return }
+            self.isDownloadingModels = false
+            switch result {
+            case .success:
+                self.modelDownloadStatus = "All models are ready."
+                self.refreshModelStatus()
+            case let .failure(error):
+                self.modelDownloadStatus = error.localizedDescription
+            }
+        }
+    }
+
+    private func receiveModelProgress(_ payload: [String: Any]) {
+        let phase = payload["phase"] as? String ?? ""
+        let name = payload["displayName"] as? String ?? "models"
+        let index = (payload["modelIndex"] as? NSNumber)?.intValue ?? 0
+        let count = (payload["modelCount"] as? NSNumber)?.intValue ?? modelStatuses.count
+        switch phase {
+        case "planned": modelDownloadStatus = "Download plan ready for \(count) models."
+        case "downloading": modelDownloadStatus = "Downloading \(name) (\(index) of \(count))…"
+        case "retrying": modelDownloadStatus = "Retrying \(name)…"
+        case "fileProgress":
+            let description = payload["description"] as? String ?? "model file"
+            let completed = (payload["completedUnits"] as? NSNumber)?.int64Value ?? 0
+            let total = (payload["totalUnits"] as? NSNumber)?.int64Value ?? 0
+            modelDownloadStatus = total > 0
+                ? "Downloading \(description): \(completed) of \(total)"
+                : "Downloading \(description)…"
+        case "modelComplete": modelDownloadStatus = "Downloaded \(name) (\(index) of \(count))."
+        case "complete": modelDownloadStatus = "All models are ready."
+        case "failed": modelDownloadStatus = payload["message"] as? String ?? "Model download failed."
+        default: break
+        }
+    }
+
+    private func receiveIndexProgress(_ payload: [String: Any]) {
+        guard payload["phase"] as? String == "visionSegment" else { return }
+        let completed = (payload["completed"] as? NSNumber)?.intValue ?? 0
+        let total = (payload["total"] as? NSNumber)?.intValue ?? 0
+        let samples = (payload["sampleCount"] as? NSNumber)?.intValue ?? 0
+        status = "Analyzing timeline segment \(completed) of \(total) (\(samples) samples)"
     }
 
     func chooseClipsFolder() {

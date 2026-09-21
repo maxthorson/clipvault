@@ -1,0 +1,268 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+
+ProgressCallback = Callable[[dict[str, Any]], None]
+
+
+def progress_bar_type(callback: ProgressCallback, key: str):
+    """Create a Hugging Face-compatible tqdm class that relays file progress."""
+    from tqdm.auto import tqdm
+
+    class ModelProgressBar(tqdm):
+        _last_emit_at = 0.0
+
+        def update(self, amount: int | float = 1):
+            displayed = super().update(amount)
+            now = time.monotonic()
+            description = str(self.desc or "")
+            finished = bool(self.total and self.n >= self.total)
+            if (
+                str(self.unit or "") == "B"
+                and description.startswith("Downloading bytes")
+                and (finished or now - self._last_emit_at >= 0.5)
+            ):
+                self._last_emit_at = now
+                callback({
+                    "phase": "fileProgress",
+                    "key": key,
+                    "description": description,
+                    "completedUnits": int(self.n),
+                    "totalUnits": int(self.total or 0),
+                    "unit": "B",
+                })
+            return displayed
+
+    return ModelProgressBar
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    key: str
+    display_name: str
+    repo_id: str
+    revision: str | None = None
+    ignore_patterns: tuple[str, ...] = ("*.onnx", "*.gguf", "*.bin")
+
+
+DEFAULT_MODELS = (
+    ModelSpec("vision", "Qwen2.5-VL 7B 4-bit", "mlx-community/Qwen2.5-VL-7B-Instruct-4bit"),
+    ModelSpec("transcription", "Whisper large-v3-turbo", "mlx-community/whisper-large-v3-turbo"),
+    ModelSpec("embedding", "BGE Small English v1.5", "BAAI/bge-small-en-v1.5"),
+)
+
+
+class ModelDownloadError(RuntimeError):
+    pass
+
+
+class OfflineModelError(ModelDownloadError):
+    pass
+
+
+class InsufficientDiskSpace(ModelDownloadError):
+    pass
+
+
+class ModelDownloadManager:
+    """Own explicit, resumable Hugging Face model downloads for ClipVault."""
+
+    def __init__(
+        self,
+        root: Path,
+        specs: Iterable[ModelSpec] = DEFAULT_MODELS,
+        *,
+        snapshot_download: Callable[..., Any] | None = None,
+        disk_usage: Callable[[Path], Any] = shutil.disk_usage,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.root = root.expanduser().resolve()
+        self.cache_dir = self.root / "huggingface"
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.specs = {spec.key: spec for spec in specs}
+        self._snapshot_download = snapshot_download
+        self._disk_usage = disk_usage
+        self._sleep = sleep
+
+    @staticmethod
+    def offline_requested() -> bool:
+        truthy = {"1", "true", "yes", "on"}
+        return any(
+            os.environ.get(name, "").casefold() in truthy
+            for name in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "CLIPVAULT_OFFLINE")
+        )
+
+    def _download(self, repo_id: str, **kwargs: Any) -> Any:
+        if self._snapshot_download is None:
+            from huggingface_hub import snapshot_download
+
+            self._snapshot_download = snapshot_download
+        return self._snapshot_download(repo_id, **kwargs)
+
+    def local_path(self, key: str) -> Path:
+        spec = self._spec(key)
+        try:
+            value = self._download(
+                spec.repo_id,
+                revision=spec.revision,
+                cache_dir=self.cache_dir,
+                local_files_only=True,
+                ignore_patterns=list(spec.ignore_patterns),
+            )
+        except Exception as error:
+            raise ModelDownloadError(
+                f"{spec.display_name} is not downloaded. Open Settings and download models first."
+            ) from error
+        return Path(value)
+
+    def status(self) -> list[dict[str, Any]]:
+        rows = []
+        for spec in self.specs.values():
+            try:
+                path = self.local_path(spec.key)
+                state, message = "ready", "Available offline"
+            except ModelDownloadError as error:
+                path, state, message = None, "missing", str(error)
+            rows.append({
+                **asdict(spec),
+                "state": state,
+                "local_path": str(path) if path else "",
+                "message": message,
+            })
+        return rows
+
+    def plan(self, keys: Iterable[str] | None = None) -> list[dict[str, Any]]:
+        selected = self._selected(keys)
+        if self.offline_requested():
+            ready = {row["key"]: row for row in self.status()}
+            missing = [spec.display_name for spec in selected if ready[spec.key]["state"] != "ready"]
+            if missing:
+                raise OfflineModelError("Offline mode is enabled and models are missing: " + ", ".join(missing))
+            return []
+        plans = []
+        for spec in selected:
+            files = self._download(
+                spec.repo_id,
+                revision=spec.revision,
+                cache_dir=self.cache_dir,
+                dry_run=True,
+                ignore_patterns=list(spec.ignore_patterns),
+            )
+            required = sum(
+                int(getattr(item, "file_size", 0) or 0)
+                for item in files
+                if not bool(getattr(item, "is_cached", False))
+            )
+            plans.append({"key": spec.key, "repo_id": spec.repo_id, "required_bytes": required})
+        required = sum(item["required_bytes"] for item in plans)
+        free = int(self._disk_usage(self.cache_dir).free)
+        reserve = max(2_000_000_000, required // 10)
+        if required + reserve > free:
+            raise InsufficientDiskSpace(
+                f"Models need {required:,} bytes plus {reserve:,} bytes of working space; "
+                f"only {free:,} bytes are free."
+            )
+        return plans
+
+    def download_all(
+        self,
+        keys: Iterable[str] | None = None,
+        *,
+        progress: ProgressCallback | None = None,
+        retries: int = 3,
+    ) -> list[dict[str, Any]]:
+        selected = self._selected(keys)
+        callback = progress or (lambda _event: None)
+        plan_rows = self.plan(spec.key for spec in selected)
+        if self.offline_requested():
+            callback({"phase": "complete", "completedBytes": 0, "totalBytes": 0})
+            return self.status()
+        plans = {item["key"]: item for item in plan_rows}
+        total = sum(item["required_bytes"] for item in plans.values())
+        completed = 0
+        callback({"phase": "planned", "requiredBytes": total, "modelCount": len(selected)})
+        for index, spec in enumerate(selected, 1):
+            planned = plans[spec.key]["required_bytes"]
+            callback({
+                "phase": "downloading", "key": spec.key, "displayName": spec.display_name,
+                "modelIndex": index, "modelCount": len(selected), "requiredBytes": planned,
+                "completedBytes": completed, "totalBytes": total,
+            })
+            for attempt in range(1, retries + 1):
+                try:
+                    self._download(
+                        spec.repo_id,
+                        revision=spec.revision,
+                        cache_dir=self.cache_dir,
+                        local_files_only=False,
+                        ignore_patterns=list(spec.ignore_patterns),
+                        tqdm_class=progress_bar_type(callback, spec.key),
+                    )
+                    break
+                except Exception as error:
+                    if attempt >= retries:
+                        callback({"phase": "failed", "key": spec.key, "message": str(error)})
+                        raise ModelDownloadError(
+                            f"Failed to download {spec.display_name} after {retries} attempts: {error}"
+                        ) from error
+                    callback({
+                        "phase": "retrying", "key": spec.key, "attempt": attempt + 1,
+                        "maxAttempts": retries, "message": str(error),
+                    })
+                    self._sleep(float(2 ** (attempt - 1)))
+            completed += planned
+            callback({
+                "phase": "modelComplete", "key": spec.key, "displayName": spec.display_name,
+                "modelIndex": index, "modelCount": len(selected), "completedBytes": completed,
+                "totalBytes": total,
+            })
+        callback({"phase": "complete", "completedBytes": completed, "totalBytes": total})
+        return self.status()
+
+    def _spec(self, key: str) -> ModelSpec:
+        try:
+            return self.specs[key]
+        except KeyError as error:
+            raise ValueError(f"unknown model key: {key}") from error
+
+    def _selected(self, keys: Iterable[str] | None) -> list[ModelSpec]:
+        if keys is None:
+            return list(self.specs.values())
+        values = list(dict.fromkeys(keys))
+        return [self._spec(key) for key in values]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Explicitly download ClipVault's pinned local models.")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path.home() / "Library" / "Application Support" / "ClipVault" / "models",
+        help="Model storage root (defaults to ClipVault Application Support).",
+    )
+    parser.add_argument(
+        "keys",
+        nargs="*",
+        choices=tuple(spec.key for spec in DEFAULT_MODELS),
+        help="Optional model keys; omission downloads all MVP models.",
+    )
+    args = parser.parse_args()
+    manager = ModelDownloadManager(args.root)
+    statuses = manager.download_all(
+        args.keys or None,
+        progress=lambda event: print(json.dumps(event), flush=True),
+    )
+    print(json.dumps({"models": statuses}), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

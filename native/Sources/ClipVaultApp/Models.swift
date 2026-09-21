@@ -34,6 +34,23 @@ struct JobRecord: Identifiable, Hashable {
     }
 }
 
+struct ModelStatusRecord: Identifiable, Hashable {
+    let id: String
+    let displayName: String
+    let repository: String
+    let state: String
+    let message: String
+
+    init?(_ value: [String: Any]) {
+        guard let key = value["key"] as? String else { return nil }
+        id = key
+        displayName = value["display_name"] as? String ?? key
+        repository = value["repo_id"] as? String ?? ""
+        state = value["state"] as? String ?? "unknown"
+        message = value["message"] as? String ?? ""
+    }
+}
+
 enum SidebarPage: String, CaseIterable, Identifiable {
     case library = "Library"
     case search = "Search"

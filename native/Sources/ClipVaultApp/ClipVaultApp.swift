@@ -108,6 +108,29 @@ struct SettingsView: View {
             Button("Choose clips folder…", action: model.chooseClipsFolder)
             LabeledContent("Watched games", value: "\(model.gameApplications.count)")
             Button("Choose game applications…", action: model.chooseGameApplications)
+            Section("Local models") {
+                ForEach(model.modelStatuses) { item in
+                    LabeledContent {
+                        Text(item.state == "ready" ? "Ready" : "Missing")
+                            .foregroundStyle(item.state == "ready" ? .green : .secondary)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(item.displayName)
+                            Text(item.repository).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Button(model.isDownloadingModels ? "Downloading…" : "Download missing models") {
+                    model.downloadModels()
+                }
+                .disabled(
+                    model.isDownloadingModels
+                    || (!model.modelStatuses.isEmpty && model.modelStatuses.allSatisfy { $0.state == "ready" })
+                )
+                if !model.modelDownloadStatus.isEmpty {
+                    Text(model.modelDownloadStatus).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             DisclosureGroup("Diagnostics") {
                 Text(model.diagnostic.isEmpty ? "No diagnostics" : model.diagnostic).textSelection(.enabled)
             }

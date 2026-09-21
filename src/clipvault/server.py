@@ -14,6 +14,7 @@ from clipvault import PROTOCOL_VERSION, __version__
 from clipvault.discovery import DiscoveryService
 from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia
+from clipvault.model_downloads import ModelDownloadManager
 from clipvault.monitoring import BackgroundCoordinator
 from clipvault.pipeline import IndexEngine
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
@@ -34,6 +35,7 @@ class Backend:
         self.discovery = DiscoveryService(storage)
         self.media = FFmpegMedia()
         self.provider_factory = provider_factory or self._mlx_providers
+        self.model_downloads = ModelDownloadManager(storage.data_dir / "models")
         self._providers = None
         self.emit: Callable[[str, dict], None] = lambda _event, _payload: None
         self.coordinator = BackgroundCoordinator(
@@ -41,11 +43,14 @@ class Backend:
             lambda event, payload: self.emit(event, payload),
         )
 
-    @staticmethod
-    def _mlx_providers():
+    def _mlx_providers(self):
         from clipvault.providers.mlx import MLXEmbeddingProvider, MLXTranscriptionProvider, MLXVisionProvider
 
-        return MLXVisionProvider(), MLXTranscriptionProvider(), MLXEmbeddingProvider()
+        return (
+            MLXVisionProvider(self.model_downloads.local_path("vision")),
+            MLXTranscriptionProvider(self.model_downloads.local_path("transcription")),
+            MLXEmbeddingProvider(self.model_downloads.local_path("embedding")),
+        )
 
     def providers(self):
         if self._providers is None:
@@ -56,6 +61,7 @@ class Backend:
         handlers = {
             "handshake": self.handshake,
             "getSystemStatus": self.system_status,
+            "getModelStatus": lambda _: self.model_downloads.status(),
             "getSettings": lambda _: self.storage.all_settings(),
             "updateSettings": self.update_settings,
             "scanLibrary": self.scan_library,
@@ -71,7 +77,7 @@ class Backend:
             "getClip": lambda value: self.storage.get_clip(int(value["clipId"])),
             "search": self.search,
             "reconcileLibrary": self.scan_library,
-            "downloadModels": lambda _: {"status": "deferred", "message": "Models download on first MLX provider use."},
+            "downloadModels": self.download_models,
             "shutdown": self.shutdown,
         }
         try:
@@ -112,6 +118,14 @@ class Backend:
             self.storage.set_setting(key, value)
         return self.storage.all_settings()
 
+    def download_models(self, params: dict[str, Any]) -> dict[str, Any]:
+        keys = params.get("keys")
+        statuses = self.model_downloads.download_all(
+            keys,
+            progress=lambda payload: self.emit("modelDownloadProgress", payload),
+        )
+        return {"status": "complete", "models": statuses}
+
     def scan_library(self, params: dict[str, Any]) -> dict[str, Any]:
         folder = params.get("folder") or self.storage.get_setting("clipsFolder", "")
         if not folder:
@@ -136,7 +150,10 @@ class Backend:
         if self.storage.get_setting("paused", False):
             return {"started": False, "reason": "paused"}
         vision, transcription, embeddings = self.providers()
-        engine = IndexEngine(self.storage, self.media, vision, transcription, embeddings)
+        engine = IndexEngine(
+            self.storage, self.media, vision, transcription, embeddings,
+            progress=lambda payload: self.emit("indexProgress", payload),
+        )
         completed = engine.run_queued()
         return {"started": True, "jobs": completed}
 

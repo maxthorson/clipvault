@@ -11,6 +11,12 @@ WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 EMBEDDING_MODEL = "bge-small"
 
 
+def _ensure_batch_encode_plus(tokenizer) -> None:
+    """Bridge the Transformers 5 tokenizer API for mlx-embedding-models 0.0.11."""
+    if not hasattr(tokenizer, "batch_encode_plus"):
+        tokenizer.batch_encode_plus = tokenizer.__call__
+
+
 def _clean_list(value) -> list[str]:
     if isinstance(value, str):
         value = value.split(",")
@@ -33,12 +39,12 @@ def _json_object(text: str) -> dict:
 class MLXVisionProvider:
     identity = ProviderIdentity("mlx-vlm", VISION_MODEL, quantization="4bit")
 
-    def __init__(self):
+    def __init__(self, model_path: str | Path):
         from mlx_vlm import load
         from mlx_vlm.utils import load_config
 
-        self._model, self._processor = load(VISION_MODEL)
-        self._config = load_config(VISION_MODEL)
+        self._model, self._processor = load(str(model_path))
+        self._config = load_config(str(model_path))
 
     def analyze(self, images: list[Path], prompt: str) -> ClipEvidence:
         from mlx_vlm import generate
@@ -75,11 +81,14 @@ class MLXVisionProvider:
 class MLXTranscriptionProvider:
     identity = ProviderIdentity("mlx-whisper", WHISPER_MODEL)
 
+    def __init__(self, model_path: str | Path):
+        self._model_path = str(model_path)
+
     def transcribe(self, audio: Path, language: str = "en") -> Transcript:
         import mlx_whisper
 
         result = mlx_whisper.transcribe(
-            str(audio), path_or_hf_repo=WHISPER_MODEL, language=language,
+            str(audio), path_or_hf_repo=self._model_path, language=language,
             condition_on_previous_text=False, word_timestamps=True, verbose=None,
         )
         return Transcript(
@@ -91,10 +100,13 @@ class MLXTranscriptionProvider:
 class MLXEmbeddingProvider:
     identity = ProviderIdentity("mlx-embedding-models", EMBEDDING_MODEL)
 
-    def __init__(self):
+    def __init__(self, model_path: str | Path):
         from mlx_embedding_models.embedding import EmbeddingModel
 
-        self._model = EmbeddingModel.from_registry(EMBEDDING_MODEL)
+        self._model = EmbeddingModel.from_pretrained(str(model_path))
+        # mlx-embedding-models 0.0.11 still calls the Transformers 4.x
+        # compatibility name, which was removed in Transformers 5.
+        _ensure_batch_encode_plus(self._model.tokenizer)
 
     def embed(self, texts: list[str]) -> EmbeddingBatch:
         rows = self._model.encode(texts).tolist()

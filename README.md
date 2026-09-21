@@ -23,6 +23,17 @@ the repository root for reference.
 See [the development plan](docs/DEVELOPMENT_PLAN.md) and
 [implementation status](docs/IMPLEMENTATION_STATUS.md) for scope and gates.
 
+## Repository layout
+
+- `src/clipvault/`: Python MLX engine, SQLite owner, indexing pipeline, model
+  providers, search, and the JSONL worker protocol.
+- `native/`: native SwiftUI macOS application and Python-worker supervision.
+- `tests/`: automated tests for the Python engine and protocol behavior.
+- `tools/`: Python-only corpus construction, benchmarking, and scoring tools;
+  these are development utilities, not bundled application code.
+- `evaluation/`: versioned, non-media evaluation definitions and reports.
+  Private transcripts, extracted media, databases, and raw runs are ignored.
+
 ## Developer setup
 
 ```sh
@@ -40,5 +51,8 @@ CLIPVAULT_REPO="$PWD" swift run --package-path native ClipVaultApp
 ```
 
 Set `CLIPVAULT_FAKE_PROVIDERS=1` to exercise the pipeline without model
-downloads. Production weights currently download on first provider use. An
-explicit onboarding download manager is the next milestone.
+downloads. Production providers never trigger an implicit download: open
+Settings to inspect local model readiness and explicitly download missing
+weights. The manager checks required disk space, reports progress, retries
+interrupted transfers, reuses partial Hugging Face downloads, and respects
+offline mode.

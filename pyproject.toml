@@ -15,6 +15,7 @@ mlx = [
   "mlx-vlm>=0.6",
   "mlx-whisper>=0.4",
   "mlx-embedding-models>=0.0.8",
+  "huggingface-hub>=1.0",
   "numpy>=2.0",
 ]
 watch = ["watchdog>=6.0"]
