@@ -55,10 +55,21 @@ ones without allowing every clip detail to become a permanent tag.
    and whether it was automatic or approved. Activating, merging, or deprecating
    a tag queues affected clips for deterministic reclassification.
 
+The accepted local decision implementation is a three-member council with
+unequal roles. BGE retrieves a bounded candidate set, Laya-MLX makes the primary
+typed decisions, and GLiClass independently challenges them. Existing tags are
+assigned only on classifier agreement above per-tag thresholds; BGE contributes
+support to the weighted confidence but cannot create a two-of-three majority.
+Member votes are retained in the taxonomy artifact for auditing. Disagreement
+is an abstention and may enter the governed novelty/review path. The council runs
+in shadow mode while it is calibrated; `controlled-visual-v1` remains active so
+low initial council recall cannot degrade searchable tags.
+
 The taxonomy and decision-provider interfaces are part of the local MVP design.
-The default MVP implementation remains local. TypeSafe's hosted Jev integration
-is an optional API-backed provider after MVP cloud credentials are supported;
-it must not be required to index or search clips locally.
+The default MVP implementation remains local through the council above.
+TypeSafe's hosted Jev integration is an optional API-backed provider after MVP
+cloud credentials are supported; it must not be required to index or search
+clips locally.
 
 ## Milestones
 

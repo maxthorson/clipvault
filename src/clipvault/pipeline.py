@@ -57,6 +57,7 @@ class IndexEngine:
         self, storage: Storage, media: FFmpegMedia, vision: VisionProvider,
         transcription: TranscriptionProvider, embeddings: EmbeddingProvider,
         taxonomy: TaxonomyEngine | None = None,
+        shadow_taxonomies: tuple[TaxonomyEngine, ...] = (),
         progress: Callable[[dict[str, Any]], None] | None = None,
     ):
         self.storage = storage
@@ -65,6 +66,7 @@ class IndexEngine:
         self.transcription = transcription
         self.embeddings = embeddings
         self.taxonomy = taxonomy or TaxonomyEngine()
+        self.shadow_taxonomies = shadow_taxonomies
         self.progress = progress or (lambda _event: None)
 
     def run_job(self, job_id: int) -> dict:
@@ -179,6 +181,41 @@ class IndexEngine:
                 clip_id, "taxonomy", fingerprint, taxonomy_identity, taxonomy_payload,
                 prompt_version=self.taxonomy.version,
             )
+            for shadow in self.shadow_taxonomies:
+                try:
+                    shadow_result = shadow.classify(evidence, taxonomy_game)
+                    shadow_payload = shadow_result.to_dict()
+                    shadow_identity = ProviderIdentity(
+                        "clipvault-taxonomy-shadow", shadow.decision_provider.identity
+                    )
+                    self.storage.register_taxonomy(shadow.version, shadow.definition())
+                    self.storage.replace_tag_assignments(
+                        clip_id, shadow.version, shadow_payload["assignments"]
+                    )
+                    self.storage.record_tag_proposals(
+                        clip_id, shadow.version, shadow_payload["proposals"]
+                    )
+                    self.storage.put_artifact(
+                        clip_id, "taxonomy-shadow", fingerprint, shadow_identity,
+                        shadow_payload, prompt_version=shadow.version,
+                    )
+                    self.progress({
+                        "phase": "taxonomyShadow",
+                        "jobId": job_id,
+                        "version": shadow.version,
+                        "assignmentCount": len(shadow_result.assignments),
+                        "reviewCount": len(shadow_result.reviews),
+                    })
+                except Exception as error:
+                    # Shadow evaluation must never make an otherwise healthy
+                    # indexing job fail or alter the active controlled tags.
+                    self.progress({
+                        "phase": "taxonomyShadowFailed",
+                        "jobId": job_id,
+                        "version": shadow.version,
+                        "error": type(error).__name__,
+                        "message": str(error),
+                    })
 
             synthesis_checkpoint = _synthesis_checkpoint_version(
                 self.vision.identity, self.transcription.identity, self.taxonomy.version

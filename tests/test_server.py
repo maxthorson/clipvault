@@ -31,7 +31,10 @@ def test_model_status_does_not_initialize_providers(tmp_path: Path):
 
     backend = Backend(Storage(tmp_path / "data"), providers)
     statuses = backend.dispatch("getModelStatus", {})
-    assert {row["key"] for row in statuses} == {"vision", "transcription", "embedding"}
+    assert {row["key"] for row in statuses} == {
+        "vision", "transcription", "embedding",
+        "decision-primary", "decision-challenger",
+    }
     assert calls == []
 
 

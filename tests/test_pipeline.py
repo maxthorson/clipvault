@@ -5,6 +5,7 @@ from clipvault.fingerprint import fingerprint_file
 from clipvault.pipeline import IndexEngine
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
 from clipvault.storage import Storage
+from clipvault.taxonomy import TagDecision, TaxonomyEngine
 
 
 class FakeMedia:
@@ -144,3 +145,33 @@ def test_upstream_vision_change_invalidates_synthesis_and_embedding(tmp_path: Pa
     clip = storage.get_clip(clip_id)
     assert "changed scene" in clip["summary"]
     assert "exploration" in clip["tags"]
+
+
+def test_shadow_taxonomy_is_audited_without_changing_active_tags(tmp_path: Path):
+    class ShadowProvider:
+        identity = "shadow-test"
+
+        def decide(self, family, candidates, context):
+            if family != "gameplay":
+                return []
+            return [TagDecision("gameplay/combat", 0.99, ("shadow",), self.identity)]
+
+    storage = Storage(tmp_path / "data")
+    source = tmp_path / "VALORANT__2026-09-20__12-00-00.mp4"
+    source.write_bytes(b"clip")
+    clip_id, job_id, _ = storage.discover_clip(source, fingerprint_file(source))
+    shadow = TaxonomyEngine(decision_provider=ShadowProvider(), version="shadow-v1")
+    engine = IndexEngine(
+        storage, FakeMedia(), FakeVisionProvider(),
+        FakeTranscriptionProvider(), FakeEmbeddingProvider(),
+        shadow_taxonomies=(shadow,),
+    )
+
+    completed = engine.run_job(job_id)
+
+    assert completed["state"] == JobState.COMPLETE.value
+    assert storage.list_tag_assignments(clip_id, "controlled-visual-v1") == []
+    assert [row["tag_path"] for row in storage.list_tag_assignments(clip_id, "shadow-v1")] == [
+        "gameplay/combat"
+    ]
+    assert storage.get_artifact(clip_id, "taxonomy-shadow")["payload"]["tags"] == ["combat"]

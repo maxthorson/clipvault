@@ -6,7 +6,8 @@ when a change alters product behavior, architecture, data contracts, setup,
 constraints, or an accepted product decision. Do not treat possible ideas in
 the "Known gaps" section as committed roadmap items.
 
-Last code review: 2026-09-21, against `main` at `3d729ee`.
+Last code review: 2026-09-21, against `main` at `d6266a4` plus the current
+decision-council working tree.
 
 The accepted MVP direction is documented in `docs/DEVELOPMENT_PLAN.md`. The
 existing code is a prototype baseline; where it conflicts with the accepted
@@ -41,11 +42,16 @@ MVP direction below, the development plan takes precedence for new work.
 - Taxonomy: tags are versioned and hierarchical. A constrained decision provider
   assigns existing tags top-down; low-confidence evidence may create quarantined
   LLM proposals, but generative output never activates a tag directly.
-- Taxonomy implementation: `controlled-visual-v1` is the active local baseline.
-  It stores assignment confidence/evidence in schema v2, resolves mutually
-  exclusive families, and exposes a provider seam for future Jev decisions.
-  The default novelty provider is disabled; any future proposal is normalized,
-  deduplicated, capped, and forced into `proposed` state.
+- Taxonomy implementation: `controlled-visual-v1` remains the active keyword
+  baseline. The application runs `controlled-visual-council-v1` in shadow mode:
+  BGE retrieves at most 16 candidates per family, Laya-MLX is the primary typed
+  classifier, and GLiClass is the challenger. A shadow tag is assigned only when
+  both classifiers agree above the tag threshold and the weighted confidence
+  passes; BGE supplies supporting evidence but is not a third vote. Accepted
+  votes and disagreements are stored for audit, but shadow results do not alter
+  searchable clip tags or fail an otherwise healthy indexing job. The default
+  novelty provider is disabled; any future proposal is normalized, deduplicated,
+  capped, and forced into `proposed` state.
 - MVP scope: owner Mac only, macOS 15+, MP4 inputs, English transcription,
   selected-game application monitoring, and a fresh MLX index.
 
@@ -197,8 +203,10 @@ precision-first policy when expanding game knowledge.
   checks, disk-space planning, explicit Hugging Face downloads, retries, and
   progress events.
 - `src/clipvault/taxonomy.py`: versioned controlled tag definitions, local
-  top-down decision provider, game-context priors, conflict resolution, and
-  governed novelty-proposal validation.
+  top-down decision providers, council agreement policy, game-context priors,
+  conflict resolution, and governed novelty-proposal validation.
+- `src/clipvault/decision_providers.py`: local Laya-MLX and GLiClass adapters,
+  grounded evidence serialization, and BGE candidate retrieval.
 - `requirements.txt`: Python runtime packages.
 - `README.md`: short public introduction and setup notes; it is not a complete
   architecture or planning reference.
@@ -212,12 +220,13 @@ The current prototype requires:
 - Ollama running at `http://localhost:11434` with a vision model such as `llava`
 - Local model downloads for Whisper and `all-MiniLM-L6-v2` on first use
 
-The target MVP will instead require native arm64 Python, MLX/MLX model packages,
-ffmpeg/ffprobe, and locally cached MLX model weights. Model downloads are an
-explicit user action and are stored under the ClipVault Application Support
-directory; normal provider initialization is network-free. Exact package
-versions and final model IDs must be pinned after the Phase 1 benchmark in
-`docs/DEVELOPMENT_PLAN.md`.
+The target MVP instead requires native arm64 Python, MLX/MLX model packages,
+the optional `decisions` dependency group (Laya-MLX, GLiClass, Transformers,
+and PyTorch/MPS), ffmpeg/ffprobe, and locally cached weights. Model downloads
+are an explicit user action and are stored under the ClipVault Application
+Support directory; normal provider initialization is network-free. The model
+manager includes Laya-MLX and GLiClass alongside vision, transcription, and
+embedding models.
 
 Python packages are listed in `requirements.txt`:
 
@@ -300,6 +309,13 @@ versioned hierarchical tags with constrained top-down classification and
 quarantined LLM novelty proposals; optional hosted Jev integration after MVP,
 with no dependency on Jev for local indexing. See
 `docs/DEVELOPMENT_PLAN.md` for scope, gates, and execution order.
+
+Accepted decision (2026-09-21): implement the local decision layer as a
+precision-first council. Laya-MLX and GLiClass must independently support a tag;
+BGE narrows and supports the candidate set but does not receive an equal vote.
+Disagreement or low confidence abstains and remains eligible for the governed
+review/novelty path. Keep the keyword provider active and the council in shadow
+mode until control-corpus calibration meets the agreed recall and precision gate.
 
 When proposing a plan, state the user problem, success criteria, affected
 modules/data, compatibility or migration impact, verification approach, and

@@ -1,5 +1,11 @@
 from clipvault.domain import ClipEvidence
-from clipvault.taxonomy import TagProposal, TaxonomyEngine
+from clipvault.taxonomy import (
+    CandidateScore,
+    CouncilDecisionProvider,
+    TagDecision,
+    TagProposal,
+    TaxonomyEngine,
+)
 
 
 def test_governed_taxonomy_assigns_only_active_controlled_tags():
@@ -69,3 +75,61 @@ def test_mutually_exclusive_setting_uses_strongest_evidence():
 
     assert "outdoor" in result.tags
     assert "indoor" not in result.tags
+
+
+def test_council_accepts_only_classifier_agreement_and_records_votes():
+    class Provider:
+        def __init__(self, identity, values):
+            self.identity = identity
+            self.values = values
+
+        def decide(self, family, candidates, context):
+            return [
+                TagDecision(path, confidence, (f"{self.identity}:{path}",), self.identity)
+                for path, confidence in self.values.items()
+            ]
+
+    class Retriever:
+        identity = "retriever"
+
+        def rank(self, family, candidates, context):
+            return [CandidateScore(candidate.path, 0.9, self.identity) for candidate in candidates]
+
+    council = CouncilDecisionProvider(
+        Provider("primary", {"gameplay/combat": 0.92, "gameplay/exploration": 0.9}),
+        Provider("challenger", {"gameplay/combat": 0.88}),
+        Retriever(),
+    )
+    result = TaxonomyEngine(decision_provider=council).classify(
+        ClipEvidence(action="Combat while exploring"), "Unknown"
+    )
+
+    assert result.tags == ["combat"]
+    decision = result.assignments[0]
+    assert decision.confidence == 0.902
+    assert [vote.role for vote in decision.member_votes] == [
+        "primary", "challenger", "retrieval"
+    ]
+    assert decision.provider.startswith("council-v1")
+    assert [review.path for review in result.reviews] == ["gameplay/exploration"]
+    assert result.reviews[0].reason == "classifier-disagreement"
+
+
+def test_council_rejects_low_confidence_agreement():
+    class Provider:
+        identity = "low-confidence"
+
+        def decide(self, family, candidates, context):
+            return [TagDecision("gameplay/combat", 0.79, (), self.identity)]
+
+    class Retriever:
+        identity = "retriever"
+
+        def rank(self, family, candidates, context):
+            return [CandidateScore(candidate.path, 1.0, self.identity) for candidate in candidates]
+
+    result = TaxonomyEngine(
+        decision_provider=CouncilDecisionProvider(Provider(), Provider(), Retriever())
+    ).classify(ClipEvidence(action="combat"), "Unknown")
+
+    assert result.assignments == []
