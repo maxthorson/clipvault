@@ -10,7 +10,7 @@ from clipvault import PIPELINE_VERSION
 from clipvault.domain import JobState, ProviderIdentity
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class Storage:
@@ -98,6 +98,49 @@ class Storage:
                     CREATE INDEX jobs_state_index ON jobs(state);
                     CREATE INDEX artifacts_clip_stage_index ON artifacts(clip_id, stage);
                     PRAGMA user_version=1;
+                """)
+                version = 1
+            if version == 1:
+                connection.executescript("""
+                    CREATE TABLE taxonomy_versions (
+                        version TEXT PRIMARY KEY,
+                        definition_json TEXT NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'active',
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    CREATE TABLE tag_assignments (
+                        clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+                        taxonomy_version TEXT NOT NULL REFERENCES taxonomy_versions(version),
+                        tag_path TEXT NOT NULL,
+                        confidence REAL NOT NULL,
+                        evidence_json TEXT NOT NULL DEFAULT '[]',
+                        provider TEXT NOT NULL,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (clip_id, taxonomy_version, tag_path)
+                    );
+                    CREATE TABLE tag_proposals (
+                        id INTEGER PRIMARY KEY,
+                        taxonomy_version TEXT NOT NULL REFERENCES taxonomy_versions(version),
+                        normalized_name TEXT NOT NULL,
+                        parent_path TEXT NOT NULL,
+                        definition TEXT NOT NULL,
+                        aliases_json TEXT NOT NULL DEFAULT '[]',
+                        state TEXT NOT NULL DEFAULT 'proposed',
+                        support_count INTEGER NOT NULL DEFAULT 0,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE(taxonomy_version, parent_path, normalized_name)
+                    );
+                    CREATE TABLE tag_proposal_support (
+                        proposal_id INTEGER NOT NULL REFERENCES tag_proposals(id) ON DELETE CASCADE,
+                        clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+                        evidence_json TEXT NOT NULL DEFAULT '[]',
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (proposal_id, clip_id)
+                    );
+                    CREATE INDEX tag_assignments_clip_index ON tag_assignments(clip_id);
+                    CREATE INDEX tag_proposals_state_index ON tag_proposals(state);
+                    PRAGMA user_version=2;
                 """)
 
     def set_setting(self, key: str, value: Any) -> None:
@@ -217,6 +260,99 @@ class Storage:
                  metadata.get("tags", ""), metadata.get("onscreen_text", ""),
                  metadata.get("characters", ""), metadata.get("locations", ""),
                  metadata.get("notable", ""), metadata.get("thumbnail_path", ""), clip_id),
+            )
+            connection.execute("DELETE FROM clips_fts WHERE clip_id=?", (clip_id,))
+            clip = connection.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+            connection.execute(
+                "INSERT INTO clips_fts VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (clip_id, clip["filename"], clip["game"], clip["transcript"],
+                 clip["summary"], clip["tags"], clip["onscreen_text"],
+                 clip["characters"], clip["locations"], clip["notable"]),
+            )
+
+    def register_taxonomy(self, version: str, definition: dict[str, Any]) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO taxonomy_versions(version,definition_json) VALUES(?,?) "
+                "ON CONFLICT(version) DO UPDATE SET definition_json=excluded.definition_json",
+                (version, json.dumps(definition, sort_keys=True)),
+            )
+
+    def replace_tag_assignments(
+        self, clip_id: int, taxonomy_version: str, assignments: list[dict[str, Any]]
+    ) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                "DELETE FROM tag_assignments WHERE clip_id=? AND taxonomy_version=?",
+                (clip_id, taxonomy_version),
+            )
+            connection.executemany(
+                """INSERT INTO tag_assignments
+                (clip_id,taxonomy_version,tag_path,confidence,evidence_json,provider)
+                VALUES(?,?,?,?,?,?)""",
+                [
+                    (
+                        clip_id, taxonomy_version, value["path"], value["confidence"],
+                        json.dumps(value.get("evidence", [])), value["provider"],
+                    )
+                    for value in assignments
+                ],
+            )
+
+    def list_tag_assignments(self, clip_id: int, taxonomy_version: str) -> list[dict[str, Any]]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                """SELECT * FROM tag_assignments
+                WHERE clip_id=? AND taxonomy_version=? ORDER BY tag_path""",
+                (clip_id, taxonomy_version),
+            ).fetchall()
+        result = []
+        for row in rows:
+            value = dict(row)
+            value["evidence"] = json.loads(value.pop("evidence_json"))
+            result.append(value)
+        return result
+
+    def record_tag_proposals(
+        self, clip_id: int, taxonomy_version: str, proposals: list[dict[str, Any]]
+    ) -> None:
+        with self.connect() as connection:
+            for value in proposals:
+                connection.execute(
+                    """INSERT INTO tag_proposals
+                    (taxonomy_version,normalized_name,parent_path,definition,aliases_json,state)
+                    VALUES(?,?,?,?,?,?)
+                    ON CONFLICT(taxonomy_version,parent_path,normalized_name) DO UPDATE SET
+                    definition=excluded.definition,aliases_json=excluded.aliases_json,
+                    updated_at=CURRENT_TIMESTAMP""",
+                    (
+                        taxonomy_version, value["normalized_name"], value["parent_path"],
+                        value["definition"], json.dumps(value.get("aliases", [])), "proposed",
+                    ),
+                )
+                proposal_id = connection.execute(
+                    """SELECT id FROM tag_proposals
+                    WHERE taxonomy_version=? AND parent_path=? AND normalized_name=?""",
+                    (taxonomy_version, value["parent_path"], value["normalized_name"]),
+                ).fetchone()[0]
+                connection.execute(
+                    """INSERT OR IGNORE INTO tag_proposal_support
+                    (proposal_id,clip_id,evidence_json) VALUES(?,?,?)""",
+                    (proposal_id, clip_id, json.dumps(value.get("evidence", []))),
+                )
+                connection.execute(
+                    """UPDATE tag_proposals SET support_count=(
+                    SELECT COUNT(*) FROM tag_proposal_support WHERE proposal_id=?
+                    ),updated_at=CURRENT_TIMESTAMP WHERE id=?""",
+                    (proposal_id, proposal_id),
+                )
+
+    def update_clip_tags(self, clip_id: int, tags: list[str]) -> None:
+        rendered = ", ".join(dict.fromkeys(tags))
+        with self.connect() as connection:
+            connection.execute(
+                "UPDATE clips SET tags=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (rendered, clip_id),
             )
             connection.execute("DELETE FROM clips_fts WHERE clip_id=?", (clip_id,))
             clip = connection.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()

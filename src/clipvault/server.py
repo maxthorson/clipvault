@@ -19,7 +19,7 @@ from clipvault.monitoring import BackgroundCoordinator
 from clipvault.pipeline import IndexEngine
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
 from clipvault.search import SearchService
-from clipvault.storage import Storage
+from clipvault.storage import SCHEMA_VERSION, Storage
 
 
 def default_data_dir() -> Path:
@@ -93,7 +93,7 @@ class Backend:
         return {
             "protocolVersion": PROTOCOL_VERSION,
             "engineVersion": __version__,
-            "schemaVersion": 1,
+            "schemaVersion": SCHEMA_VERSION,
         }
 
     def system_status(self, _: dict[str, Any]) -> dict[str, Any]:

@@ -1,0 +1,312 @@
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass, field
+from typing import Protocol
+
+from clipvault.domain import ClipEvidence
+
+
+TAXONOMY_VERSION = "controlled-visual-v1"
+DECISION_PROVIDER_ID = "keyword-decision-v1"
+
+
+@dataclass(frozen=True, slots=True)
+class TagDefinition:
+    path: str
+    aliases: tuple[str, ...]
+    minimum_confidence: float = 0.8
+
+    @property
+    def family(self) -> str:
+        return self.path.split("/", 1)[0]
+
+    @property
+    def name(self) -> str:
+        return self.path.rsplit("/", 1)[-1]
+
+
+@dataclass(frozen=True, slots=True)
+class TagDecision:
+    path: str
+    confidence: float
+    evidence: tuple[str, ...]
+    provider: str = DECISION_PROVIDER_ID
+
+
+@dataclass(frozen=True, slots=True)
+class TagProposal:
+    normalized_name: str
+    parent_path: str
+    definition: str
+    aliases: tuple[str, ...] = ()
+    evidence: tuple[str, ...] = ()
+    state: str = "proposed"
+
+
+@dataclass(slots=True)
+class TaxonomyResult:
+    version: str
+    assignments: list[TagDecision] = field(default_factory=list)
+    proposals: list[TagProposal] = field(default_factory=list)
+
+    @property
+    def tags(self) -> list[str]:
+        return list(dict.fromkeys(decision.path.rsplit("/", 1)[-1] for decision in self.assignments))
+
+    def to_dict(self) -> dict:
+        return {
+            "version": self.version,
+            "tags": self.tags,
+            "assignments": [asdict(value) for value in self.assignments],
+            "proposals": [asdict(value) for value in self.proposals],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceContext:
+    game: str
+    fields: dict[str, tuple[str, ...]]
+
+    @classmethod
+    def from_clip(cls, evidence: ClipEvidence, game: str) -> "EvidenceContext":
+        return cls(game=game, fields={
+            "scene": (evidence.scene,),
+            "action": (evidence.action,),
+            "characters": tuple(evidence.characters),
+            "locations": tuple(evidence.locations),
+            "onscreen_text": tuple(evidence.onscreen_text),
+            "notable": tuple(evidence.notable),
+            "tags": tuple(evidence.tags),
+        })
+
+
+class DecisionProvider(Protocol):
+    identity: str
+
+    def decide(
+        self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
+    ) -> list[TagDecision]: ...
+
+
+class NoveltyProvider(Protocol):
+    identity: str
+
+    def propose(
+        self, context: EvidenceContext, assignments: tuple[TagDecision, ...]
+    ) -> list[TagProposal]: ...
+
+
+class NoopNoveltyProvider:
+    """Safe MVP default: no generative provider means no new tag proposals."""
+
+    identity = "none"
+
+    def propose(
+        self, context: EvidenceContext, assignments: tuple[TagDecision, ...]
+    ) -> list[TagProposal]:
+        return []
+
+
+FIELD_WEIGHTS = {
+    "onscreen_text": 0.95,
+    "action": 0.9,
+    "scene": 0.86,
+    "notable": 0.84,
+    "tags": 0.82,
+    "locations": 0.82,
+    "characters": 0.8,
+}
+
+
+GAME_PRIORS: dict[str, dict[str, float]] = {
+    "astroneer": {"perspective/third-person": 0.92},
+    "among us": {
+        "gameplay/social-deduction": 0.98,
+        "perspective/top-down": 0.95,
+    },
+}
+
+
+def _contains(value: str, alias: str) -> bool:
+    pattern = r"(?<![a-z0-9])" + re.escape(alias.casefold()) + r"(?![a-z0-9])"
+    return re.search(pattern, value.casefold()) is not None
+
+
+def _slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.casefold()).strip("-")
+
+
+class KeywordDecisionProvider:
+    """Deterministic local baseline implementing the decision-provider seam."""
+
+    identity = DECISION_PROVIDER_ID
+
+    def decide(
+        self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
+    ) -> list[TagDecision]:
+        priors = GAME_PRIORS.get(context.game.casefold(), {})
+        decisions = []
+        for candidate in candidates:
+            matches: list[tuple[float, str]] = []
+            prior = priors.get(candidate.path)
+            if prior is not None:
+                matches.append((prior, f"game-context:{context.game}"))
+            for field_name, values in context.fields.items():
+                weight = FIELD_WEIGHTS[field_name]
+                for value in values:
+                    for alias in candidate.aliases:
+                        if _contains(value, alias):
+                            matches.append((weight, f"{field_name}:{alias}"))
+                            break
+            if not matches:
+                continue
+            confidence = min(0.99, max(score for score, _ in matches) + 0.02 * (len(matches) - 1))
+            if confidence >= candidate.minimum_confidence:
+                decisions.append(TagDecision(
+                    path=candidate.path,
+                    confidence=round(confidence, 3),
+                    evidence=tuple(dict.fromkeys(item for _, item in matches))[:8],
+                    provider=self.identity,
+                ))
+        return decisions
+
+
+DEFAULT_TAGS = (
+    TagDefinition("gameplay/combat", ("combat", "fighting", "shooting", "attacking")),
+    TagDefinition("gameplay/exploration", ("exploration", "exploring", "discovering")),
+    TagDefinition("gameplay/driving", ("driving", "driving vehicle", "rover movement")),
+    TagDefinition("gameplay/building", ("building", "construction", "placing blocks")),
+    TagDefinition("gameplay/platforming", ("platforming", "obstacle course")),
+    TagDefinition("gameplay/puzzle", ("puzzle", "solving")),
+    TagDefinition("gameplay/card-game", ("card game", "playing cards", "deck building")),
+    TagDefinition("gameplay/social-deduction", ("social deduction",)),
+    TagDefinition("gameplay/menu", ("main menu", "settings menu", "character menu")),
+    TagDefinition("gameplay/loading", ("loading screen", "loading")),
+    TagDefinition("gameplay/desktop", ("desktop capture", "desktop ui")),
+    TagDefinition("perspective/first-person", ("first person", "first-person")),
+    TagDefinition("perspective/third-person", ("third person", "third-person")),
+    TagDefinition("perspective/top-down", ("top down", "top-down")),
+    TagDefinition("perspective/side-view", ("side view", "side-view")),
+    TagDefinition("perspective/cockpit", ("cockpit", "driver view")),
+    TagDefinition("perspective/desktop-ui", ("desktop ui", "desktop capture")),
+    TagDefinition("perspective/unknown", ()),
+    TagDefinition("mode/solo", ("solo", "single player", "single-player")),
+    TagDefinition("mode/co-op", ("co-op", "cooperative")),
+    TagDefinition("mode/team-pvp", ("team pvp", "team-pvp")),
+    TagDefinition("mode/free-for-all", ("free for all", "free-for-all")),
+    TagDefinition("mode/spectating", ("spectating", "spectator")),
+    TagDefinition("mode/unknown", ()),
+    TagDefinition("setting/indoor", ("interior", "corridor", "storage area", "engine room", "chat room")),
+    TagDefinition("setting/outdoor", ("outdoor", "planet surface", "landscape", "terrain", "forest", "field", "sky")),
+    TagDefinition("setting/urban", ("urban", "city street", "city")),
+    TagDefinition("setting/natural", ("natural environment", "wilderness", "cave", "mountain")),
+    TagDefinition("setting/space", ("space environment", "planet surface", "space exploration", "spacecraft")),
+    TagDefinition("setting/race-track", ("race track", "racetrack")),
+    TagDefinition("setting/arena", ("arena",)),
+    TagDefinition("setting/menu-screen", ("menu screen", "main menu", "character menu")),
+    TagDefinition("setting/desktop", ("desktop capture", "desktop ui")),
+    TagDefinition("setting/unknown", ()),
+    TagDefinition("event/kill", ("kill confirmed", "eliminated", "elimination"), 0.86),
+    TagDefinition("event/death", ("dead body reported", "dead body", "you died"), 0.86),
+    TagDefinition("event/assist", ("assist",)),
+    TagDefinition("event/win", ("victory", "you win", "winner"), 0.86),
+    TagDefinition("event/loss", ("defeat", "you lose", "loss"), 0.86),
+    TagDefinition("event/round-start", ("round start", "buy phase")),
+    TagDefinition("event/round-end", ("round end", "round complete")),
+    TagDefinition("event/objective", ("new mission", "task list", "tasks completed", "refuel station", "objective")),
+    TagDefinition("event/vehicle-crash", ("vehicle crash", "car crash", "collision")),
+    TagDefinition("event/jump", ("jumping", "jump")),
+    TagDefinition("event/fall", ("falling", "fall")),
+    TagDefinition("event/construction", ("construction", "building placed", "placing blocks")),
+    TagDefinition("event/discovery", ("discovered", "discovery", "new area")),
+    TagDefinition("event/dialogue", ("chat message", "chat room", "dialogue")),
+    TagDefinition("event/inventory", ("inventory", "backpack menu")),
+    TagDefinition("event/scoreboard", ("scoreboard", "voting screen", "voting begins", "who is the impostor")),
+    TagDefinition("event/character-select", ("character select", "character selection")),
+    TagDefinition("event/menu", ("main menu", "settings menu")),
+    TagDefinition("event/loading", ("loading screen",)),
+    TagDefinition("event/respawn", ("respawn", "respawning")),
+    TagDefinition("event/none-observed", ()),
+)
+
+
+class TaxonomyEngine:
+    def __init__(
+        self,
+        tags: tuple[TagDefinition, ...] = DEFAULT_TAGS,
+        decision_provider: DecisionProvider | None = None,
+        novelty_provider: NoveltyProvider | None = None,
+        version: str = TAXONOMY_VERSION,
+    ):
+        self.tags = tags
+        self.decision_provider = decision_provider or KeywordDecisionProvider()
+        self.novelty_provider = novelty_provider or NoopNoveltyProvider()
+        self.version = version
+
+    def definition(self) -> dict:
+        return {
+            "version": self.version,
+            "decision_provider": self.decision_provider.identity,
+            "novelty_provider": self.novelty_provider.identity,
+            "tags": [asdict(tag) for tag in self.tags],
+        }
+
+    def classify(self, evidence: ClipEvidence, game: str) -> TaxonomyResult:
+        context = EvidenceContext.from_clip(evidence, game)
+        families = list(dict.fromkeys(tag.family for tag in self.tags))
+        assignments = []
+        for family in families:
+            candidates = tuple(tag for tag in self.tags if tag.family == family)
+            decisions = self.decision_provider.decide(family, candidates, context)
+            if family in {"perspective", "mode"} and decisions:
+                decisions = [max(decisions, key=lambda value: value.confidence)]
+            if family == "setting":
+                exclusive = {
+                    "setting/indoor", "setting/outdoor", "setting/menu-screen", "setting/desktop"
+                }
+                base = [value for value in decisions if value.path in exclusive]
+                modifiers = [value for value in decisions if value.path not in exclusive]
+                decisions = modifiers + ([max(base, key=lambda value: value.confidence)] if base else [])
+            assignments.extend(decisions)
+        proposals = self._govern_proposals(
+            self.novelty_provider.propose(context, tuple(assignments)), families
+        )
+        return TaxonomyResult(self.version, assignments, proposals)
+
+    def _govern_proposals(
+        self, proposals: list[TagProposal], families: list[str]
+    ) -> list[TagProposal]:
+        existing = {
+            _slug(value)
+            for tag in self.tags
+            for value in (tag.name, *tag.aliases)
+            if value
+        }
+        rejected = {"game", "gaming", "clip", "moment", "thing", "unknown", "other"}
+        accepted = []
+        seen = set()
+        for proposal in proposals:
+            name = _slug(proposal.normalized_name)
+            parent = _slug(proposal.parent_path)
+            if (
+                not 2 <= len(name) <= 48
+                or name in rejected
+                or name in existing
+                or name in seen
+                or parent not in families
+                or not proposal.definition.strip()
+            ):
+                continue
+            seen.add(name)
+            accepted.append(TagProposal(
+                normalized_name=name,
+                parent_path=parent,
+                definition=proposal.definition.strip()[:200],
+                aliases=tuple(dict.fromkeys(_slug(value) for value in proposal.aliases if _slug(value)))[:8],
+                evidence=tuple(dict.fromkeys(proposal.evidence))[:8],
+                state="proposed",
+            ))
+            if len(accepted) >= 5:
+                break
+        return accepted

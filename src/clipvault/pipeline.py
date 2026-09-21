@@ -16,6 +16,7 @@ from clipvault.synthesis import (
     merge_clip_evidence,
     synthesize,
 )
+from clipvault.taxonomy import TaxonomyEngine
 
 
 SYSTEM_IDENTITY = ProviderIdentity("clipvault", "pipeline")
@@ -35,7 +36,9 @@ def _artifact_matches(artifact: dict | None, fingerprint: str, identity: Provide
     )
 
 
-def _synthesis_checkpoint_version(vision: ProviderIdentity, transcription: ProviderIdentity) -> str:
+def _synthesis_checkpoint_version(
+    vision: ProviderIdentity, transcription: ProviderIdentity, taxonomy_version: str
+) -> str:
     return "|".join((
         SYNTHESIS_VERSION,
         VISION_PROMPT_VERSION,
@@ -45,6 +48,7 @@ def _synthesis_checkpoint_version(vision: ProviderIdentity, transcription: Provi
         transcription.provider,
         transcription.model_id,
         transcription.model_revision,
+        taxonomy_version,
     ))
 
 
@@ -52,6 +56,7 @@ class IndexEngine:
     def __init__(
         self, storage: Storage, media: FFmpegMedia, vision: VisionProvider,
         transcription: TranscriptionProvider, embeddings: EmbeddingProvider,
+        taxonomy: TaxonomyEngine | None = None,
         progress: Callable[[dict[str, Any]], None] | None = None,
     ):
         self.storage = storage
@@ -59,6 +64,7 @@ class IndexEngine:
         self.vision = vision
         self.transcription = transcription
         self.embeddings = embeddings
+        self.taxonomy = taxonomy or TaxonomyEngine()
         self.progress = progress or (lambda _event: None)
 
     def run_job(self, job_id: int) -> dict:
@@ -90,6 +96,7 @@ class IndexEngine:
                 )
 
             thumbnail = self.storage.data_dir / "thumbnails" / f"{clip_id}.jpg"
+            known_game = game_from_filename(job["filename"])
             vision_artifact = self.storage.get_artifact(clip_id, "vision")
             if _artifact_matches(vision_artifact, fingerprint, self.vision.identity, VISION_PROMPT_VERSION):
                 evidence_payload = vision_artifact["payload"]
@@ -107,7 +114,6 @@ class IndexEngine:
                     frames[index : index + VISION_CHUNK_SIZE]
                     for index in range(0, len(frames), VISION_CHUNK_SIZE)
                 ]
-                known_game = game_from_filename(job["filename"])
                 segment_evidence = []
                 for index, group in enumerate(groups, start=1):
                     segment_evidence.append(self.vision.analyze(
@@ -156,8 +162,26 @@ class IndexEngine:
                     {"text": transcript_text, "tracks": len(audio_paths), "language": "en"},
                 )
 
+            taxonomy_game = known_game if known_game != "Unknown" else evidence.game
+            taxonomy_result = self.taxonomy.classify(evidence, taxonomy_game)
+            taxonomy_payload = taxonomy_result.to_dict()
+            taxonomy_identity = ProviderIdentity(
+                "clipvault-taxonomy", self.taxonomy.decision_provider.identity
+            )
+            self.storage.register_taxonomy(self.taxonomy.version, self.taxonomy.definition())
+            self.storage.replace_tag_assignments(
+                clip_id, self.taxonomy.version, taxonomy_payload["assignments"]
+            )
+            self.storage.record_tag_proposals(
+                clip_id, self.taxonomy.version, taxonomy_payload["proposals"]
+            )
+            self.storage.put_artifact(
+                clip_id, "taxonomy", fingerprint, taxonomy_identity, taxonomy_payload,
+                prompt_version=self.taxonomy.version,
+            )
+
             synthesis_checkpoint = _synthesis_checkpoint_version(
-                self.vision.identity, self.transcription.identity
+                self.vision.identity, self.transcription.identity, self.taxonomy.version
             )
             synthesis_artifact = self.storage.get_artifact(clip_id, "synthesis")
             if _artifact_matches(
@@ -169,7 +193,8 @@ class IndexEngine:
                 if not thumbnail.exists():
                     thumbnail = self.media.extract_thumbnail(source, thumbnail, probe.duration)
                 metadata = synthesize(
-                    job["filename"], evidence, transcript_text, probe.duration, str(thumbnail)
+                    job["filename"], evidence, transcript_text, probe.duration, str(thumbnail),
+                    governed_tags=taxonomy_result.tags,
                 )
                 self.storage.put_artifact(
                     clip_id, "synthesis", fingerprint, SYSTEM_IDENTITY, metadata,
