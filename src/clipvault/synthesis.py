@@ -15,12 +15,22 @@ def game_from_filename(filename: str) -> str:
     return value.title() if value and not value.isdigit() else "Unknown"
 
 
-def synthesize(filename: str, evidence: ClipEvidence, transcript: str, duration: float, thumbnail: str) -> dict[str, object]:
+def synthesize(
+    filename: str,
+    evidence: ClipEvidence,
+    transcript: str,
+    duration: float,
+    thumbnail: str,
+    governed_tags: list[str] | None = None,
+) -> dict[str, object]:
     filename_game = game_from_filename(filename)
     game = filename_game if filename_game != "Unknown" else evidence.game or "Unknown"
-    tags = [game.lower()] if game != "Unknown" else []
-    tags.extend(evidence.tags)
-    if transcript:
+    if governed_tags is None:
+        tags = [game.lower()] if game != "Unknown" else []
+        tags.extend(evidence.tags)
+    else:
+        tags = list(governed_tags)
+    if transcript and governed_tags is None:
         for reaction in ("no way", "let's go", "gg", "lol", "omg"):
             if reaction in transcript.lower():
                 tags.append(reaction)

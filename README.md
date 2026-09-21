@@ -15,6 +15,7 @@ the repository root for reference.
 - Durable jobs, fingerprints, artifacts, and SQLite migrations.
 - Stable MP4 discovery and FFmpeg media extraction.
 - MLX adapters for Qwen2.5-VL 7B 4-bit, Whisper large-v3-turbo, and BGE Small.
+- Versioned controlled taxonomy assignments with quarantined novelty proposals.
 - Evidence-only synthesis and hybrid full-text/vector search.
 - Versioned JSONL protocol with fake-provider test mode.
 - SwiftUI library, search, jobs, settings, and menu-bar lifecycle.

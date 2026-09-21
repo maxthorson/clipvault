@@ -46,3 +46,16 @@ accept raw vision tags. ASR output remains draft and cannot be scored as truth.
 Decision: do not spend a five-hour run on all 100 clips yet. Run a small,
 diverse calibration slice and implement controlled-tag scoring first; only then
 freeze the prompt/provider configuration for the full baseline.
+
+## Governed taxonomy calibration
+
+`controlled-visual-v1` was applied to the saved evidence for controls 1–3
+without rerunning MLX. Compared with the raw tag output, controlled micro recall
+rose from 0.20 to 0.85, controlled micro precision reached 1.0, and the number
+of ungoverned active tags fell from 86 to zero. Each assignment stores its tag
+path, confidence, evidence, provider, and taxonomy version.
+
+The remaining misses are mode labels (`solo` or `unknown`) that cannot safely be
+inferred from the current visible evidence. They remain unassigned rather than
+being guessed. The next unseen calibration clip is ordinal 4; it remains queued
+because `/Volumes/LEXAR` was not mounted when continuation was attempted.

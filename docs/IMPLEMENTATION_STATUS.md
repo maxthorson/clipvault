@@ -1,10 +1,10 @@
 # ClipVault Implementation Status
 
-Last updated: 2026-09-20
+Last updated: 2026-09-21
 
 ## Current milestone
 
-Milestone 3 — validate and benchmark the real MLX pipeline on the reference Mac.
+Milestone 4 — calibrate the governed taxonomy before expanding the MLX baseline.
 
 ## Completed
 
@@ -27,10 +27,16 @@ Milestone 3 — validate and benchmark the real MLX pipeline on the reference Ma
   compatibility, throttled download events, and per-segment indexing progress.
 - Completed real-MLX full-timeline baselines for control ordinals 1–3. Peak MLX
   memory remained below 9.2 GB and each game label was correct.
+- Added schema v2 with versioned tag assignments, proposal/support tables, and
+  a non-destructive migration from schema v1.
+- Implemented `controlled-visual-v1`, the local top-down decision-provider seam,
+  mutually exclusive family resolution, and proposal quarantine/deduplication.
+- Reclassified controls 1–3 from saved evidence without rerunning MLX: controlled
+  precision 1.0, recall 0.85, and zero uncontrolled active tags.
 
 ## Verification ledger
 
-- Python tests: 22 passed.
+- Python tests: 29 passed.
 - Python bytecode compilation: passed.
 - JSONL protocol smoke test: passed.
 - Native Swift application target: builds successfully with Swift 6.4.
@@ -44,17 +50,16 @@ Milestone 3 — validate and benchmark the real MLX pipeline on the reference Ma
 
 ## Next action
 
-Implement the first controlled taxonomy/decision-provider pass over the saved
-evidence for control ordinals 1–3, score it, then resume the calibration at
-ordinal 4. Benchmark job 4 is intentionally back in `queued` state; source media
-was not modified. Do not start the 100-clip run until the tag configuration is
-frozen from this calibration.
+Reconnect `/Volumes/LEXAR`, then resume the unseen calibration at ordinal 4.
+Benchmark job 4 remains in `queued` state and no source media was modified. Score
+the expanded slice before freezing the taxonomy/prompt configuration; do not
+start the 100-clip run before that gate.
 
 ## Remaining release work
 
 - Add cooperative in-flight cancellation and segment-level vision resume.
-- Implement the versioned tag registry, decision-provider interface, proposal
-  quarantine/deduplication, and taxonomy evaluation harness.
+- Add an optional local novelty-proposal provider and owner review/approval UI;
+  keep proposal activation impossible for model output alone.
 - Bundle Python and an LGPL-compatible FFmpeg build in the `.app`.
 - Run the 100-clip soak, restart, quality, and 36 GB memory gates.
 - Complete signing, notarization, and owner workflow testing.
@@ -63,6 +68,5 @@ frozen from this calibration.
 
 - Full native tests, packaging, signing, and release UI validation require Xcode;
   this host currently has Command Line Tools only. The app target does compile.
-- Raw vision tags fail the taxonomy quality gate (0.20 recall and 86 ungoverned
-  tags across three clips), so the governed decision layer is required before
-  expanding the baseline.
+- The external `LEXAR` source drive is not currently mounted, so unseen control
+  clip processing cannot continue. Saved-evidence classification remains usable.

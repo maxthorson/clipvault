@@ -61,6 +61,7 @@ def test_full_pipeline_completes_and_cleans_temp_files(tmp_path: Path):
     clips = storage.list_clips()
     assert clips[0]["game"] == "Valorant"
     assert clips[0]["transcript"]
+    assert storage.get_artifact(clips[0]["id"], "taxonomy")["payload"]["version"]
     assert not (storage.data_dir / "temp" / f"job-{job_id}").exists()
 
 
@@ -122,7 +123,7 @@ def test_upstream_vision_change_invalidates_synthesis_and_embedding(tmp_path: Pa
         identity = ProviderIdentity("fake", "changed-vision-v2")
 
         def analyze(self, images: list[Path], prompt: str) -> ClipEvidence:
-            return ClipEvidence(scene="changed scene", tags=["changed-tag"])
+            return ClipEvidence(scene="changed scene with exploration", tags=["exploration"])
 
     storage = Storage(tmp_path / "data")
     source = tmp_path / "VALORANT__2026-09-20__12-00-00.mp4"
@@ -142,4 +143,4 @@ def test_upstream_vision_change_invalidates_synthesis_and_embedding(tmp_path: Pa
 
     clip = storage.get_clip(clip_id)
     assert "changed scene" in clip["summary"]
-    assert "changed-tag" in clip["tags"]
+    assert "exploration" in clip["tags"]

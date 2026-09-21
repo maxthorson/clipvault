@@ -6,7 +6,7 @@ when a change alters product behavior, architecture, data contracts, setup,
 constraints, or an accepted product decision. Do not treat possible ideas in
 the "Known gaps" section as committed roadmap items.
 
-Last code review: 2026-09-20, against `main` at `0a5d025`.
+Last code review: 2026-09-21, against `main` at `3d729ee`.
 
 The accepted MVP direction is documented in `docs/DEVELOPMENT_PLAN.md`. The
 existing code is a prototype baseline; where it conflicts with the accepted
@@ -41,6 +41,11 @@ MVP direction below, the development plan takes precedence for new work.
 - Taxonomy: tags are versioned and hierarchical. A constrained decision provider
   assigns existing tags top-down; low-confidence evidence may create quarantined
   LLM proposals, but generative output never activates a tag directly.
+- Taxonomy implementation: `controlled-visual-v1` is the active local baseline.
+  It stores assignment confidence/evidence in schema v2, resolves mutually
+  exclusive families, and exposes a provider seam for future Jev decisions.
+  The default novelty provider is disabled; any future proposal is normalized,
+  deduplicated, capped, and forced into `proposed` state.
 - MVP scope: owner Mac only, macOS 15+, MP4 inputs, English transcription,
   selected-game application monitoring, and a fresh MLX index.
 
@@ -191,6 +196,9 @@ precision-first policy when expanding game knowledge.
 - `src/clipvault/model_downloads.py`: pinned MVP model catalog, local readiness
   checks, disk-space planning, explicit Hugging Face downloads, retries, and
   progress events.
+- `src/clipvault/taxonomy.py`: versioned controlled tag definitions, local
+  top-down decision provider, game-context priors, conflict resolution, and
+  governed novelty-proposal validation.
 - `requirements.txt`: Python runtime packages.
 - `README.md`: short public introduction and setup notes; it is not a complete
   architecture or planning reference.
