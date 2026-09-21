@@ -19,6 +19,12 @@ mlx = [
   "numpy>=2.0",
 ]
 watch = ["watchdog>=6.0"]
+decisions = [
+  "laya-mlx",
+  "gliclass",
+  "transformers>=5.0",
+  "torch>=2.0",
+]
 dev = ["pytest>=8.0", "pytest-cov>=6.0"]
 
 [project.scripts]

@@ -8,6 +8,7 @@ from clipvault.domain import ClipEvidence
 
 
 TAXONOMY_VERSION = "controlled-visual-v1"
+COUNCIL_TAXONOMY_VERSION = "controlled-visual-council-v1"
 DECISION_PROVIDER_ID = "keyword-decision-v1"
 
 
@@ -32,6 +33,31 @@ class TagDecision:
     confidence: float
     evidence: tuple[str, ...]
     provider: str = DECISION_PROVIDER_ID
+    member_votes: tuple["DecisionVote", ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionVote:
+    path: str
+    confidence: float
+    provider: str
+    role: str
+    evidence: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateScore:
+    path: str
+    score: float
+    provider: str
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionReview:
+    family: str
+    path: str
+    reason: str
+    member_votes: tuple[DecisionVote, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +75,7 @@ class TaxonomyResult:
     version: str
     assignments: list[TagDecision] = field(default_factory=list)
     proposals: list[TagProposal] = field(default_factory=list)
+    reviews: list[DecisionReview] = field(default_factory=list)
 
     @property
     def tags(self) -> list[str]:
@@ -60,6 +87,7 @@ class TaxonomyResult:
             "tags": self.tags,
             "assignments": [asdict(value) for value in self.assignments],
             "proposals": [asdict(value) for value in self.proposals],
+            "reviews": [asdict(value) for value in self.reviews],
         }
 
 
@@ -89,6 +117,14 @@ class DecisionProvider(Protocol):
     ) -> list[TagDecision]: ...
 
 
+class CandidateRetriever(Protocol):
+    identity: str
+
+    def rank(
+        self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
+    ) -> list[CandidateScore]: ...
+
+
 class NoveltyProvider(Protocol):
     identity: str
 
@@ -106,6 +142,167 @@ class NoopNoveltyProvider:
         self, context: EvidenceContext, assignments: tuple[TagDecision, ...]
     ) -> list[TagProposal]:
         return []
+
+
+class CouncilDecisionProvider:
+    """Require agreement between two classifiers, with retrieval as supporting evidence.
+
+    The retriever narrows large families and contributes a small amount to the
+    final confidence, but it is deliberately not treated as a third classifier.
+    Disagreements produce no assignment and therefore remain available to the
+    governed novelty/review path.
+    """
+
+    def __init__(
+        self,
+        primary: DecisionProvider,
+        challenger: DecisionProvider,
+        retriever: CandidateRetriever,
+        *,
+        max_candidates: int = 16,
+        primary_weight: float = 0.5,
+        challenger_weight: float = 0.4,
+        retrieval_weight: float = 0.1,
+    ):
+        if max_candidates < 1:
+            raise ValueError("max_candidates must be positive")
+        if abs(primary_weight + challenger_weight + retrieval_weight - 1.0) > 1e-9:
+            raise ValueError("council weights must sum to 1")
+        self.primary = primary
+        self.challenger = challenger
+        self.retriever = retriever
+        self.max_candidates = max_candidates
+        self.weights = (primary_weight, challenger_weight, retrieval_weight)
+        self.identity = (
+            f"council-v1[{primary.identity}|{challenger.identity}|{retriever.identity}]"
+        )
+        self.last_reviews: list[DecisionReview] = []
+
+    def decide(
+        self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
+    ) -> list[TagDecision]:
+        self.last_reviews = []
+        ranked = self.retriever.rank(family, candidates, context)
+        valid_paths = {candidate.path for candidate in candidates}
+        support = {
+            value.path: max(0.0, min(1.0, float(value.score)))
+            for value in ranked
+            if value.path in valid_paths
+        }
+        shortlist_paths = {
+            value.path
+            for value in sorted(
+                (value for value in ranked if value.path in valid_paths),
+                key=lambda value: value.score,
+                reverse=True,
+            )[: self.max_candidates]
+        }
+        # A broken or empty retriever must not prevent the classifiers from
+        # operating; small families also remain intact.
+        shortlist = tuple(
+            candidate for candidate in candidates
+            if not shortlist_paths or candidate.path in shortlist_paths
+        )
+        primary = self._strongest(self.primary.decide(family, shortlist, context), valid_paths)
+        challenger = self._strongest(
+            self.challenger.decide(family, shortlist, context), valid_paths
+        )
+        primary_weight, challenger_weight, retrieval_weight = self.weights
+        accepted = []
+        for candidate in shortlist:
+            first = primary.get(candidate.path)
+            second = challenger.get(candidate.path)
+            if first is None or second is None:
+                present = tuple(
+                    vote for vote in (
+                        self._vote(first, "primary"),
+                        self._vote(second, "challenger"),
+                        DecisionVote(
+                            candidate.path, support.get(candidate.path, 0.0),
+                            self.retriever.identity, "retrieval",
+                        ),
+                    )
+                    if vote is not None
+                )
+                if first is not None or second is not None:
+                    self.last_reviews.append(DecisionReview(
+                        family, candidate.path, "classifier-disagreement", present
+                    ))
+                continue
+            retrieval_score = support.get(candidate.path, 0.0)
+            if (
+                first.confidence < candidate.minimum_confidence
+                or second.confidence < candidate.minimum_confidence
+            ):
+                self.last_reviews.append(DecisionReview(
+                    family, candidate.path, "member-confidence-below-threshold", (
+                        self._vote(first, "primary"),
+                        self._vote(second, "challenger"),
+                        DecisionVote(
+                            candidate.path, retrieval_score, self.retriever.identity, "retrieval"
+                        ),
+                    )
+                ))
+                continue
+            confidence = (
+                primary_weight * first.confidence
+                + challenger_weight * second.confidence
+                + retrieval_weight * retrieval_score
+            )
+            if confidence < candidate.minimum_confidence:
+                self.last_reviews.append(DecisionReview(
+                    family, candidate.path, "combined-confidence-below-threshold", (
+                        self._vote(first, "primary"),
+                        self._vote(second, "challenger"),
+                        DecisionVote(
+                            candidate.path, retrieval_score, self.retriever.identity, "retrieval"
+                        ),
+                    )
+                ))
+                continue
+            votes = (
+                DecisionVote(
+                    candidate.path, first.confidence, first.provider, "primary", first.evidence
+                ),
+                DecisionVote(
+                    candidate.path, second.confidence, second.provider, "challenger", second.evidence
+                ),
+                DecisionVote(
+                    candidate.path, retrieval_score, self.retriever.identity, "retrieval"
+                ),
+            )
+            evidence = tuple(dict.fromkeys(
+                (*first.evidence, *second.evidence, f"retrieval:{retrieval_score:.3f}")
+            ))[:12]
+            accepted.append(TagDecision(
+                path=candidate.path,
+                confidence=round(confidence, 3),
+                evidence=evidence,
+                provider=self.identity,
+                member_votes=votes,
+            ))
+        return accepted
+
+    @staticmethod
+    def _vote(decision: TagDecision | None, role: str) -> DecisionVote | None:
+        if decision is None:
+            return None
+        return DecisionVote(
+            decision.path, decision.confidence, decision.provider, role, decision.evidence
+        )
+
+    @staticmethod
+    def _strongest(
+        decisions: list[TagDecision], valid_paths: set[str]
+    ) -> dict[str, TagDecision]:
+        values: dict[str, TagDecision] = {}
+        for decision in decisions:
+            if decision.path not in valid_paths or not 0.0 <= decision.confidence <= 1.0:
+                continue
+            current = values.get(decision.path)
+            if current is None or decision.confidence > current.confidence:
+                values[decision.path] = decision
+        return values
 
 
 FIELD_WEIGHTS = {
@@ -256,9 +453,11 @@ class TaxonomyEngine:
         context = EvidenceContext.from_clip(evidence, game)
         families = list(dict.fromkeys(tag.family for tag in self.tags))
         assignments = []
+        reviews = []
         for family in families:
             candidates = tuple(tag for tag in self.tags if tag.family == family)
             decisions = self.decision_provider.decide(family, candidates, context)
+            reviews.extend(getattr(self.decision_provider, "last_reviews", ()))
             if family in {"perspective", "mode"} and decisions:
                 decisions = [max(decisions, key=lambda value: value.confidence)]
             if family == "setting":
@@ -272,7 +471,7 @@ class TaxonomyEngine:
         proposals = self._govern_proposals(
             self.novelty_provider.propose(context, tuple(assignments)), families
         )
-        return TaxonomyResult(self.version, assignments, proposals)
+        return TaxonomyResult(self.version, assignments, proposals, reviews)
 
     def _govern_proposals(
         self, proposals: list[TagProposal], families: list[str]

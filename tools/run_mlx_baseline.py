@@ -27,6 +27,7 @@ from clipvault.providers.mlx import (
     MLXVisionProvider,
 )
 from clipvault.storage import Storage
+from clipvault.taxonomy import TaxonomyEngine
 
 
 def peak_rss_bytes() -> int:
@@ -71,7 +72,11 @@ def main() -> int:
         raise SystemExit("selection is empty")
 
     manager = ModelDownloadManager(args.models_root)
-    missing = [row["display_name"] for row in manager.status() if row["state"] != "ready"]
+    baseline_keys = {"vision", "transcription", "embedding"}
+    missing = [
+        row["display_name"] for row in manager.status()
+        if row["key"] in baseline_keys and row["state"] != "ready"
+    ]
     if missing:
         raise SystemExit("missing models: " + ", ".join(missing))
 
@@ -90,6 +95,8 @@ def main() -> int:
 
     engine = IndexEngine(
         storage, FFmpegMedia(), vision, transcription, embeddings,
+        taxonomy=TaxonomyEngine(),
+        shadow_taxonomies=(),
         progress=report_progress,
     )
     failures = 0

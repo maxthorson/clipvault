@@ -51,20 +51,38 @@ class MLXVisionProvider:
         from mlx_vlm.prompt_utils import apply_chat_template
 
         image_paths = [str(path) for path in images]
-        formatted = apply_chat_template(
-            self._processor, self._config, prompt, num_images=len(image_paths)
-        )
-        output = generate(
-            self._model,
-            self._processor,
-            formatted,
-            image_paths,
-            verbose=False,
-            temperature=0.0,
-            max_tokens=700,
-        )
-        text = output.text if hasattr(output, "text") else str(output)
-        parsed = _json_object(text)
+        text = ""
+        parsed = None
+        for attempt in range(2):
+            instruction = prompt
+            if attempt:
+                instruction += (
+                    "\nYour previous response was not valid JSON. Return exactly one JSON object "
+                    "with no prose or Markdown fence."
+                )
+            formatted = apply_chat_template(
+                self._processor, self._config, instruction, num_images=len(image_paths)
+            )
+            output = generate(
+                self._model,
+                self._processor,
+                formatted,
+                image_paths,
+                verbose=False,
+                temperature=0.0,
+                max_tokens=700,
+            )
+            text = output.text if hasattr(output, "text") else str(output)
+            try:
+                parsed = _json_object(text)
+                break
+            except (ValueError, json.JSONDecodeError):
+                continue
+        if parsed is None:
+            # A single malformed segment must not discard an otherwise healthy
+            # full-timeline run. Preserve the diagnostic, but abstain from
+            # deriving any structured evidence or tags from unparseable text.
+            return ClipEvidence(raw=f"[unparsed-model-output]\n{text}")
         return ClipEvidence(
             game=str(parsed.get("game", "Unknown")),
             scene=str(parsed.get("scene", "")),

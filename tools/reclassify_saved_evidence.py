@@ -14,8 +14,31 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from clipvault.domain import ClipEvidence, ProviderIdentity
+from clipvault.model_downloads import ModelDownloadManager
 from clipvault.storage import Storage
-from clipvault.taxonomy import TaxonomyEngine
+from clipvault.taxonomy import COUNCIL_TAXONOMY_VERSION, CouncilDecisionProvider, TaxonomyEngine
+
+
+def build_taxonomy(provider: str, models_root: Path) -> TaxonomyEngine:
+    if provider == "keyword":
+        return TaxonomyEngine()
+    from clipvault.decision_providers import (
+        EmbeddingCandidateRetriever,
+        GLiClassDecisionProvider,
+        LayaMLXDecisionProvider,
+    )
+    from clipvault.providers.mlx import MLXEmbeddingProvider
+
+    manager = ModelDownloadManager(models_root)
+    embeddings = MLXEmbeddingProvider(manager.local_path("embedding"))
+    council = CouncilDecisionProvider(
+        LayaMLXDecisionProvider(manager.local_path("decision-primary")),
+        GLiClassDecisionProvider(manager.local_path("decision-challenger")),
+        EmbeddingCandidateRetriever(embeddings),
+    )
+    return TaxonomyEngine(
+        decision_provider=council, version=COUNCIL_TAXONOMY_VERSION
+    )
 
 
 def main() -> int:
@@ -25,11 +48,18 @@ def main() -> int:
         default=ROOT / "evaluation" / "baseline_runs" / "data",
     )
     parser.add_argument("--clip-id", action="append", type=int, dest="clip_ids")
+    parser.add_argument("--provider", choices=("keyword", "council"), default="keyword")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--models-root", type=Path,
+        default=Path.home() / "Library" / "Application Support" / "ClipVault" / "models",
+    )
     args = parser.parse_args()
 
     storage = Storage(args.data_dir)
-    taxonomy = TaxonomyEngine()
-    storage.register_taxonomy(taxonomy.version, taxonomy.definition())
+    taxonomy = build_taxonomy(args.provider, args.models_root)
+    if not args.dry_run:
+        storage.register_taxonomy(taxonomy.version, taxonomy.definition())
     with storage.connect() as connection:
         sql = """SELECT c.* FROM clips c JOIN jobs j ON j.clip_id=c.id
         WHERE j.state='complete'"""
@@ -55,18 +85,21 @@ def main() -> int:
         })
         result = taxonomy.classify(evidence, clip["game"])
         rendered = result.to_dict()
-        storage.replace_tag_assignments(clip["id"], taxonomy.version, rendered["assignments"])
-        storage.record_tag_proposals(clip["id"], taxonomy.version, rendered["proposals"])
-        storage.put_artifact(
-            clip["id"], "taxonomy", clip["fingerprint"], identity, rendered,
-            prompt_version=taxonomy.version,
-        )
-        storage.update_clip_tags(clip["id"], result.tags)
+        if not args.dry_run:
+            storage.replace_tag_assignments(clip["id"], taxonomy.version, rendered["assignments"])
+            storage.record_tag_proposals(clip["id"], taxonomy.version, rendered["proposals"])
+            storage.put_artifact(
+                clip["id"], "taxonomy", clip["fingerprint"], identity, rendered,
+                prompt_version=taxonomy.version,
+            )
+            storage.update_clip_tags(clip["id"], result.tags)
         output.append({
             "clip_id": clip["id"],
             "filename": clip["filename"],
             "state": "classified",
             "tags": result.tags,
+            "assignments": rendered["assignments"],
+            "reviews": rendered["reviews"],
             "proposal_count": len(result.proposals),
         })
     print(json.dumps({"taxonomy": taxonomy.version, "clips": output}, indent=2))

@@ -16,6 +16,8 @@ the repository root for reference.
 - Stable MP4 discovery and FFmpeg media extraction.
 - MLX adapters for Qwen2.5-VL 7B 4-bit, Whisper large-v3-turbo, and BGE Small.
 - Versioned controlled taxonomy assignments with quarantined novelty proposals.
+- A local decision council: BGE retrieves candidates, while Laya-MLX and
+  GLiClass must agree before a governed tag is accepted.
 - Evidence-only synthesis and hybrid full-text/vector search.
 - Versioned JSONL protocol with fake-provider test mode.
 - SwiftUI library, search, jobs, settings, and menu-bar lifecycle.
@@ -39,7 +41,7 @@ See [the development plan](docs/DEVELOPMENT_PLAN.md) and
 
 ```sh
 brew install ffmpeg uv
-uv sync --extra mlx --extra watch --extra dev
+uv sync --extra mlx --extra decisions --extra watch --extra dev
 UV_CACHE_DIR=/tmp/clipvault-uv-cache uv run --extra dev pytest
 swift build --package-path native --scratch-path /tmp/clipvault-swift-build
 ```

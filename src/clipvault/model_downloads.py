@@ -57,6 +57,8 @@ DEFAULT_MODELS = (
     ModelSpec("vision", "Qwen2.5-VL 7B 4-bit", "mlx-community/Qwen2.5-VL-7B-Instruct-4bit"),
     ModelSpec("transcription", "Whisper large-v3-turbo", "mlx-community/whisper-large-v3-turbo"),
     ModelSpec("embedding", "BGE Small English v1.5", "BAAI/bge-small-en-v1.5"),
+    ModelSpec("decision-primary", "Laya typed decisions (MLX)", "aac6fef/laya-mlx"),
+    ModelSpec("decision-challenger", "GLiClass Edge v3", "knowledgator/gliclass-edge-v3.0"),
 )
 
 

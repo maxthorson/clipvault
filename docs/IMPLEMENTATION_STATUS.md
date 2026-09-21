@@ -33,10 +33,25 @@ Milestone 4 — calibrate the governed taxonomy before expanding the MLX baselin
   mutually exclusive family resolution, and proposal quarantine/deduplication.
 - Reclassified controls 1–3 from saved evidence without rerunning MLX: controlled
   precision 1.0, recall 0.85, and zero uncontrolled active tags.
+- Implemented `controlled-visual-council-v1`: BGE candidate retrieval,
+  Laya-MLX primary decisions, GLiClass challenge decisions, weighted agreement,
+  per-member vote/disagreement audit data, local-only model-manager entries, and
+  non-blocking shadow execution that cannot alter active searchable tags.
+- Installed the locked Laya-MLX and GLiClass packages and downloaded both model
+  snapshots through the explicit manager; all five local models resolve offline.
+- Ran the real council read-only over controls 1–4. It accepted two correct tags
+  and no false positives (precision 1.0, recall 0.08), proving the integration
+  but confirming that strict agreement is not ready to replace the active
+  keyword baseline.
+- Added a bounded vision JSON recovery retry and precision-first segment
+  abstention so isolated malformed model responses do not fail a full clip.
+- Completed control ordinal 4 from the remounted LEXAR drive: 118 timeline
+  samples, 20 segments, correct game, 261.8 seconds, 8.24 GB peak MLX memory.
+  Three malformed segments safely abstained.
 
 ## Verification ledger
 
-- Python tests: 29 passed.
+- Python tests: 36 passed.
 - Python bytecode compilation: passed.
 - JSONL protocol smoke test: passed.
 - Native Swift application target: builds successfully with Swift 6.4.
@@ -50,10 +65,13 @@ Milestone 4 — calibrate the governed taxonomy before expanding the MLX baselin
 
 ## Next action
 
-Reconnect `/Volumes/LEXAR`, then resume the unseen calibration at ordinal 4.
-Benchmark job 4 remains in `queued` state and no source media was modified. Score
-the expanded slice before freezing the taxonomy/prompt configuration; do not
-start the 100-clip run before that gate.
+Review ordinal 4's taxonomy miss before continuing ordinal 5. Across ordinals
+1–4 the keyword baseline has 1.0 game accuracy, 0.95 controlled precision, 0.76
+controlled recall, and zero uncontrolled tags. Ordinal 4's active baseline assigned
+`driving` and `race-track`, missed `cockpit`, `solo`, and `none-observed`, and
+added `outdoor`. The initial council removed that false positive but retained
+only `driving`. Investigate Laya specialization/calibration and candidate question
+format before promotion; do not freeze thresholds or start the 100-clip run yet.
 
 ## Remaining release work
 
@@ -68,5 +86,7 @@ start the 100-clip run before that gate.
 
 - Full native tests, packaging, signing, and release UI validation require Xcode;
   this host currently has Command Line Tools only. The app target does compile.
-- The external `LEXAR` source drive is not currently mounted, so unseen control
-  clip processing cannot continue. Saved-evidence classification remains usable.
+- GLiClass emits a Transformers model-type compatibility warning and PyTorch
+  warns that Python 3.14 TorchScript support may break. Inference completed, but
+  the bundled runtime should pin Python 3.12 and these warnings require soak
+  coverage before council promotion.

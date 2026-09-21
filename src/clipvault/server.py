@@ -20,6 +20,7 @@ from clipvault.pipeline import IndexEngine
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
 from clipvault.search import SearchService
 from clipvault.storage import SCHEMA_VERSION, Storage
+from clipvault.taxonomy import TaxonomyEngine
 
 
 def default_data_dir() -> Path:
@@ -30,13 +31,26 @@ def default_data_dir() -> Path:
 
 
 class Backend:
-    def __init__(self, storage: Storage, provider_factory: Callable[[], tuple] | None = None):
+    def __init__(
+        self,
+        storage: Storage,
+        provider_factory: Callable[[], tuple] | None = None,
+        taxonomy_factory: Callable[[Any], TaxonomyEngine] | None = None,
+        shadow_taxonomy_factory: Callable[[Any], tuple[TaxonomyEngine, ...]] | None = None,
+    ):
         self.storage = storage
         self.discovery = DiscoveryService(storage)
         self.media = FFmpegMedia()
         self.provider_factory = provider_factory or self._mlx_providers
+        self.taxonomy_factory = taxonomy_factory or (lambda _embeddings: TaxonomyEngine())
+        self.shadow_taxonomy_factory = shadow_taxonomy_factory or (
+            (lambda embeddings: (self._mlx_taxonomy(embeddings),))
+            if provider_factory is None else (lambda _embeddings: ())
+        )
         self.model_downloads = ModelDownloadManager(storage.data_dir / "models")
         self._providers = None
+        self._taxonomy_engine = None
+        self._shadow_taxonomy_engines = None
         self.emit: Callable[[str, dict], None] = lambda _event, _payload: None
         self.coordinator = BackgroundCoordinator(
             storage, self.discovery, lambda: self.process_queue({}),
@@ -56,6 +70,41 @@ class Backend:
         if self._providers is None:
             self._providers = self.provider_factory()
         return self._providers
+
+    def taxonomy(self, embeddings) -> TaxonomyEngine:
+        if self._taxonomy_engine is None:
+            self._taxonomy_engine = self.taxonomy_factory(embeddings)
+        return self._taxonomy_engine
+
+    def _mlx_taxonomy(self, embeddings) -> TaxonomyEngine:
+        from clipvault.decision_providers import (
+            EmbeddingCandidateRetriever,
+            GLiClassDecisionProvider,
+            LayaMLXDecisionProvider,
+        )
+        from clipvault.taxonomy import COUNCIL_TAXONOMY_VERSION, CouncilDecisionProvider
+
+        council = CouncilDecisionProvider(
+            primary=LayaMLXDecisionProvider(self.model_downloads.local_path("decision-primary")),
+            challenger=GLiClassDecisionProvider(
+                self.model_downloads.local_path("decision-challenger")
+            ),
+            retriever=EmbeddingCandidateRetriever(embeddings),
+        )
+        return TaxonomyEngine(
+            decision_provider=council, version=COUNCIL_TAXONOMY_VERSION
+        )
+
+    def shadow_taxonomies(self, embeddings) -> tuple[TaxonomyEngine, ...]:
+        if self._shadow_taxonomy_engines is None:
+            try:
+                self._shadow_taxonomy_engines = self.shadow_taxonomy_factory(embeddings)
+            except Exception as error:
+                self.emit("taxonomyShadowUnavailable", {
+                    "error": type(error).__name__, "message": str(error),
+                })
+                self._shadow_taxonomy_engines = ()
+        return self._shadow_taxonomy_engines
 
     def dispatch(self, method: str, params: dict[str, Any]) -> Any:
         handlers = {
@@ -152,6 +201,8 @@ class Backend:
         vision, transcription, embeddings = self.providers()
         engine = IndexEngine(
             self.storage, self.media, vision, transcription, embeddings,
+            taxonomy=self.taxonomy(embeddings),
+            shadow_taxonomies=self.shadow_taxonomies(embeddings),
             progress=lambda payload: self.emit("indexProgress", payload),
         )
         completed = engine.run_queued()
