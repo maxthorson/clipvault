@@ -22,15 +22,25 @@ MVP direction below, the development plan takes precedence for new work.
   versioned newline-delimited JSON-RPC protocol; Python alone owns SQLite.
 - Default inference: local MLX-based vision, transcription, and embedding
   providers. Ollama is not part of the target MVP runtime.
+- Model acquisition: weights are downloaded only through an explicit manager
+  into Application Support. Provider construction is local-only and cannot
+  initiate network access; the manager owns disk preflight, progress, resumable
+  retries, and offline-state reporting.
 - Primary workflow: choose a clips folder, build a complete resumable index,
   browse/search it, then detect new stable clips and process the queued batch
   after the configured game process exits.
+- Visual coverage: sample the complete clip timeline every 0.5 seconds and pass
+  all samples through the vision provider in bounded chronological chunks. Do
+  not revert the target pipeline to six representative frames.
 - Quality approach: build from a representative test corpus, explicit quality
   and performance gates, schema migrations, deterministic job states, and
   automated tests before expanding feature scope.
 - Extensibility: model/provider interfaces must allow future local models and
   API-key-backed cloud providers, but cloud integrations are outside MVP scope.
 - Privacy: source media and indexed content remain local in the MVP.
+- Taxonomy: tags are versioned and hierarchical. A constrained decision provider
+  assigns existing tags top-down; low-confidence evidence may create quarantined
+  LLM proposals, but generative output never activates a tag directly.
 - MVP scope: owner Mac only, macOS 15+, MP4 inputs, English transcription,
   selected-game application monitoring, and a fresh MLX index.
 
@@ -178,6 +188,9 @@ precision-first policy when expanding game knowledge.
 - `database.py`: directories, SQLite schema, settings, hashes, checkpoints,
   FTS5 synchronization, queries, stats, and index clearing.
 - `search.py`: keyword, semantic, and combined retrieval policies.
+- `src/clipvault/model_downloads.py`: pinned MVP model catalog, local readiness
+  checks, disk-space planning, explicit Hugging Face downloads, retries, and
+  progress events.
 - `requirements.txt`: Python runtime packages.
 - `README.md`: short public introduction and setup notes; it is not a complete
   architecture or planning reference.
@@ -192,8 +205,11 @@ The current prototype requires:
 - Local model downloads for Whisper and `all-MiniLM-L6-v2` on first use
 
 The target MVP will instead require native arm64 Python, MLX/MLX model packages,
-ffmpeg/ffprobe, and locally cached MLX model weights. Exact versions and model
-IDs must be pinned after the Phase 1 benchmark in `docs/DEVELOPMENT_PLAN.md`.
+ffmpeg/ffprobe, and locally cached MLX model weights. Model downloads are an
+explicit user action and are stored under the ClipVault Application Support
+directory; normal provider initialization is network-free. Exact package
+versions and final model IDs must be pinned after the Phase 1 benchmark in
+`docs/DEVELOPMENT_PLAN.md`.
 
 Python packages are listed in `requirements.txt`:
 
@@ -271,7 +287,10 @@ Accepted decisions (2026-09-20): Apple Silicon/MLX MVP on the M5 Pro reference
 machine; native SwiftUI shell with bundled Python engine; local-first initial
 and incremental indexing; defer queued new clips until selected game apps end;
 fresh index; MP4 and English only; preserve provider seams for future
-API-key-backed services without implementing those services in the MVP. See
+API-key-backed services without implementing those services in the MVP;
+versioned hierarchical tags with constrained top-down classification and
+quarantined LLM novelty proposals; optional hosted Jev integration after MVP,
+with no dependency on Jev for local indexing. See
 `docs/DEVELOPMENT_PLAN.md` for scope, gates, and execution order.
 
 When proposing a plan, state the user problem, success criteria, affected

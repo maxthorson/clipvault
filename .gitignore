@@ -7,3 +7,12 @@ __pycache__/
 *.pyc
 native/.build/
 native/.swiftpm/
+
+# Local evaluation media and potentially sensitive voice-chat derivatives.
+evaluation/assets/
+evaluation/timelines/
+evaluation/full_overviews/
+evaluation/review_pages/
+evaluation/draft_transcripts.jsonl
+evaluation/control_annotations.csv
+evaluation/baseline_runs/

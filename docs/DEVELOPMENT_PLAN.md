@@ -21,8 +21,44 @@ plus a 60-second cooldown.
 - Source media is immutable. The prototype `data/` index is not migrated.
 - Models are downloaded during onboarding. Defaults are Qwen2.5-VL 7B 4-bit,
   Whisper large-v3-turbo, and BGE Small through MLX.
+- Vision samples the full clip timeline every 0.5 seconds and analyzes every
+  sample in bounded chronological chunks; six-frame spot sampling is not the
+  accepted MVP behavior.
 - Heavy providers run sequentially and may use batch-scoped subprocesses so
   process exit deterministically releases unified memory.
+
+## Governed dynamic taxonomy
+
+ClipVault will support both assigning existing tags and discovering useful new
+ones without allowing every clip detail to become a permanent tag.
+
+1. Vision, transcript, filename, and media metadata produce a compact evidence
+   record. Jev does not consume raw video or audio directly.
+2. A decision provider walks the active taxonomy from broad parent categories
+   toward narrower children. At each level it returns typed choices,
+   probabilities, and an explicit `none-of-these` outcome.
+3. A tag is assigned only when its confidence and winning margin meet calibrated
+   thresholds. Otherwise the evidence is sent to the novelty path rather than
+   forced into the closest existing tag.
+4. The novelty path asks a generative model for a bounded proposal: normalized
+   name, parent, definition, aliases, supporting evidence, and exclusions. The
+   model may propose a tag but cannot activate one directly.
+5. Proposals are deduplicated against names, aliases, definitions, and embedding
+   similarity. They begin in `proposed` state and become active only after the
+   configured evidence rule is met (initially recurrence across multiple clips
+   or explicit owner approval).
+6. Maximum hierarchy depth, per-batch proposal limits, minimum support,
+   cooldowns, merge/deprecate operations, and an audit log prevent recursive tag
+   growth. Generic, near-duplicate, one-off, uncertain, and proper-name tags are
+   rejected unless explicitly allowed by policy.
+7. Every assignment stores taxonomy version, provider, confidence, evidence,
+   and whether it was automatic or approved. Activating, merging, or deprecating
+   a tag queues affected clips for deterministic reclassification.
+
+The taxonomy and decision-provider interfaces are part of the local MVP design.
+The default MVP implementation remains local. TypeSafe's hosted Jev integration
+is an optional API-backed provider after MVP cloud credentials are supported;
+it must not be required to index or search clips locally.
 
 ## Milestones
 
@@ -31,9 +67,11 @@ plus a 60-second cooldown.
    job state machine, search fusion, and JSON-RPC server.
 3. Implement and benchmark MLX providers on the reference Mac. Stop if peak
    memory exceeds 36 GB or quality gates fail.
-4. Build the SwiftUI app and menu-bar lifecycle against a fake then real worker.
-5. Add stable-file watching and selected-game exit gating.
-6. Bundle Python and LGPL-compatible ffmpeg, harden downloads and diagnostics,
+4. Add the versioned tag registry, top-down decision-provider interface,
+   proposal quarantine, deduplication policy, and taxonomy evaluation tests.
+5. Build the SwiftUI app and menu-bar lifecycle against a fake then real worker.
+6. Add stable-file watching and selected-game exit gating.
+7. Bundle Python and LGPL-compatible ffmpeg, harden downloads and diagnostics,
    then run the release soak test.
 
 ## Acceptance gates
@@ -44,6 +82,10 @@ plus a 60-second cooldown.
 - At least 90% of curated queries return a relevant clip in the top five.
 - Confirmed-event false positives remain below 2% on labeled negatives.
 - At least 90% of labeled spoken phrases are searchable.
+- Existing-tag assignment reaches agreed precision/recall on the control set;
+  novelty evaluation creates no active tags without satisfying governance.
+- Re-indexing the same corpus and taxonomy creates no duplicate proposals, and
+  taxonomy growth stays within the configured per-batch limit.
 - Peak ClipVault memory remains at or below 36 GB.
 - A 100-clip run has no unbounded memory, database, or temporary-file growth.
 - Clips captured during play remain queued and process once after game exit.

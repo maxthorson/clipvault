@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from clipvault.domain import JobState, ProbeResult
+from clipvault.domain import ClipEvidence, JobState, ProbeResult, ProviderIdentity
 from clipvault.fingerprint import fingerprint_file
 from clipvault.pipeline import IndexEngine
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
@@ -34,6 +34,17 @@ class FakeMedia:
         return output
 
 
+class TrackingVisionProvider:
+    identity = FakeVisionProvider.identity
+
+    def __init__(self):
+        self.batch_sizes = []
+
+    def analyze(self, images: list[Path], prompt: str) -> ClipEvidence:
+        self.batch_sizes.append(len(images))
+        return ClipEvidence(scene=f"segment {len(self.batch_sizes)}", tags=["test-clip"])
+
+
 def test_full_pipeline_completes_and_cleans_temp_files(tmp_path: Path):
     storage = Storage(tmp_path / "data")
     source = tmp_path / "VALORANT__2026-09-20__12-00-00.mp4"
@@ -51,3 +62,84 @@ def test_full_pipeline_completes_and_cleans_temp_files(tmp_path: Path):
     assert clips[0]["game"] == "Valorant"
     assert clips[0]["transcript"]
     assert not (storage.data_dir / "temp" / f"job-{job_id}").exists()
+
+
+def test_pipeline_analyzes_every_timeline_frame_in_bounded_chunks(tmp_path: Path):
+    class ThirteenFrameMedia(FakeMedia):
+        def extract_frames(self, path: Path, output_dir: Path, duration: float) -> list[Path]:
+            output_dir.mkdir(parents=True)
+            frames = []
+            for index in range(13):
+                frame = output_dir / f"frame-{index:06d}.jpg"
+                frame.write_bytes(b"frame")
+                frames.append(frame)
+            return frames
+
+    storage = Storage(tmp_path / "data")
+    source = tmp_path / "VALORANT__2026-09-20__12-00-00.mp4"
+    source.write_bytes(b"clip")
+    _, job_id, _ = storage.discover_clip(source, fingerprint_file(source))
+    vision = TrackingVisionProvider()
+    engine = IndexEngine(
+        storage, ThirteenFrameMedia(), vision,
+        FakeTranscriptionProvider(), FakeEmbeddingProvider(),
+    )
+
+    completed = engine.run_job(job_id)
+
+    assert completed["state"] == JobState.COMPLETE.value
+    assert vision.batch_sizes == [6, 6, 1]
+
+
+def test_retry_reuses_completed_stage_artifacts(tmp_path: Path):
+    class FailingEmbedding(FakeEmbeddingProvider):
+        def embed(self, texts: list[str]):
+            raise RuntimeError("synthetic late failure")
+
+    storage = Storage(tmp_path / "data")
+    source = tmp_path / "VALORANT__2026-09-20__12-00-00.mp4"
+    source.write_bytes(b"clip")
+    _, job_id, _ = storage.discover_clip(source, fingerprint_file(source))
+    vision = TrackingVisionProvider()
+    failed_engine = IndexEngine(
+        storage, FakeMedia(), vision, FakeTranscriptionProvider(), FailingEmbedding()
+    )
+
+    failed = failed_engine.run_job(job_id)
+    calls_after_failure = list(vision.batch_sizes)
+    retry_engine = IndexEngine(
+        storage, FakeMedia(), vision, FakeTranscriptionProvider(), FakeEmbeddingProvider()
+    )
+    completed = retry_engine.run_job(job_id)
+
+    assert failed["state"] == JobState.FAILED_RETRYABLE.value
+    assert completed["state"] == JobState.COMPLETE.value
+    assert vision.batch_sizes == calls_after_failure
+
+
+def test_upstream_vision_change_invalidates_synthesis_and_embedding(tmp_path: Path):
+    class ChangedVisionProvider:
+        identity = ProviderIdentity("fake", "changed-vision-v2")
+
+        def analyze(self, images: list[Path], prompt: str) -> ClipEvidence:
+            return ClipEvidence(scene="changed scene", tags=["changed-tag"])
+
+    storage = Storage(tmp_path / "data")
+    source = tmp_path / "VALORANT__2026-09-20__12-00-00.mp4"
+    source.write_bytes(b"clip")
+    clip_id, job_id, _ = storage.discover_clip(source, fingerprint_file(source))
+    first = IndexEngine(
+        storage, FakeMedia(), FakeVisionProvider(),
+        FakeTranscriptionProvider(), FakeEmbeddingProvider(),
+    )
+    changed = IndexEngine(
+        storage, FakeMedia(), ChangedVisionProvider(),
+        FakeTranscriptionProvider(), FakeEmbeddingProvider(),
+    )
+
+    assert first.run_job(job_id)["state"] == JobState.COMPLETE.value
+    assert changed.run_job(job_id)["state"] == JobState.COMPLETE.value
+
+    clip = storage.get_clip(clip_id)
+    assert "changed scene" in clip["summary"]
+    assert "changed-tag" in clip["tags"]
