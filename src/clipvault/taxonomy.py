@@ -8,7 +8,7 @@ from clipvault.domain import ClipEvidence
 
 
 TAXONOMY_VERSION = "controlled-visual-v1"
-COUNCIL_TAXONOMY_VERSION = "controlled-visual-council-v1"
+COUNCIL_TAXONOMY_VERSION = "controlled-visual-council-v2"
 DECISION_PROVIDER_ID = "keyword-decision-v1"
 
 
@@ -159,7 +159,7 @@ class CouncilDecisionProvider:
         challenger: DecisionProvider,
         retriever: CandidateRetriever,
         *,
-        max_candidates: int = 16,
+        max_candidates: int = 32,
         primary_weight: float = 0.5,
         challenger_weight: float = 0.4,
         retrieval_weight: float = 0.1,
@@ -174,7 +174,7 @@ class CouncilDecisionProvider:
         self.max_candidates = max_candidates
         self.weights = (primary_weight, challenger_weight, retrieval_weight)
         self.identity = (
-            f"council-v1[{primary.identity}|{challenger.identity}|{retriever.identity}]"
+            f"council-v2[{primary.identity}|{challenger.identity}|{retriever.identity}]"
         )
         self.last_reviews: list[DecisionReview] = []
 
@@ -385,7 +385,7 @@ DEFAULT_TAGS = (
     TagDefinition("perspective/third-person", ("third person", "third-person")),
     TagDefinition("perspective/top-down", ("top down", "top-down")),
     TagDefinition("perspective/side-view", ("side view", "side-view")),
-    TagDefinition("perspective/cockpit", ("cockpit", "driver view")),
+    TagDefinition("perspective/cockpit", ("cockpit", "driver view", "dashboard", "steering wheel")),
     TagDefinition("perspective/desktop-ui", ("desktop ui", "desktop capture")),
     TagDefinition("perspective/unknown", ()),
     TagDefinition("mode/solo", ("solo", "single player", "single-player")),

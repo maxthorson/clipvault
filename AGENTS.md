@@ -6,7 +6,8 @@ when a change alters product behavior, architecture, data contracts, setup,
 constraints, or an accepted product decision. Do not treat possible ideas in
 the "Known gaps" section as committed roadmap items.
 
-Last code review: 2026-09-21, against `main` at `2437c4a`.
+Last code review: 2026-09-21, against `main` at `3a829c4` plus the calibration
+work documented in `docs/COUNCIL_CALIBRATION.md`.
 
 The accepted MVP direction is documented in `docs/DEVELOPMENT_PLAN.md`. The
 existing code is a prototype baseline; where it conflicts with the accepted
@@ -42,8 +43,8 @@ MVP direction below, the development plan takes precedence for new work.
   assigns existing tags top-down; low-confidence evidence may create quarantined
   LLM proposals, but generative output never activates a tag directly.
 - Taxonomy implementation: `controlled-visual-v1` remains the active keyword
-  baseline. The application runs `controlled-visual-council-v1` in shadow mode:
-  BGE retrieves at most 16 candidates per family, Laya-MLX is the primary typed
+  baseline. The application runs `controlled-visual-council-v2` in shadow mode:
+  BGE retrieves at most 32 candidates per family, Laya-MLX is the primary typed
   classifier, and GLiClass is the challenger. A shadow tag is assigned only when
   both classifiers agree above the tag threshold and the weighted confidence
   passes; BGE supplies supporting evidence but is not a third vote. Accepted
@@ -51,6 +52,10 @@ MVP direction below, the development plan takes precedence for new work.
   searchable clip tags or fail an otherwise healthy indexing job. The default
   novelty provider is disabled; any future proposal is normalized, deduplicated,
   capped, and forced into `proposed` state.
+- Council calibration: controls 1–4 show that neither the general nor specialized
+  Laya checkpoint is ready for promotion. Keep the general `aac6fef/laya-mlx`
+  checkpoint configured, retain raw scores for audit, and do not tune against or
+  process reserved validation ordinals 5–10 until a new configuration is frozen.
 - MVP scope: owner Mac only, macOS 15+, MP4 inputs, English transcription,
   selected-game application monitoring, and a fresh MLX index.
 
