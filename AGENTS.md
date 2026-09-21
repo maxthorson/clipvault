@@ -6,8 +6,7 @@ when a change alters product behavior, architecture, data contracts, setup,
 constraints, or an accepted product decision. Do not treat possible ideas in
 the "Known gaps" section as committed roadmap items.
 
-Last code review: 2026-09-21, against `main` at `d6266a4` plus the current
-decision-council working tree.
+Last code review: 2026-09-21, against `main` at `2437c4a`.
 
 The accepted MVP direction is documented in `docs/DEVELOPMENT_PLAN.md`. The
 existing code is a prototype baseline; where it conflicts with the accepted
