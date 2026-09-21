@@ -110,7 +110,7 @@ def test_council_accepts_only_classifier_agreement_and_records_votes():
     assert [vote.role for vote in decision.member_votes] == [
         "primary", "challenger", "retrieval"
     ]
-    assert decision.provider.startswith("council-v1")
+    assert decision.provider.startswith("council-v2")
     assert [review.path for review in result.reviews] == ["gameplay/exploration"]
     assert result.reviews[0].reason == "classifier-disagreement"
 

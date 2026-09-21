@@ -33,7 +33,7 @@ Milestone 4 — calibrate the governed taxonomy before expanding the MLX baselin
   mutually exclusive family resolution, and proposal quarantine/deduplication.
 - Reclassified controls 1–3 from saved evidence without rerunning MLX: controlled
   precision 1.0, recall 0.85, and zero uncontrolled active tags.
-- Implemented `controlled-visual-council-v1`: BGE candidate retrieval,
+- Implemented the shadow decision council: BGE candidate retrieval,
   Laya-MLX primary decisions, GLiClass challenge decisions, weighted agreement,
   per-member vote/disagreement audit data, local-only model-manager entries, and
   non-blocking shadow execution that cannot alter active searchable tags.
@@ -43,6 +43,11 @@ Milestone 4 — calibrate the governed taxonomy before expanding the MLX baselin
   and no false positives (precision 1.0, recall 0.08), proving the integration
   but confirming that strict agreement is not ready to replace the active
   keyword baseline.
+- Added a reproducible raw-score calibration harness, bounded head/tail evidence,
+  typed Laya choices for exclusive families, and complete per-family candidate
+  coverage. Compared the general and specialized Laya checkpoints; neither
+  approached the active baseline, so the general checkpoint remains configured
+  and no experimental threshold was promoted. See `COUNCIL_CALIBRATION.md`.
 - Added a bounded vision JSON recovery retry and precision-first segment
   abstention so isolated malformed model responses do not fail a full clip.
 - Completed control ordinal 4 from the remounted LEXAR drive: 118 timeline
@@ -51,7 +56,7 @@ Milestone 4 — calibrate the governed taxonomy before expanding the MLX baselin
 
 ## Verification ledger
 
-- Python tests: 36 passed.
+- Python tests: 38 passed.
 - Python bytecode compilation: passed.
 - JSONL protocol smoke test: passed.
 - Native Swift application target: builds successfully with Swift 6.4.
@@ -65,13 +70,13 @@ Milestone 4 — calibrate the governed taxonomy before expanding the MLX baselin
 
 ## Next action
 
-Review ordinal 4's taxonomy miss before continuing ordinal 5. Across ordinals
-1–4 the keyword baseline has 1.0 game accuracy, 0.95 controlled precision, 0.76
-controlled recall, and zero uncontrolled tags. Ordinal 4's active baseline assigned
-`driving` and `race-track`, missed `cockpit`, `solo`, and `none-observed`, and
-added `outdoor`. The initial council removed that false positive but retained
-only `driving`. Investigate Laya specialization/calibration and candidate question
-format before promotion; do not freeze thresholds or start the 100-clip run yet.
+Keep ordinals 5–10 untouched as unseen validation data. When the LEXAR source
+drive is available, create a larger labeled development split and collect saved
+evidence for it. Use that split to test a task-specific or fine-tuned classifier;
+freeze the complete council configuration before validation. Do not promote the
+current council or begin the 100-clip run: the keyword baseline across controls
+1–4 remains at 0.95 precision and 0.76 recall, well ahead of every tested council
+configuration.
 
 ## Remaining release work
 

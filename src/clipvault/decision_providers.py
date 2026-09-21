@@ -9,11 +9,50 @@ from clipvault.providers.base import EmbeddingProvider
 from clipvault.taxonomy import CandidateScore, EvidenceContext, TagDecision, TagDefinition
 
 
-def evidence_text(context: EvidenceContext) -> str:
-    """Serialize only grounded clip evidence for local decision models."""
+def evidence_text(context: EvidenceContext, *, max_chars: int = 1200) -> str:
+    """Build a bounded head/tail summary that fits Laya's state-token budget."""
     payload: dict[str, Any] = {"game": context.game}
-    payload.update({key: list(values) for key, values in context.fields.items() if values})
-    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    field_order = (
+        "action", "onscreen_text", "scene", "locations", "notable", "tags", "characters"
+    )
+    for key in field_order:
+        clauses = _evidence_clauses(context.fields.get(key, ()))
+        if clauses:
+            payload[key] = clauses
+    while True:
+        rendered = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        if len(rendered) <= max_chars:
+            return rendered
+        removable = [key for key in reversed(field_order) if len(payload.get(key, ())) > 1]
+        if removable:
+            key = removable[0]
+            values = payload[key]
+            del values[len(values) // 2]
+            continue
+        droppable = [key for key in reversed(field_order) if key in payload]
+        if droppable:
+            del payload[droppable[0]]
+            continue
+        # Preserve valid JSON even with an unexpectedly small caller budget.
+        payload["game"] = str(payload["game"])[:max(0, max_chars - 11)]
+        rendered = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        return rendered if len(rendered) <= max_chars else "{}"
+
+
+def _evidence_clauses(values: tuple[str, ...], limit: int = 10) -> list[str]:
+    clauses = []
+    seen: set[str] = set()
+    for value in values:
+        for clause in str(value).split("|"):
+            cleaned = " ".join(clause.split()).strip()[:120]
+            normalized = cleaned.casefold()
+            if cleaned and normalized not in seen:
+                clauses.append(cleaned)
+                seen.add(normalized)
+    if len(clauses) <= limit:
+        return clauses
+    half = limit // 2
+    return clauses[:half] + clauses[-(limit - half):]
 
 
 def candidate_description(candidate: TagDefinition) -> str:
@@ -25,7 +64,7 @@ def candidate_description(candidate: TagDefinition) -> str:
 class EmbeddingCandidateRetriever:
     """Rank controlled tags using the existing local embedding provider."""
 
-    identity = "bge-candidate-retrieval-v1"
+    identity = "bge-candidate-retrieval-v2"
 
     def __init__(self, embeddings: EmbeddingProvider):
         self.embeddings = embeddings
@@ -63,6 +102,8 @@ class EmbeddingCandidateRetriever:
 class LayaMLXDecisionProvider:
     """Typed, non-generative decisions through a locally loaded Laya-MLX agent."""
 
+    EXCLUSIVE_FAMILIES = {"perspective", "mode"}
+
     def __init__(self, model_path: str | Path | None = None, *, agent: Any | None = None):
         if agent is None:
             if model_path is None:
@@ -75,11 +116,13 @@ class LayaMLXDecisionProvider:
                 ) from error
             agent = laya.load(str(model_path), dtype="float16")
         self._agent = agent
-        self.identity = "laya-mlx-local-v1"
+        self.identity = "laya-typed-decisions-mlx-v2"
 
     def decide(
         self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
     ) -> list[TagDecision]:
+        if family in self.EXCLUSIVE_FAMILIES:
+            return self._decide_choice(family, candidates, context)
         questions = {
             candidate.path: {
                 "type": "noul",
@@ -95,7 +138,7 @@ class LayaMLXDecisionProvider:
         decisions = []
         for candidate in candidates:
             confidence = _answer_probability(answers.get(candidate.path))
-            if confidence is None or confidence < candidate.minimum_confidence:
+            if confidence is None:
                 continue
             decisions.append(TagDecision(
                 path=candidate.path,
@@ -104,6 +147,34 @@ class LayaMLXDecisionProvider:
                 provider=self.identity,
             ))
         return decisions
+
+    def _decide_choice(
+        self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
+    ) -> list[TagDecision]:
+        question_key = f"{family}-choice"
+        result = self._agent.predict(evidence_text(context), {
+            question_key: {
+                "type": "choice",
+                "instructions": f"Which {family} tag is best supported by the grounded evidence?",
+                "criteria": {
+                    candidate.path: candidate_description(candidate)
+                    for candidate in candidates
+                },
+            }
+        })
+        answers = result.get("answers", {}) if isinstance(result, dict) else {}
+        answer = answers.get(question_key, {})
+        probabilities = answer.get("probabilities", {}) if isinstance(answer, dict) else {}
+        return [
+            TagDecision(
+                path=candidate.path,
+                confidence=round(max(0.0, min(1.0, float(probabilities[candidate.path]))), 4),
+                evidence=(f"laya-choice:{candidate.path}",),
+                provider=self.identity,
+            )
+            for candidate in candidates
+            if isinstance(probabilities.get(candidate.path), (int, float))
+        ]
 
 
 class GLiClassDecisionProvider:
@@ -132,7 +203,7 @@ class GLiClassDecisionProvider:
                 model, tokenizer, classification_type="multi-label", device=device
             )
         self._pipeline = pipeline
-        self.identity = "gliclass-local-v1"
+        self.identity = "gliclass-local-v2"
 
     def decide(
         self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
@@ -153,7 +224,7 @@ class GLiClassDecisionProvider:
                 provider=self.identity,
             )
             for candidate in candidates
-            if scores.get(candidate.path, 0.0) >= candidate.minimum_confidence
+            if candidate.path in scores
         ]
 
 
