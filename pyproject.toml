@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "clipvault-engine"
+version = "0.1.0"
+description = "Local-first ClipVault indexing engine"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+mlx = [
+  "mlx>=0.31",
+  "mlx-vlm>=0.6",
+  "mlx-whisper>=0.4",
+  "mlx-embedding-models>=0.0.8",
+  "numpy>=2.0",
+]
+watch = ["watchdog>=6.0"]
+dev = ["pytest>=8.0", "pytest-cov>=6.0"]
+
+[project.scripts]
+clipvault-engine = "clipvault.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/clipvault"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

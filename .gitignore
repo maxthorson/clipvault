@@ -1,3 +1,9 @@
 data/
 clips/
-__pycache__
+__pycache__/
+.venv/
+.pytest_cache/
+.coverage
+*.pyc
+native/.build/
+native/.swiftpm/

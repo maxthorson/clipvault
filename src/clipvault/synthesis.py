@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from clipvault.domain import ClipEvidence
+
+
+def game_from_filename(filename: str) -> str:
+    stem = Path(filename).stem
+    if "__" not in stem:
+        return "Unknown"
+    value = stem.split("__", 1)[0].replace("_", " ").replace("-", " ").strip()
+    return value.title() if value and not value.isdigit() else "Unknown"
+
+
+def synthesize(filename: str, evidence: ClipEvidence, transcript: str, duration: float, thumbnail: str) -> dict[str, object]:
+    filename_game = game_from_filename(filename)
+    game = filename_game if filename_game != "Unknown" else evidence.game or "Unknown"
+    tags = [game.lower()] if game != "Unknown" else []
+    tags.extend(evidence.tags)
+    if transcript:
+        for reaction in ("no way", "let's go", "gg", "lol", "omg"):
+            if reaction in transcript.lower():
+                tags.append(reaction)
+    tags = list(dict.fromkeys(re.sub(r"\s+", "-", tag.strip().lower()) for tag in tags if tag.strip()))
+    parts = [f"{game} clip."]
+    if evidence.scene:
+        parts.append(evidence.scene)
+    if evidence.action:
+        parts.append(f"Action: {evidence.action}.")
+    if evidence.notable:
+        parts.append(f"Notable: {'; '.join(evidence.notable)}.")
+    if transcript:
+        parts.append(f"Spoken: {transcript[:500]}")
+    if evidence.onscreen_text:
+        parts.append(f"On-screen text: {' | '.join(evidence.onscreen_text)}")
+    return {
+        "game": game,
+        "duration": duration,
+        "transcript": transcript,
+        "summary": " ".join(parts).strip(),
+        "tags": ", ".join(tags),
+        "onscreen_text": " | ".join(evidence.onscreen_text),
+        "characters": ", ".join(evidence.characters),
+        "locations": ", ".join(evidence.locations),
+        "notable": " | ".join(evidence.notable),
+        "thumbnail_path": thumbnail,
+    }
+
+
+VISION_PROMPT_VERSION = "clip-evidence-v1"
+VISION_PROMPT = """Analyze these six chronological frames from one gaming clip.
+Use visible evidence only. Do not guess events, characters, maps, or readable text.
+Return one JSON object with exactly these keys:
+game (string), scene (string), action (string), characters (string array),
+locations (string array), onscreen_text (string array), notable (string array),
+tags (string array). Use empty strings or arrays when evidence is absent."""
