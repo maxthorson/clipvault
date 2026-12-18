@@ -7,8 +7,8 @@ enum BackendClientError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notRunning: return "ClipVault backend is not running."
-        case .malformedResponse: return "ClipVault backend returned an invalid response."
+        case .notRunning: return "Clipvault backend is not running."
+        case .malformedResponse: return "Clipvault backend returned an invalid response."
         case let .backend(code, message): return "\(code): \(message)"
         }
     }

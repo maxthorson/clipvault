@@ -9,6 +9,7 @@ from clipvault.model_downloads import (
     ModelDownloadManager,
     ModelSpec,
     OfflineModelError,
+    default_models_root,
 )
 
 
@@ -93,3 +94,8 @@ def test_local_path_has_actionable_error(tmp_path: Path):
     hub = FakeHub(tmp_path)
     with pytest.raises(ModelDownloadError, match="Open Settings"):
         manager(tmp_path, hub).local_path("test")
+
+
+def test_default_models_root_honors_portable_data_override(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("CLIPVAULT_DATA_DIR", str(tmp_path / "clipvault-data"))
+    assert default_models_root() == tmp_path / "clipvault-data" / "models"

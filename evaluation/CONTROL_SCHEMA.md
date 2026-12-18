@@ -1,7 +1,7 @@
-# ClipVault Control Corpus Schema
+# Clipvault Control Corpus Schema
 
-This corpus is an evaluation set, not ClipVault output. Source clips remain
-unchanged on `/Volumes/LEXAR`. Each annotation must be traceable to visible or
+This corpus is an evaluation set, not Clipvault output. Source clips remain
+unchanged on the source drive. Each annotation must be traceable to visible or
 audible evidence and carries a review state.
 
 ## Review states

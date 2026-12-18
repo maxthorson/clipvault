@@ -372,6 +372,8 @@ mlx = [
     { name = "mlx-vlm" },
     { name = "mlx-whisper" },
     { name = "numpy" },
+    { name = "opencv-python" },
+    { name = "pillow" },
 ]
 watch = [
     { name = "watchdog" },
@@ -387,6 +389,8 @@ requires-dist = [
     { name = "mlx-vlm", marker = "extra == 'mlx'", specifier = ">=0.6" },
     { name = "mlx-whisper", marker = "extra == 'mlx'", specifier = ">=0.4" },
     { name = "numpy", marker = "extra == 'mlx'", specifier = ">=2.0" },
+    { name = "opencv-python", marker = "extra == 'mlx'", specifier = ">=4.8" },
+    { name = "pillow", marker = "extra == 'mlx'", specifier = ">=11.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "torch", marker = "extra == 'decisions'", specifier = ">=2.0" },

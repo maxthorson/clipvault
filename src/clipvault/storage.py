@@ -6,11 +6,21 @@ import struct
 from pathlib import Path
 from typing import Any, Iterable
 
-from clipvault import PIPELINE_VERSION
+from clipvault import PIPELINE_VERSION, details
 from clipvault.domain import JobState, ProviderIdentity
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
+
+
+class _ClosingConnection(sqlite3.Connection):
+    """Commit or roll back a context block, then release its file handle."""
+
+    def __exit__(self, exc_type, exc_value, traceback):  # type: ignore[no-untyped-def]
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.close()
 
 
 class Storage:
@@ -22,9 +32,10 @@ class Storage:
         (self.data_dir / "temp").mkdir(exist_ok=True)
         (self.data_dir / "logs").mkdir(exist_ok=True)
         self.migrate()
+        self.recover_interrupted_jobs()
 
     def connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.db_path, timeout=30)
+        connection = sqlite3.connect(self.db_path, timeout=30, factory=_ClosingConnection)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA foreign_keys=ON")
@@ -142,6 +153,78 @@ class Storage:
                     CREATE INDEX tag_proposals_state_index ON tag_proposals(state);
                     PRAGMA user_version=2;
                 """)
+                version = 2
+            if version == 2:
+                connection.executescript("""
+                    CREATE TABLE folders (
+                        id INTEGER PRIMARY KEY,
+                        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                        position INTEGER NOT NULL DEFAULT 0,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    CREATE TABLE clip_folders (
+                        folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+                        clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (folder_id, clip_id)
+                    );
+                    CREATE INDEX clip_folders_clip_index ON clip_folders(clip_id);
+                    PRAGMA user_version=3;
+                """)
+
+                version = 3
+            if version == 3:
+                connection.executescript("""
+                    CREATE TABLE IF NOT EXISTS highlights (
+                        clip_id INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+                        facts TEXT NOT NULL
+                    );
+                    PRAGMA user_version=4;
+                """)
+
+    def with_highlights(self, rows: list[dict]) -> list[dict]:
+        if not rows:
+            return rows
+        keyed = {row["id"]: row for row in rows}
+        with self.connect() as db:
+            ids = list(keyed)
+            for start in range(0, len(ids), 750):
+                batch = ids[start:start+750]
+                params = ",".join("?" for _ in batch)
+                for clip_id, facts in db.execute(
+                    f"SELECT clip_id,facts FROM highlights WHERE clip_id IN ({params})", batch
+                ):
+                    keyed[clip_id].update(json.loads(facts))
+        return rows
+
+    def indexed_facts(self):
+        with self.connect() as db:
+            return [(row[0], row[1], json.loads(row[2])) for row in db.execute("""
+                SELECT c.id,c.game,h.facts FROM highlights h JOIN clips c ON c.id=h.clip_id
+                JOIN jobs j ON j.clip_id=c.id WHERE j.state='complete'
+            """)]
+
+    def recover_interrupted_jobs(self) -> int:
+        interrupted = (
+            JobState.PROBING,
+            JobState.EXTRACTING_FRAMES,
+            JobState.ANALYZING_VISION,
+            JobState.EXTRACTING_AUDIO,
+            JobState.TRANSCRIBING,
+            JobState.SYNTHESIZING,
+            JobState.EMBEDDING,
+        )
+        values = [state.value for state in interrupted]
+        placeholders = ",".join("?" for _ in values)
+        with self.connect() as connection:
+            cursor = connection.execute(
+                f"""UPDATE jobs SET state=?,error_code='interrupted',
+                error_message='Indexing was interrupted; retry will resume from saved checkpoints.',
+                updated_at=CURRENT_TIMESTAMP WHERE state IN ({placeholders})""",
+                (JobState.FAILED_RETRYABLE.value, *values),
+            )
+            return cursor.rowcount
 
     def set_setting(self, key: str, value: Any) -> None:
         with self.connect() as connection:
@@ -161,36 +244,55 @@ class Storage:
             rows = connection.execute("SELECT key,value_json FROM settings ORDER BY key").fetchall()
         return {row["key"]: json.loads(row["value_json"]) for row in rows}
 
-    def discover_clip(self, path: Path, fingerprint: str) -> tuple[int, int, bool]:
+    def discover_clip(
+        self,
+        path: Path,
+        fingerprint: str,
+        *,
+        requeue_unavailable: bool = False,
+    ) -> tuple[int, int, bool]:
         stat = path.stat()
         resolved = str(path.resolve())
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT id,filepath FROM clips WHERE fingerprint=?", (fingerprint,)
+                "SELECT id,filepath,mtime,availability FROM clips WHERE fingerprint=?", (fingerprint,)
             ).fetchone()
             created = row is None
             if row:
                 clip_id = row["id"]
-                connection.execute(
-                    "UPDATE clips SET filepath=?,filename=?,size=?,mtime=?,availability='available',updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                    (resolved, path.name, stat.st_size, stat.st_mtime, clip_id),
-                )
+                # Polling a stable folder should not move old clips ahead of a fresh import.
+                if (row["filepath"] != resolved or row["mtime"] != stat.st_mtime
+                        or row["availability"] != "available"):
+                    connection.execute(
+                        "UPDATE clips SET filepath=?,filename=?,size=?,mtime=?,availability='available',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                        (resolved, path.name, stat.st_size, stat.st_mtime, clip_id),
+                    )
             else:
                 cursor = connection.execute(
                     "INSERT INTO clips(fingerprint,filepath,filename,size,mtime) VALUES(?,?,?,?,?)",
                     (fingerprint, resolved, path.name, stat.st_size, stat.st_mtime),
                 )
                 clip_id = int(cursor.lastrowid)
-            job = connection.execute("SELECT id FROM jobs WHERE clip_id=?", (clip_id,)).fetchone()
+            job = connection.execute(
+                "SELECT id,state FROM jobs WHERE clip_id=?", (clip_id,)
+            ).fetchone()
+            revived = False
             if job:
                 job_id = job["id"]
+                if requeue_unavailable and job["state"] == JobState.UNAVAILABLE.value:
+                    connection.execute(
+                        """UPDATE jobs SET state=?,error_code='',error_message='',
+                        updated_at=CURRENT_TIMESTAMP WHERE id=?""",
+                        (JobState.QUEUED.value, job_id),
+                    )
+                    revived = True
             else:
                 cursor = connection.execute(
                     "INSERT INTO jobs(clip_id,state,pipeline_version) VALUES(?,?,?)",
                     (clip_id, JobState.QUEUED.value, PIPELINE_VERSION),
                 )
                 job_id = int(cursor.lastrowid)
-        return clip_id, job_id, created
+        return clip_id, job_id, created or revived
 
     def get_job(self, job_id: int) -> dict[str, Any] | None:
         with self.connect() as connection:
@@ -261,6 +363,9 @@ class Storage:
                  metadata.get("characters", ""), metadata.get("locations", ""),
                  metadata.get("notable", ""), metadata.get("thumbnail_path", ""), clip_id),
             )
+            if "highlights" in metadata:
+                connection.execute("INSERT OR REPLACE INTO highlights VALUES(?,?)",
+                                   (clip_id, json.dumps(metadata["highlights"])))
             connection.execute("DELETE FROM clips_fts WHERE clip_id=?", (clip_id,))
             clip = connection.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
             connection.execute(
@@ -363,29 +468,140 @@ class Storage:
                  clip["characters"], clip["locations"], clip["notable"]),
             )
 
-    def list_clips(self, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+    def list_folders(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                """SELECT c.*,j.state FROM clips c JOIN jobs j ON j.clip_id=c.id
-                WHERE j.state=? ORDER BY c.updated_at DESC,c.id DESC LIMIT ? OFFSET ?""",
-                (JobState.COMPLETE.value, limit, offset),
+                """SELECT f.*,COUNT(cf.clip_id) AS clip_count
+                FROM folders f LEFT JOIN clip_folders cf ON cf.folder_id=f.id
+                GROUP BY f.id ORDER BY f.position,LOWER(f.name),f.id"""
             ).fetchall()
-            return [dict(row) for row in rows]
+        return [dict(row) for row in rows]
+
+    def create_folder(self, name: str) -> dict[str, Any]:
+        normalized = name.strip()
+        if not normalized:
+            raise ValueError("folder name cannot be empty")
+        if len(normalized) > 80:
+            raise ValueError("folder name cannot exceed 80 characters")
+        with self.connect() as connection:
+            position = connection.execute(
+                "SELECT COALESCE(MAX(position),-1)+1 FROM folders"
+            ).fetchone()[0]
+            try:
+                cursor = connection.execute(
+                    "INSERT INTO folders(name,position) VALUES(?,?)", (normalized, position)
+                )
+            except sqlite3.IntegrityError as error:
+                raise ValueError(f'a folder named "{normalized}" already exists') from error
+            folder_id = int(cursor.lastrowid)
+            row = connection.execute(
+                "SELECT *,0 AS clip_count FROM folders WHERE id=?", (folder_id,)
+            ).fetchone()
+        return dict(row)
+
+    def rename_folder(self, folder_id: int, name: str) -> dict[str, Any]:
+        normalized = name.strip()
+        if not normalized:
+            raise ValueError("folder name cannot be empty")
+        if len(normalized) > 80:
+            raise ValueError("folder name cannot exceed 80 characters")
+        with self.connect() as connection:
+            try:
+                cursor = connection.execute(
+                    "UPDATE folders SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                    (normalized, folder_id),
+                )
+            except sqlite3.IntegrityError as error:
+                raise ValueError(f'a folder named "{normalized}" already exists') from error
+            if cursor.rowcount != 1:
+                raise KeyError(f"unknown folder {folder_id}")
+        return next(folder for folder in self.list_folders() if folder["id"] == folder_id)
+
+    def delete_folder(self, folder_id: int) -> None:
+        with self.connect() as connection:
+            cursor = connection.execute("DELETE FROM folders WHERE id=?", (folder_id,))
+            if cursor.rowcount != 1:
+                raise KeyError(f"unknown folder {folder_id}")
+
+    def assign_clip_to_folder(self, clip_id: int, folder_id: int) -> None:
+        with self.connect() as connection:
+            clip = connection.execute("SELECT 1 FROM clips WHERE id=?", (clip_id,)).fetchone()
+            folder = connection.execute("SELECT 1 FROM folders WHERE id=?", (folder_id,)).fetchone()
+            if not clip:
+                raise KeyError(f"unknown clip {clip_id}")
+            if not folder:
+                raise KeyError(f"unknown folder {folder_id}")
+            connection.execute(
+                "INSERT OR IGNORE INTO clip_folders(folder_id,clip_id) VALUES(?,?)",
+                (folder_id, clip_id),
+            )
+
+    def remove_clip_from_folder(self, clip_id: int, folder_id: int) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                "DELETE FROM clip_folders WHERE folder_id=? AND clip_id=?",
+                (folder_id, clip_id),
+            )
+
+    def library_stats(self) -> dict[str, Any]:
+        with self.connect() as connection:
+            clip_count = connection.execute(
+                """SELECT COUNT(*) FROM clips c JOIN jobs j ON j.clip_id=c.id
+                WHERE j.state=?""", (JobState.COMPLETE.value,)
+            ).fetchone()[0]
+        return {
+            "clipCount": clip_count,
+            "lastScanAt": self.get_setting("lastScanAt", ""),
+        }
+
+    def list_clips(
+        self, limit: int = 100, offset: int = 0, folder_id: int | None = None
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT c.*,j.state FROM clips c JOIN jobs j ON j.clip_id=c.id"
+        params: list[Any] = []
+        if folder_id is not None:
+            sql += " JOIN clip_folders cf ON cf.clip_id=c.id AND cf.folder_id=?"
+            params.append(folder_id)
+        sql += " WHERE j.state=? ORDER BY c.updated_at DESC,c.id DESC LIMIT ? OFFSET ?"
+        params.extend((JobState.COMPLETE.value, limit, offset))
+        with self.connect() as connection:
+            rows = connection.execute(sql, params).fetchall()
+        return self.with_highlights([dict(row) for row in rows])
 
     def get_clip(self, clip_id: int) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute("SELECT * FROM clips WHERE id = ?", (clip_id,)).fetchone()
             return dict(row) if row else None
 
-    def fts_search(self, query: str, limit: int = 50) -> list[dict[str, Any]]:
+    def get_clip_detail(self, clip_id: int) -> dict[str, Any] | None:
+        clip = self.get_clip(clip_id)
+        if clip is None:
+            return None
+        transcript = self.get_artifact(clip_id, "transcript")
+        vision = self.get_artifact(clip_id, "vision")
+        clip["transcript_segments"] = (
+            transcript["payload"].get("segments", []) if transcript else []
+        )
+        self.with_highlights([clip])
+        clip["moments"] = clip.get("events", vision["payload"].get("moments", []) if vision else [])
+        for segment in clip["transcript_segments"]:
+            track = segment.get("track", 0)
+            labels = clip.get("audio_tracks", [])
+            if 0 <= track < len(labels):
+                segment["channel"] = labels[track]
+        clip["detail_sections"] = details.sections(clip)
+        return clip
+
+    def fts_search(self, query: str, limit: int = 50, *, phrase: bool = False) -> list[dict[str, Any]]:
         words = [word.replace('"', '""') for word in query.split() if word.strip()]
         if not words:
             return []
-        match = " OR ".join(f'"{word}"' for word in words)
+        match = '"' + " ".join(words) + '"' if phrase else " OR ".join(f'"{word}"' for word in words)
         with self.connect() as connection:
             rows = connection.execute(
                 """SELECT c.*,bm25(clips_fts) AS fts_score FROM clips_fts
-                JOIN clips c ON c.id=clips_fts.clip_id WHERE clips_fts MATCH ?
+                JOIN clips c ON c.id=clips_fts.clip_id
+                JOIN jobs j ON j.clip_id=c.id AND j.state='complete' WHERE clips_fts MATCH ?
                 ORDER BY fts_score LIMIT ?""", (match, limit),
             ).fetchall()
         return [dict(row) for row in rows]

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import platform
 import resource
 import sys
@@ -14,12 +15,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-if str(SRC) not in sys.path:
+if os.environ.get("CLIPVAULT_USE_INSTALLED") != "1" and str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from clipvault.fingerprint import fingerprint_file
 from clipvault.media import FFmpegMedia
-from clipvault.model_downloads import ModelDownloadManager
+from clipvault.model_downloads import ModelDownloadManager, default_models_root
 from clipvault.pipeline import IndexEngine
 from clipvault.providers.mlx import (
     MLXEmbeddingProvider,
@@ -35,14 +36,21 @@ def peak_rss_bytes() -> int:
     return value if platform.system() == "Darwin" else value * 1024
 
 
-def mlx_peak_bytes() -> int:
+def mlx_memory_bytes() -> dict[str, int]:
     try:
         import mlx.core as mx
 
-        getter = getattr(mx, "get_peak_memory", None)
-        return int(getter()) if getter else 0
+        values = {}
+        for name, getter_name in (
+            ("active", "get_active_memory"),
+            ("cache", "get_cache_memory"),
+            ("peak", "get_peak_memory"),
+        ):
+            getter = getattr(mx, getter_name, None)
+            values[name] = int(getter()) if getter else 0
+        return values
     except Exception:
-        return 0
+        return {"active": 0, "cache": 0, "peak": 0}
 
 
 def append_jsonl(path: Path, value: dict) -> None:
@@ -59,7 +67,7 @@ def main() -> int:
     parser.add_argument(
         "--models-root",
         type=Path,
-        default=Path.home() / "Library" / "Application Support" / "ClipVault" / "models",
+        default=default_models_root(),
     )
     parser.add_argument("--start", type=int, default=1, help="One-based control ordinal.")
     parser.add_argument("--limit", type=int, default=100)
@@ -80,14 +88,29 @@ def main() -> int:
     if missing:
         raise SystemExit("missing models: " + ", ".join(missing))
 
-    load_started = time.perf_counter()
+    construction_started = time.perf_counter()
     vision = MLXVisionProvider(manager.local_path("vision"))
     transcription = MLXTranscriptionProvider(manager.local_path("transcription"))
     embeddings = MLXEmbeddingProvider(manager.local_path("embedding"))
-    provider_load_seconds = time.perf_counter() - load_started
+    provider_construction_seconds = time.perf_counter() - construction_started
 
     storage = Storage(args.data_dir)
+    stage_started: dict[int, tuple[str, float]] = {}
+    stage_timings: dict[int, dict[str, float]] = {}
+
     def report_progress(event: dict) -> None:
+        if event.get("phase") == "jobStage":
+            job_id = int(event["jobId"])
+            now = time.perf_counter()
+            previous = stage_started.get(job_id)
+            if previous:
+                stage, started = previous
+                stage_timings.setdefault(job_id, {})[stage] = round(now - started, 3)
+            state = str(event["state"])
+            if state in {"complete", "failed_retryable", "failed_terminal", "unavailable"}:
+                stage_started.pop(job_id, None)
+            else:
+                stage_started[job_id] = (state, now)
         completed = int(event.get("completed", 0))
         total = int(event.get("total", 0))
         if completed == 1 or completed == total or completed % 5 == 0:
@@ -117,6 +140,7 @@ def main() -> int:
             job = engine.run_job(job_id)
             clip = storage.get_clip(clip_id)
             vision_artifact = storage.get_artifact(clip_id, "vision")
+            memory = mlx_memory_bytes()
             result = {
                 "ordinal": offset,
                 "control_id": row["clip_id"],
@@ -126,9 +150,12 @@ def main() -> int:
                 "error_code": job["error_code"],
                 "error_message": job["error_message"],
                 "elapsed_seconds": round(time.perf_counter() - started, 3),
-                "provider_load_seconds": round(provider_load_seconds, 3),
+                "provider_construction_seconds": round(provider_construction_seconds, 6),
+                "stage_seconds": stage_timings.get(job_id, {}),
                 "peak_rss_bytes": peak_rss_bytes(),
-                "mlx_peak_bytes": mlx_peak_bytes(),
+                "mlx_active_bytes": memory["active"],
+                "mlx_cache_bytes": memory["cache"],
+                "mlx_peak_bytes": memory["peak"],
                 "vision": vision_artifact["payload"] if vision_artifact else None,
                 "clip": clip,
             }
@@ -142,6 +169,8 @@ def main() -> int:
             "elapsed_seconds": result.get("elapsed_seconds", 0),
             "peak_rss_bytes": result.get("peak_rss_bytes", 0),
             "mlx_peak_bytes": result.get("mlx_peak_bytes", 0),
+            "mlx_active_bytes": result.get("mlx_active_bytes", 0),
+            "mlx_cache_bytes": result.get("mlx_cache_bytes", 0),
             "game": (result.get("clip") or {}).get("game", ""),
             "sample_count": (result.get("vision") or {}).get("sample_count", 0),
             "segment_count": (result.get("vision") or {}).get("segment_count", 0),

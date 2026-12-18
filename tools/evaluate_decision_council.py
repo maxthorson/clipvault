@@ -20,7 +20,7 @@ from clipvault.decision_providers import (
     LayaMLXDecisionProvider,
 )
 from clipvault.domain import ClipEvidence
-from clipvault.model_downloads import ModelDownloadManager
+from clipvault.model_downloads import ModelDownloadManager, default_models_root
 from clipvault.providers.mlx import MLXEmbeddingProvider
 from clipvault.storage import Storage
 from clipvault.taxonomy import (
@@ -82,7 +82,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--models-root", type=Path,
-        default=Path.home() / "Library" / "Application Support" / "ClipVault" / "models",
+        default=default_models_root(),
     )
     parser.add_argument(
         "--output", type=Path, default=ROOT / "evaluation" / "council_calibration_v2.json"
@@ -139,7 +139,6 @@ def main() -> int:
         score_sets.append(compact_scores)
         rows.append({
             "ordinal": int(truth["ordinal"]),
-            "filename": clip["filename"],
             "expected": sorted(expected),
             "configured_council": sorted(configured),
             "scores": {

@@ -1,0 +1,477 @@
+"""Local HUD observations. Never use player speech or generated captions as proof."""
+from __future__ import annotations
+
+import io
+import os
+import re
+import shutil
+import subprocess
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+
+from clipvault import games, minimap, places, player_events
+
+VERSION = "hud-4-places"
+MAPS = places.MAPS
+# Only literal announcement lines, never arbitrary substring hits.
+BANNERS = {
+    "ace": r"(?:you scored an |flawless )?ace",
+    "penta kill": r"penta ?kill",
+    "team ace": r"team ace",
+    "clutch": r"clutch(?: victory)?|you clutched",
+    "kill": r"(?:you (?:killed|eliminated|have slain(?: an enemy)?)|eliminated)(?: [\w-]{2,24})?",
+    "double kill": r"double kill|doublekill",
+    "triple kill": r"triple kill|triplekill",
+    "quad kill": r"quad(?:ra)? ?kill",
+    "victory": r"victory(?: royale)?|(?:round |match )?won|you win|winner winner chicken dinner",
+    "defeat": r"defeat|(?:round |match )?lost|you lose",
+    "death": r"(?:you (?:died|were eliminated|have been slain|were killed)|killed by|eliminated by)(?: [\w-]{2,24})?",
+    "match point": r"match point",
+    "quick match": r"quick match(?: convergence)?",
+    "timed challenge": r"timed challenge|time trial",
+    "first place": r"finished 1(?:st)?|1st place|first place",
+    "finish": r"finished (?:[2-9]|[1-9]\d)(?:st|nd|rd|th)?|race complete",
+    "personal best": r"personal best|new personal best|new best time",
+    "drift": r"(?:great |awesome |ultimate )?drift(?: \d+)?",
+    "near miss": r"(?:great |awesome |ultimate )?near miss(?: \d+)?",
+    "goal": r"(?:you scored|goal)(?: \d+)?",
+    "save": r"(?:epic )?save \d+",
+    "assist": r"assist \d+|you assisted",
+    "advancement": r"advancement made",
+    "achievement": r"achievement unlocked",
+    "level up": r"level up|levelled up",
+    "objective captured": r"objective captured|point captured",
+    "buy phase": r"buy phase|press b to buy",
+    "spike planted": r"spike planted",
+    "spike defused": r"spike defused",
+    "bomb planted": r"(?:the )?bomb (?:has been )?planted",
+    "bomb defused": r"(?:the )?bomb (?:has been )?defused",
+    "match replay": r"match replay",
+    "overtime": r"overtime",
+    "round start": r"round start",
+    "respawn": r"respawning|respawn in \d+",
+    "knockdown": r"(?:knocked down|knockdown)(?: [\w-]{2,24})?",
+}
+
+
+def normalize(text):
+    return " ".join(re.sub(r"[^\w' -]", " ", text.casefold()).split())
+
+
+def classify(text):
+    text = normalize(text)
+    if re.search(r"\b(?:assist|assisted|assists|streak)\b", text) and not re.fullmatch(BANNERS["assist"], text):
+        return None
+    if re.match(r"^(?:eliminated by|killed by|you were (?:killed|eliminated) by)\b", text):
+        return "death"
+    return next((label for label, pattern in BANNERS.items() if re.fullmatch(pattern, text)), None)
+
+
+def ocr_path():
+    return shutil.which("tesseract") or shutil.which("tesseract", path="/opt/homebrew/bin:/usr/local/bin")
+
+
+def _read(image, mode=6, *, rows=False):
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    command = [ocr_path(), "stdin", "stdout", "--psm", str(mode)]
+    p = subprocess.run(command + (["tsv"] if rows else []),
+                       input=buffer.getvalue(), capture_output=True, check=True, timeout=30,
+                       env={**os.environ, "OMP_THREAD_LIMIT": "1"})
+    lines = p.stdout.decode("utf-8", "replace").splitlines()
+    if not rows:
+        return lines
+    # Restore each stacked label to its source frame, including blank rows.
+    labels = [[] for _ in range(image.height // 84)]
+    for line in lines[1:]:
+        cells = line.split("\t", 11)
+        if len(cells) == 12 and cells[0] == "5":
+            row = (int(cells[7]) + int(cells[9]) // 2) // 84
+            if 0 <= row < len(labels):
+                labels[row].append(cells[-1])
+    return [" ".join(words) for words in labels]
+
+
+def _fortnite_elimination(image):
+    # The centered award has a white heading over a dark nameplate with
+    # red caps. Use all four regions, then require persistence across frames.
+    import numpy as np
+    patch = np.asarray(image.crop((840, 778, 1080, 858)), dtype=np.int16)
+    r, g, b = patch.transpose(2, 0, 1)
+    red = (r > 124) & (r-g > 58) & (r-b > 41)
+    return (red[30:, 8:44].mean() > .26 and red[30:, 196:232].mean() > .26
+            and (patch[:26, 20:220].min(axis=2) > 185).mean() > .09
+            and (patch[35:, 48:184].mean(axis=2) < 105).mean() > .42)
+
+
+def _observe(frame, game):
+    from PIL import Image
+    with Image.open(frame) as im:
+        image = im.convert("RGB").resize((1920, 1080))
+    def white(rect):
+        return image.crop(rect).convert("L").point(lambda p: 0 if p > 193 else 255)
+    if games.family(game) == "racing":
+        lines = _read(image.crop((650, 20, 1270, 230)))
+        clock = " ".join(_read(image.crop((0, 0, 535, 230))))
+        if "time remaining" in clock.lower() and "target" in clock.lower():
+            lines.append("timed challenge")
+            match = re.search(r"target\s*:?\s*(\d{1,2}):([0-5]\d)\.(\d{3})", clock, re.I)
+            if match:
+                lines.append(f"target {int(match[1])}:{match[2]}" + (f".{match[3]}" if int(match[3]) else ""))
+        result = _read(image.crop((400, 270, 1520, 720)))
+        lines.extend(result)
+        if any("finished" in line.lower() for line in result):
+            lines.extend(_read(image.crop((570, 315, 1350, 390))))
+        return lines, {}, None
+    lines = _read(white((740, 73, 1180, 272)))
+    lines.extend(_read(white((695, 90, 1180, 218)), 7))
+    if game == "valorant":
+        lines.extend(_read(white((770, 730, 1150, 780)), 7))
+        location = white((65, 15, 290, 33)).resize((675, 54))
+        lines.extend(_read(white((736, 128, 1184, 190)).resize((896, 124)), 7))
+        return lines, player_events.valorant(image), location
+    if game == "fortnite":
+        if _fortnite_elimination(image):
+            lines.append("you eliminated")
+        lines.extend(_read(white((1510, 5, 1915, 360)), 11))
+        lines.extend(_read(image.crop((445, 0, 1475, 80))))
+    if game in ("overwatch", "overwatch 2"):
+        lines.extend(_read(image.crop((370, 0, 1550, 230)), 11))
+    if game == "marvel rivals":
+        lines.extend(_read(image.crop((0, 0, 850, 230))))
+    if game == "minecraft":
+        lines.extend(_read(image.crop((0, 0, 980, 570)), 6))
+    # Include lower-center elimination notices, medals and off-center banners.
+    lines.extend(_read(image.crop((325, 190, 1595, 934)), 11))
+    if game == "marvel rivals":
+        lines.append(" ".join(_read(image.crop((470, 410, 1450, 666)))))
+    return lines, {}, None
+
+
+def collect(frames, game, check_cancel=lambda: None):
+    from PIL import Image
+    samples, callouts = [], Counter()
+    val = game.casefold() == "valorant"
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for offset in range(0, len(frames), 24):
+            check_cancel()
+            batch = frames[offset:offset+24]
+            locations = Image.new("L", (675, 84 * len(batch)), 255) if val else None
+            for j, (text, signals, loc) in enumerate(pool.map(_observe, batch, [game.casefold()] * len(batch))):
+                if val:
+                    locations.paste(loc, (0, j * 84))
+                if val and (offset+j) % 6 == 3:
+                    with Image.open(batch[j]) as frame:
+                        panel = frame.resize((1920, 1080)).crop((0, 0, 1100, 225))
+                        text.extend(_read(panel))
+                samples.append({"time": (offset+j)*.5, **signals, "text": text})
+            if val:
+                for row, label in enumerate(_read(locations, rows=True)):
+                    term = normalize(label)
+                    if term:
+                        samples[offset + row]["callout"] = term
+                        callouts[term] += 1
+    if val:
+        for index in range(min(6, len(samples) // 2), len(samples), 20):
+            check_cancel()
+            with Image.open(frames[index]) as image:
+                view = image.convert("RGB").resize((1920, 1080))
+                samples[index]["minimap"] = minimap.match(view)
+    return samples, callouts
+
+
+def scan(frames, game, check_cancel=lambda: None, *, segments=(), interval=3):
+    samples, callouts = collect(frames, game, check_cancel)
+    return analyze(samples, game, callouts, segments=segments, interval=interval)
+
+
+RACING = {"timed challenge", "first place", "finish", "personal best", "drift", "near miss"}
+COMBAT = {"ace", "team ace", "clutch", "kill", "double kill", "triple kill",
+          "quad kill", "penta kill", "knockdown", "bomb planted", "bomb defused"}
+SHARED = {"victory", "defeat", "match replay", "overtime", "match point", "quick match",
+          "round start", "achievement", "level up"}
+
+
+def _scope(game, family, label, line):
+    """An announcement can apply to the match without identifying the player."""
+    if family == "platform" and label not in SHARED and not line.startswith("you "):
+        return ""
+    if label in RACING:
+        return "player" if family == "racing" else ""
+    if family == "racing" and label not in SHARED:
+        return ""
+    if label in {"goal", "save"} and family != "sports":
+        return ""
+    if family in {"sandbox", "sports"} and label in COMBAT:
+        return ""
+    if label.startswith("spike ") and game != "valorant":
+        return ""
+    if label == "buy phase" and family not in {"shooter", "general"}:
+        return ""
+    if label == "kill" and not (line.startswith("you ") or game in {"fortnite", "overwatch", "overwatch 2"}):
+        return ""
+    if (label in {"kill", "death", "save", "assist", "advancement", "achievement"}
+            or line.startswith("you ") or (label == "goal" and line.startswith("goal "))):
+        return "player"
+    return "match"
+
+
+def _event(label, t, scope, source):
+    return dict(type=label, start=t, source=source, scope=scope,
+                title="Quick Match" if label == "quick match" else label.capitalize())
+
+
+def _confirmed(counts):
+    names = [key for key, n in counts.items() if n >= 2]
+    return names[0] if len(names) == 1 else ""
+
+
+# The vision model can recognize unfamiliar local notices. Require a matching
+# phrase in independent OCR, an allowed meaning and an appropriate perspective.
+PERSONAL = {
+    "kill": r"(?:you (?:.* )?(?:fragged|defeated|slew|slain|vanquished|dispatched|eliminated|killed)|elimination|opponent eliminated)(?: [\w-]+)?",
+    "death": r"you (?:.* )?(?:fell|perished|defeated|slain|died|eliminated|killed)",
+    "goal": r"(?:you scored|goal)(?: \d+)?",
+    "ace": r"(?:you scored an )?ace",
+    "clutch": r"clutch(?: victory)?|you clutched",
+}
+
+
+def _personal_awards(segment, texts, family, events, t):
+    read = {normalize(line) for line in segment.onscreen_text}
+    for marker in segment.notable:
+        label, _, phrase = marker.partition("|")
+        label, phrase = normalize(label), normalize(phrase)
+        if not phrase or phrase not in read or phrase not in texts or label not in PERSONAL:
+            continue
+        if classify(phrase) not in {None, label}:
+            continue
+        if label == "kill" and re.search(r"\b(?:were|been|got|are)\b", phrase):
+            continue
+        if not re.fullmatch(PERSONAL[label], phrase) or re.search(r"\b(?:assist|assisted|by|team)\b", phrase):
+            continue
+        if label == "goal" and family != "sports":
+            continue
+        if label != "goal" and family in {"sports", "racing"}:
+            continue
+        if label in {"ace", "clutch"} and not phrase.startswith("you "):
+            # A generic banner needs an independent local finishing action.
+            recent = [e for e in events if e["type"] in {"death", "kill"} and 0 <= t-e["start"] <= 3]
+            if not recent or recent[-1]["type"] != "kill":
+                continue
+        yield label
+
+
+def analyze(samples, game, callouts=None, *, segments=(), interval=3):
+    game = game.casefold()
+    family = games.family(game)
+    events = player_events.transitions(samples) if game == "valorant" else []
+    names, races, targets = Counter(), Counter(), Counter()
+    if callouts is None:
+        callouts = Counter(s.get("callout", "") for s in samples)
+    context = places.read(game, samples, callouts)
+    recent, observations = {}, []
+    spectating_until = -1
+    for sample in samples:
+        t = sample["time"]
+        labels = {}
+        lines = sorted(set(normalize(s) for s in sample["text"]))
+        if family == "racing":
+            for raw in set(sample["text"]):
+                if re.fullmatch(r"target \d{1,2}:[0-5]\d(?:\.\d{3})?", raw):
+                    targets[raw[7:]] += 1
+            if any(s.startswith("finished ") for s in lines):
+                for line in lines:
+                    if re.fullmatch(r"[a-z][a-z '-]{2,36} (?:cross country|circuit|sprint|scramble|trail)", line):
+                        races[line.title()] += 1
+        for line in lines:
+            if game not in MAPS and family not in {"racing", "sports", "platform"}:
+                match = re.fullmatch(r"map ([a-z][a-z0-9 '-]{2,30})", line)
+                if match and match[1] not in {"name", "rotation", "select", "voting", "pool"}:
+                    names[match[1].title()] += 1
+            label = classify(line)
+            if label and (scope := _scope(game, family, label, line)):
+                labels[label] = scope
+        index = int(t // interval)
+        if index < len(segments):
+            segment = segments[index]
+            if game not in MAPS and family in {"general", "shooter", "arena"} and game != "fortnite":
+                for place in set(map(normalize, segment.locations)):
+                    if (place in lines and place not in {normalize(n) for n in MAPS.get(game, ())}
+                            and re.fullmatch(r"[a-z][a-z0-9 '-]{2,30}", place)
+                            and not classify(place) and place != normalize(game)
+                            and place not in {"unknown", "spawn", "map", "lobby", "menu", "mid"}):
+                        names[place.title()] += 1
+            for label in _personal_awards(segment, lines, family, events, t):
+                labels[label] = "player"
+        if any(re.match(r"^(spectating|spectator|watching player|kill cam|killcam)\b", line) for line in lines):
+            spectating_until = t + 2
+        if t <= spectating_until:
+            labels = {k: v for k, v in labels.items() if v == "match"}
+            events = [e for e in events if e["start"] != t or e["scope"] != "player"]
+        for label, scope in labels.items():
+            observations.append([t, label, scope])
+            last, first, seen = recent.get((label, scope), (-100, t, False))
+            if t-last > (14 if label in {"buy phase", "timed challenge", "match replay", "quick match"} else 2):
+                first, seen = t, False
+            if not seen and t > first:
+                events.append(_event(label, first, scope, "HUD"))
+                seen = True
+            recent[label, scope] = t, first, seen
+    if game not in MAPS and not context["map"] and (name := _confirmed(names)):
+        context.update(map=name, map_source="HUD")
+    return {"events": _resolve(events), **context,
+            "race_name": _confirmed(races), "target": _confirmed(targets),
+            "ocr": True, "observations": observations, "game": game}
+
+
+def _resolve(events):
+    replay = any(e["type"] == "match replay" for e in events)
+    result = []
+    for e in sorted(events, key=lambda e: e["start"]):
+        if e["scope"] == "match" and any(x["scope"] == "player" and x["type"] == e["type"]
+                                          and abs(x["start"]-e["start"]) < 3 for x in events):
+            continue
+        if replay and e["scope"] == "player":
+            continue
+        if e["type"] in {"buy phase", "match replay", "quick match", "timed challenge", "match point"} and any(
+                x["type"] == e["type"] and e["start"]-x["start"] < 25 for x in result):
+            continue
+        if e["type"] == "kill" and any(x["type"] == "kill" and x["source"] != e["source"]
+                                       and abs(x["start"]-e["start"]) < 2 for x in result):
+            continue
+        result.append(e)
+    return result
+
+
+def corroborate(hud, segments, seconds_per_segment):
+    """A short flash counts only if both readers agree on the same announcement."""
+    events = [dict(e) for e in hud["events"]]
+    for index, segment in enumerate(segments):
+        labels = {classify(s) for s in segment.onscreen_text}
+        start = index * seconds_per_segment
+        for t, label, scope in hud.get("observations", []):
+            if label in labels and start <= t < start + seconds_per_segment:
+                if not any(e["type"] == label and abs(e["start"]-t) < 8 for e in events):
+                    events.append(_event(label, t, scope, "HUD + vision"))
+    for label in ("buy phase", "match replay", "quick match"):
+        if label == "buy phase" and games.family(hud.get("game", "")) != "shooter":
+            continue
+        hits = [i for i, part in enumerate(segments)
+                if any(classify(line) == label for line in part.onscreen_text)]
+        if not hits:
+            continue
+        if not any(i + 1 in hits for i in hits) and not (
+            label == "match replay" and hud.get("map") and
+            normalize(hud["map"]) in {normalize(line) for line in segments[hits[0]].onscreen_text}
+        ):
+            continue
+        if not any(e["type"] == label for e in events):
+            events.append(_event(label, hits[0] * seconds_per_segment, "match", "vision"))
+    return dict(hud, events=_resolve(events))
+
+
+def clip_title(game, name, when, events, facts):
+    labels = {e["type"] for e in events}
+    location = f" on {name}" if name else ""
+    if games.family(game) == "racing":
+        race = facts.get("race_name")
+        if "first place" in labels or "finish" in labels:
+            return ("1st place" if "first place" in labels else "Race finish") + (f" at {race}" if race else "")
+        if "personal best" in labels:
+            return "New personal best"
+        if "timed challenge" in labels:
+            return "Timed run" + (f" · {facts['target']} target" if facts.get("target") else "")
+    for key, phrase in (("ace", "Ace"), ("clutch", "Clutch"), ("team ace", "Team ace"),
+                        ("penta kill", "Pentakill"), ("quad kill", "Quad kill"),
+                        ("triple kill", "Triple kill"), ("double kill", "Double kill")):
+        if key in labels:
+            return phrase + location
+    kills = [e["start"] for e in events if e["type"] == "kill"]
+    deaths = [e["start"] for e in events if e["type"] == "death"]
+    if kills:
+        title = "Kill" if len(kills) == 1 else f"{len(kills)} kills"
+        if deaths and deaths[0] > kills[-1]:
+            title += " before going down"
+        elif "victory" in labels:
+            title += " and a win"
+        if not location and "match point" in labels:
+            return title + " · Match point"
+        return title + location
+    if deaths:
+        if games.family(game) == "sandbox":
+            return "You died" + location
+        return "Taken out" + (location or (" at match point" if "match point" in labels else ""))
+    for key in ("goal", "save", "assist", "victory", "defeat", "spike defused", "bomb defused",
+                "spike planted", "bomb planted", "objective captured", "match point", "overtime",
+                "achievement", "advancement", "drift", "near miss", "quick match", "match replay"):
+        if key in labels:
+            return next(e["title"] for e in events if e["type"] == key) + location
+    if events:
+        return events[0]["title"] + location
+    if facts.get("objectives"):
+        return facts["objectives"][0] + location
+    if facts.get("days"):
+        return "Minecraft · Day " + facts["days"][0]
+    if facts.get("modes"):
+        return " · ".join(facts["modes"]) + location
+    if facts.get("island_code") and not name:
+        return "Creative island " + facts["island_code"]
+    if facts.get("areas") and not name:
+        return f"{game} · {facts['areas'][0]['name']}"
+    date = when[:19].replace("T", " ")
+    return " · ".join(filter(None, [game if game != "Unknown" else "Gameplay", name or date]))
+
+
+def describe(metadata, game, recording, hud, duration):
+    """Only structured facts are displayed. Keep the verbatim transcript separately."""
+    recorded = recording.get("map", "")
+    if game.casefold() in MAPS:
+        recorded = places.TITLES[game.casefold()].get(places.key(recorded), "")
+    name = recorded or hud.get("map", "")
+    if games.family(game) in {"racing", "sports"}:
+        name = ""
+    when = recording.get("recorded_at", "")
+    events = [dict(e) for e in hud["events"] if e["source"] != "kill feed"]
+    for event in events:
+        event.update(end=min(duration, event["start"] + 2), kind=event["type"])
+    context = places.describe(game, name, hud)
+    if hud.get("island_code"):
+        context["island_code"] = hud["island_code"]
+    for e in events:
+        nearby = {s["name"] for s in context["areas"] if s["start"] <= e["start"] <= s["end"] + .5}
+        if len(nearby) == 1:
+            e["area"] = next(iter(nearby))
+    title = clip_title(game, name, when, events, hud)
+    if not name and title == "Taken out":
+        area = next((e.get("area") for e in events if e["type"] == "death"), "")
+        if area:
+            title += f" at {area}"
+    details = list(dict.fromkeys(e["title"] for e in events))
+    labels = list(dict.fromkeys(e["type"] for e in events))
+    extras = {k: hud[k] for k in ("race_name", "target") if hud.get(k)}
+    locations = list(dict.fromkeys(span["name"] for span in context["areas"]))
+    map_source = ("recorder" if recorded else hud.get("map_source", "")) if name else ""
+    headline = title + (" (inferred map)" if map_source in {"callouts", "minimap", "minimap + callouts", "objective"} else "")
+    summary = " · ".join([headline] + [s for s in [game, context["setting"], *context["modes"]]
+                                      if s and s.casefold() not in headline.casefold()])
+    timed = [f"{int(e['start'])//60}:{int(e['start'])%60:02d} {e['title']}" + (f" ({e['area']})" if e.get("area") else "") for e in events
+             if e["type"] not in {"buy phase", "round start", "quick match"}]
+    if context.get("objectives") and context["objectives"][0] not in title:
+        summary += " · " + context["objectives"][0]
+    if context.get("island_code"):
+        summary += " · Island " + context["island_code"]
+    if timed:
+        summary += "\n" + "  ·  ".join(timed[:10])
+    if locations:
+        summary += "\nLocations shown include " + ", ".join(locations[:8]) + "."
+    metadata.update(game=game, summary=summary, tags=", ".join(labels),
+                    notable=" | ".join(details), characters="", locations=" | ".join(filter(None, [name, context["setting"], *locations])),
+                    onscreen_text=" | ".join(details),
+                    highlights=dict(events=events, title=title, map_name=name, **extras, **context,
+                                    media=recording.get("media", {}),
+                                    game_source=hud.get("game_source", ""),
+                                    map_source=map_source,
+                                    recorded_at=when, date_source=recording.get("date_source", ""),
+                                    audio_tracks=recording.get("tracks", []), hud_available=hud["ocr"]))
+    return metadata

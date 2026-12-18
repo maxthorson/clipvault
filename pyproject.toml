@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "clipvault-engine"
 version = "0.1.0"
-description = "Local-first ClipVault indexing engine"
+description = "Local-first Clipvault indexing engine"
 requires-python = ">=3.12"
 dependencies = []
 
@@ -17,6 +17,8 @@ mlx = [
   "mlx-embedding-models>=0.0.8",
   "huggingface-hub>=1.0",
   "numpy>=2.0",
+  "Pillow>=11.0",
+  "opencv-python>=4.8",
 ]
 watch = ["watchdog>=6.0"]
 decisions = [
@@ -28,6 +30,7 @@ decisions = [
 dev = ["pytest>=8.0", "pytest-cov>=6.0"]
 
 [project.scripts]
+clipvault = "clipvault.cli:main"
 clipvault-engine = "clipvault.server:main"
 
 [tool.hatch.build.targets.wheel]

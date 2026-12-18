@@ -9,6 +9,7 @@ from clipvault.storage import Storage
 
 
 SKIP_DIRECTORIES = {"thumbs", "thumbnail", "thumbnails", ".recycle", "$recycle.bin", "system volume information"}
+SUPPORTED_VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".m4v"})
 
 
 @dataclass(slots=True)
@@ -24,22 +25,62 @@ class DiscoveryService:
         self.stable_seconds = stable_seconds
         self._observations: dict[Path, Observation] = {}
 
-    def find_mp4s(self, root: Path) -> list[Path]:
+    def find_videos(self, root: Path) -> list[Path]:
         if not root.exists() or not root.is_dir():
             raise ValueError(f"clip folder does not exist: {root}")
         results = []
         for path in root.rglob("*"):
             if any(part.lower() in SKIP_DIRECTORIES for part in path.parts):
                 continue
-            if path.is_file() and path.suffix.lower() == ".mp4":
+            if path.is_file() and path.suffix.lower() in SUPPORTED_VIDEO_EXTENSIONS:
                 results.append(path)
         return sorted(results)
 
+    def find_mp4s(self, root: Path) -> list[Path]:
+        """Backward-compatible alias for callers predating multi-format support."""
+        return self.find_videos(root)
+
     def scan(self, root: Path, *, assume_stable: bool = False, now: float | None = None) -> list[int]:
         timestamp = time.monotonic() if now is None else now
+        present = set(self.find_videos(root))
+        discovered_jobs = self._scan_paths(
+            present, assume_stable=assume_stable, timestamp=timestamp,
+            include_existing=False,
+        )
+        self._observations = {path: value for path, value in self._observations.items() if path in present}
+        return discovered_jobs
+
+    def scan_files(
+        self, paths: list[Path], *, assume_stable: bool = False, now: float | None = None
+    ) -> list[int]:
+        """Discover only the explicitly supplied supported video files.
+
+        Existing jobs are returned as well as newly-created jobs so a bounded
+        selection can be used to exercise the resumable pipeline again.
+        """
+        unique_paths = sorted({path.expanduser().resolve() for path in paths})
+        if not unique_paths:
+            raise ValueError("choose at least one video clip")
+        for path in unique_paths:
+            if not path.exists() or not path.is_file():
+                raise ValueError(f"clip does not exist: {path}")
+            if path.suffix.lower() not in SUPPORTED_VIDEO_EXTENSIONS:
+                supported = ", ".join(sorted(SUPPORTED_VIDEO_EXTENSIONS))
+                raise ValueError(f"clip format is not supported ({supported}): {path}")
+            if any(part.lower() in SKIP_DIRECTORIES for part in path.parts):
+                raise ValueError(f"clip is inside a skipped directory: {path}")
+        timestamp = time.monotonic() if now is None else now
+        return self._scan_paths(
+            unique_paths, assume_stable=assume_stable, timestamp=timestamp,
+            include_existing=True,
+        )
+
+    def _scan_paths(
+        self, paths: set[Path] | list[Path], *, assume_stable: bool,
+        timestamp: float, include_existing: bool,
+    ) -> list[int]:
         discovered_jobs = []
-        present = set(self.find_mp4s(root))
-        for path in present:
+        for path in paths:
             stat = path.stat()
             previous = self._observations.get(path)
             if previous is None or previous.size != stat.st_size or previous.mtime != stat.st_mtime:
@@ -50,8 +91,9 @@ class DiscoveryService:
             if not assume_stable and timestamp - observation.unchanged_since < self.stable_seconds:
                 continue
             fingerprint = fingerprint_file(path)
-            _, job_id, created = self.storage.discover_clip(path, fingerprint)
-            if created:
+            _, job_id, created = self.storage.discover_clip(
+                path, fingerprint, requeue_unavailable=True
+            )
+            if created or include_existing:
                 discovered_jobs.append(job_id)
-        self._observations = {path: value for path, value in self._observations.items() if path in present}
         return discovered_jobs

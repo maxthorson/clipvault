@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
@@ -12,7 +13,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-SOURCE = Path("/Volumes/LEXAR")
 OUTPUT = Path(__file__).resolve().parents[1] / "evaluation"
 TARGET = 100
 
@@ -101,8 +101,15 @@ def write_csv(path: Path, rows: list[dict]) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, help="Local directory containing the evaluation MP4 files")
+    source = parser.parse_args().folder.expanduser().resolve()
+    if not source.is_dir():
+        parser.error("expected a local directory")
+    files = sorted(path for path in source.rglob("*.mp4") if path.is_file())
+    if not files:
+        parser.error("no MP4 files found")
     OUTPUT.mkdir(exist_ok=True)
-    files = sorted(SOURCE.rglob("*.mp4"))
     with ThreadPoolExecutor(max_workers=6) as executor:
         rows = list(executor.map(safe_probe, files))
     write_csv(OUTPUT / "source_manifest.csv", rows)
@@ -110,7 +117,7 @@ def main() -> None:
     write_csv(OUTPUT / "control_selection.csv", chosen)
     summary = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
-        "source_root": str(SOURCE),
+        "source_root": str(source),
         "source_clip_count": len(rows),
         "source_bytes": sum(row["size_bytes"] for row in rows),
         "source_duration_seconds": round(sum(row["duration_seconds"] for row in rows), 3),

@@ -1,0 +1,161 @@
+# Clipvault engineering handoff
+
+Checkpoint on December 18, 2026. Start with the current branch, `git status -sb`
+and `git log -5 --oneline`. This guide and the linked files should be enough
+to resume without the original chat. The repository contains the source,
+reference features and tests. Each installation supplies its own clips, models
+and index.
+
+## The product test
+
+A player should be able to find an old moment without remembering a filename.
+For example, `my kills Mid Vent` should lead to the relevant point in a clip.
+A search for `Forza 1080p` should work even when there is no map. Quoted
+speech such as `chat:"nice try"` should be traceable to its audio channel.
+A clip card needs a meaningful title and the details view should show useful
+facts without filling unknown fields with guesses.
+
+The owner prioritizes accurate retrieval, the distinction between their action
+and someone else's, and reliable local indexing over longer generated prose.
+Keep the product free and local, with no telemetry or cloud clip processing.
+The owner directs the visual design. The reference machine is an Apple Silicon
+Mac with 48 GB unified memory. The active target is macOS 15+. The headless
+boundary supports future ports. Other operating systems remain future work.
+
+## Start from a clean clone
+
+Follow [developer setup](../README.md#developer-setup) from the project root.
+Use Xcode with Swift 6, FFmpeg and ffprobe, Tesseract with English data, and
+uv with Python 3.12. If necessary set `DEVELOPER_DIR` to the installed Xcode
+developer directory. The packaging scripts default to Xcode-beta. For stable
+Xcode use `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+
+The following smoke test uses a disposable library, synthetic video, three
+distinct tones and fake inference. It requires no clips or model weights.
+Run it after dependency setup.
+
+```sh
+(
+  set -eu
+  scratch=$(mktemp -d)
+  export CLIPVAULT_DATA_DIR="$scratch/library" CLIPVAULT_FAKE_PROVIDERS=1
+  mkdir "$scratch/clips"
+  ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=10 \
+    -f lavfi -i sine=frequency=300 -f lavfi -i sine=frequency=400 \
+    -f lavfi -i sine=frequency=500 -t 4 -map 0:v -map 1:a -map 2:a -map 3:a \
+    -metadata:s:a:0 handler_name=Game -metadata:s:a:1 handler_name=Chat \
+    -metadata:s:a:2 handler_name=Mic -c:v mpeg4 -c:a aac \
+    "$scratch/clips/Forza Horizon 5 2026-10-22 21-07-00.mp4"
+  .venv/bin/python -m clipvault.cli --json index --folder "$scratch/clips"
+  .venv/bin/python -m clipvault.cli --json search Forza
+)
+```
+
+Expect one completed job, a searchable filename-derived game and time, and
+Game, Chat and Mic tracks. This checks media handling and retrieval. It cannot
+measure visual identification, real speech or event accuracy.
+
+For production inference, leave fake mode off. Use Settings or
+`.venv/bin/clipvault models status` to inspect readiness, then explicitly
+download wanted models. Keep the same data directory for download and use.
+The packaged runtime uses `requirements-macos.lock`. For the optional taxonomy
+council in development, add `--extra decisions` to the full uv sync command
+and install its two model sets. Repeating uv sync without the other extras
+can remove them. The packaged configuration omits those optional dependencies.
+
+## Follow one clip through the code
+
+| Area | Entry points and behavior |
+| --- | --- |
+| Native client | `AppModel.swift` launches and monitors the worker via `BackendClient.swift`. `Models.swift` decodes responses. `ClipVaultApp.swift`, `DesignSystem.swift` and `ClipDetailView.swift` implement library, controls, player and details. |
+| Headless entry | `clipvault` runs `cli.py` for status, configure, scan, index, jobs, search and models. `clipvault-engine` or `python -m clipvault` starts `server.py` on JSONL protocol v1. Reserve worker stdout for protocol messages. |
+| Intake | `discovery.py`, `monitoring.py` and `storage.py` handle file stability, fingerprints, jobs, recovery and source availability. Selected games block background processing through a 60-second post-exit cooldown. |
+| Evidence | `pipeline.py` coordinates versioned, resumable stages. `media.py` and `recording.py` probe streams, read recorder metadata and extract samples. Inspect the full timeline at 0.5-second intervals. Preserve segment checkpoints and cancellation. |
+| Models | `providers/mlx.py` runs Qwen2.5-VL 7B 4-bit, Whisper large-v3-turbo and BGE Small locally. `model_downloads.py` handles readiness. `taxonomy.py` and `decision_providers.py` handle controlled tags and the optional BGE/Laya/GLiClass council. |
+| Context | `games.py` combines recorder, filename, visual layout and vision votes. `hud.py`, `player_events.py`, `places.py` and `minimap.py` check timed evidence. `synthesis.py` assembles searchable text. |
+| Retrieval | `storage.py` owns SQLite schema 4 including optional highlights. `search.py` and `filters.py` combine text, vectors, structured filters and timed matches. `details.py` groups properties for display. |
+
+## Evidence and regression cases
+
+- Keep timestamp provenance. Recorder time takes precedence over a matching
+  filename and then container creation time. Recording and match time can differ.
+  Preserve original names on export. Prefer a supported highlight for the display
+  title, then known game, location or capture time.
+- Preserve every available original audio stream. Game, Chat and Mic labels
+  depend on the recording. Mixed audio cannot recover separately recorded
+  channels. Test independent mute, transcript timing, quoted channel searches,
+  and export with all streams. Clipboard details and original exports can be private.
+- Validate `my kills`, `my deaths`, `my ace`, `my clutch` and ordinary match
+  awards separately. A feed change, someone's speech or a free-form caption
+  alone cannot establish a personal event. Valorant uses a local row marker,
+  onset, persistence and a medal for kills. Check spectator views, events already
+  visible at cut-in and teammate awards. Fortnite has separate elimination cues.
+  Unfamiliar games have a narrower set of supported announcements.
+- A timed place is visible text or other HUD evidence. It may refer to a replay,
+  spectator or objective. Search proximity does not establish the player's
+  exact position. Do not force an ambiguous map. Test racing, sandbox and sports
+  examples alongside shooters. Only show relevant populated properties.
+- [Game context](GAME_CONTEXT.md) documents the sources and rebuild procedures.
+  The 16-map Valorant callout classifier uses simulated observations. Minimap
+  matching uses geometric checks on numeric descriptors. The separate
+  `game_layouts.npz` holds 84 development references. Regenerating those
+  vectors requires local evaluation frames. The repository ships usable features.
+  Changing evidence rules or reference data requires reviewing checkpoint
+  versions and testing reimport of an older clip.
+
+## Local state and packaging
+
+The normal engine uses `~/Library/Application Support/Clipvault` with a legacy
+`ClipVault` fallback. Override
+with `CLIPVAULT_DATA_DIR` or the CLI's global `--data-dir` before a subcommand.
+Storage initialization can recover interrupted jobs. Keep one engine per
+library. For passive inspection use read-only SQLite against `clipvault.sqlite3`.
+Use a consistent SQLite backup before migration experiments.
+
+For a full owner build on Apple Silicon, run the following from the repo root.
+The first two steps require access to dependencies. Check build paths first
+because the scripts replace generated outputs.
+
+```sh
+bash tools/build_ffmpeg_macos.sh
+bash tools/build_macos_app.sh
+bash tools/build_presentation.sh --context
+```
+
+The last step refreshes the offline demo from `build/macos/Clipvault.app`.
+On the owner Mac, quit older builds first. The current demo is
+`build/Highlights/Clipvault-Context.app`. Its adjacent `Library` stores the
+index and references the owner's model cache. A new clone has neither.
+Use **Import clips** to test one file. A folder scan can start the entire
+backlog. Reimport selected clips to refresh older metadata. Do not assume
+a schema migration regenerated evidence. The demo is locally signed. A clean
+install and notarization remain open. See [presentation notes](PRESENTATION.md).
+
+## Validation and suggested next work
+
+The handoff checkout passed 103 Python tests and 9 Swift tests using the
+owner Mac's development environment. The synthetic three-stream smoke test
+also completed. Previous real-library checks covered navigation and retrieval.
+One development review found map labels on 33 of 37 Valorant clips. That is
+coverage, not a correctness score. The earlier 100-clip benchmark and its
+search scores in [implementation status](IMPLEMENTATION_STATUS.md) predate
+the latest context work. Avoid extrapolating those numbers to new games.
+
+1. Establish a small labeled cross-game regression set with timestamps and
+   local versus match attribution. Measure precision, recall, missed moments
+   and seek error separately. Include negative cases and difficult HUD layouts.
+   Respect [evaluation splits](../evaluation/README.md) and consumed holdouts.
+2. Improve the highest-impact misses, especially personal awards and short
+   events. Add fixture tests, keep unsupported results empty and check that
+   irrelevant map fields never appear on racing clips.
+3. Verify bounded reimport, interruption and restart against a copied library.
+   Check old and new clips together, then measure long-run speed and memory.
+   Keep private review media and transcripts local.
+4. Validate clean-machine packaging, OCR availability and data attribution
+   before distributing binaries. Speaker clustering with owner confirmation
+   is a post-MVP proposal. Channel search already exists.
+
+Use [the development plan](DEVELOPMENT_PLAN.md) for scope, [the MVP plan](MVP_FINISH_PLAN.md)
+for acceptance gates and [performance notes](PERFORMANCE_PLAN.md) for historical
+experiments. If a dated plan disagrees with the current app, verify behavior in
+code and tests before changing it.

@@ -13,6 +13,15 @@ from typing import Any, Callable, Iterable
 ProgressCallback = Callable[[dict[str, Any]], None]
 
 
+def default_models_root() -> Path:
+    if override := os.environ.get("CLIPVAULT_DATA_DIR"):
+        return Path(override) / "models"
+    application_support = Path.home() / "Library" / "Application Support"
+    canonical = application_support / "Clipvault" / "models"
+    legacy = application_support / "ClipVault" / "models"
+    return legacy if legacy.exists() and not canonical.exists() else canonical
+
+
 def progress_bar_type(callback: ProgressCallback, key: str):
     """Create a Hugging Face-compatible tqdm class that relays file progress."""
     from tqdm.auto import tqdm
@@ -75,7 +84,7 @@ class InsufficientDiskSpace(ModelDownloadError):
 
 
 class ModelDownloadManager:
-    """Own explicit, resumable Hugging Face model downloads for ClipVault."""
+    """Own explicit, resumable Hugging Face model downloads for Clipvault."""
 
     def __init__(
         self,
@@ -243,12 +252,12 @@ class ModelDownloadManager:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Explicitly download ClipVault's pinned local models.")
+    parser = argparse.ArgumentParser(description="Explicitly download Clipvault's pinned local models.")
     parser.add_argument(
         "--root",
         type=Path,
-        default=Path.home() / "Library" / "Application Support" / "ClipVault" / "models",
-        help="Model storage root (defaults to ClipVault Application Support).",
+        default=default_models_root(),
+        help="Model storage root (defaults to Clipvault Application Support).",
     )
     parser.add_argument(
         "keys",
