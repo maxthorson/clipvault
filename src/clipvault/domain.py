@@ -72,3 +72,4 @@ class EmbeddingBatch:
 class ProbeResult:
     duration: float
     audio_streams: int
+    recording: dict[str, Any] = field(default_factory=dict)

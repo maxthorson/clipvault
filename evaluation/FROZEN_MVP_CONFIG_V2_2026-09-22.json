@@ -1,0 +1,67 @@
+{
+  "status": "frozen-holdout-passed",
+  "frozen_at": "2026-09-22",
+  "validation_split": "evaluation/VALIDATION_SPLIT_V2.json",
+  "reference_hardware": {
+    "platform": "Apple Silicon",
+    "chip": "M5 Pro",
+    "memory_gb": 48
+  },
+  "timeline": {
+    "sample_interval_seconds": 0.5,
+    "frame_width": 640,
+    "vision_chunk_size": 6,
+    "near_duplicate_collapse": false
+  },
+  "vision": {
+    "provider": "mlx-vlm",
+    "model": "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
+    "quantization": "4bit",
+    "max_output_tokens": 320,
+    "prompt_version": "clip-evidence-v5-compact-json-text-last",
+    "generation_revision": "generation-v2-text-repair-max-320"
+  },
+  "taxonomy": {
+    "version": "controlled-visual-v3",
+    "game_profiles": "src/clipvault/game_profiles_v1.json",
+    "profile_minimum_prevalence": 1.0,
+    "one_sample_profile_confidence": 0.9,
+    "multi_sample_profile_confidence": 0.98
+  },
+  "development_gate": {
+    "summary_proxy_clips": 86,
+    "summary_proxy_precision": 0.9681908549,
+    "summary_proxy_recall": 0.7356495468,
+    "summary_proxy_f1": 0.8360515021,
+    "mlx_benchmark": "evaluation/baseline_runs/vision_benchmark_dev12_diverse_c6_w640_t320_v5_taxonomy_v3.json",
+    "mlx_reclassification": "evaluation/baseline_runs/reclassification_dev12_taxonomy_v3_profiles_all.json",
+    "mlx_clips": 12,
+    "mlx_segments": 240,
+    "mlx_retries": 0,
+    "mean_vision_seconds": 75.1987,
+    "controlled_tag_micro_precision": 0.75,
+    "controlled_tag_micro_recall": 0.7586206897,
+    "controlled_tag_micro_f1": 0.7542857143,
+    "decision": "pass"
+  },
+  "holdout": {
+    "ordinals": [32, 38, 48, 50, 55, 57, 60, 99],
+    "state_at_freeze": "unrun",
+    "state": "completed-pass",
+    "benchmark": "evaluation/baseline_runs/vision_benchmark_holdout_v2_c6_w640_t320_v5_taxonomy_v3.json",
+    "clips": 8,
+    "vision_segments": 160,
+    "retries": 0,
+    "mean_vision_seconds": 69.7606,
+    "controlled_tag_micro_precision": 0.6825396825,
+    "controlled_tag_micro_recall": 0.7413793103,
+    "controlled_tag_micro_f1": 0.7107438017,
+    "absolute_f1_gap_from_development": -0.0435419126,
+    "decision": "pass"
+  },
+  "prior_holdout": {
+    "ordinals": [5, 6, 7, 8, 9, 10],
+    "state": "consumed-fail",
+    "reason": "insufficient game and event taxonomy coverage"
+  }
+}

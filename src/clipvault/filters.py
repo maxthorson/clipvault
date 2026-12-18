@@ -1,0 +1,218 @@
+"""Resolve common highlight queries to strict, composable metadata predicates."""
+from __future__ import annotations
+
+import calendar
+import re
+from datetime import datetime, timedelta
+
+from clipvault import places
+from clipvault.hud import BANNERS, MAPS, normalize
+
+ALIASES = {
+    "ace": ("aces", "aced"),
+    "clutch": ("clutches", "clutched"),
+    "kill": ("kills", "frag", "frags", "elimination", "eliminations", "eliminated"),
+    "death": ("you died", "deaths", "died", "got killed", "was killed", "taken out"),
+    "first place": ("1st place", "finished first", "finished 1st"),
+    "timed challenge": ("time trial", "timed run"),
+    "goal": ("goals", "scored"),
+    "save": ("saves",),
+    "assist": ("assists",),
+    "drift": ("drifting", "drifts"),
+    "double kill": ("double kills", "2k", "doublekill"),
+    "triple kill": ("triple kills", "3k", "triplekill"),
+    "quad kill": ("quad kills", "4k", "quadra kill"),
+    "penta kill": ("pentakill", "5k"),
+    "victory": ("win", "wins", "won", "victory royale"),
+    "defeat": ("loss", "lost", "losses"),
+    "spike planted": ("spike plant", "planted the spike"),
+    "spike defused": ("spike defuse", "defused the spike"),
+}
+KILLS = {"kill", "double kill", "triple kill", "quad kill", "penta kill"}
+FILLER = set("a an the my me i all those that show find from for during last this in on at and with got get where of clips clip game games map round match highlight highlights had was is did".split())
+
+
+def _contains(text, phrase):
+    return f" {phrase} " in f" {text} "
+
+
+def _pick(text, values):
+    return next((v for v in sorted(values, key=len, reverse=True)
+                 if v and _contains(text, normalize(v))), "")
+
+
+def _date_query(text):
+    match = re.search(r"\b(20\d\d)[-/](\d{1,2})[-/](\d{1,2})\b", text)
+    if match:
+        y, m, d = map(int, match.groups())
+        return match[0], f"{y}-{m:02}-{d:02}"
+    for i in range(1, 13):
+        match = re.search(rf"\b(?:{calendar.month_name[i]}|{calendar.month_abbr[i]})\.? +(\d{{1,2}})(?:st|nd|rd|th)?(?:,? +(20\d\d))?\b", text, re.I)
+        if match:
+            return match[0], (match[2] or "") + f"-{i:02}-{int(match[1]):02}"
+    match = re.search(r"\b(today|yesterday)\b", text)
+    if match:
+        return match[0], (datetime.now().date()-timedelta(days=int(match[1]=="yesterday"))).isoformat()
+    return "", ""
+
+
+_TECH = re.compile(r"\b(?:\d{3,4}p|\d{1,3}\s*fps|hdr|h\.?26[45]|hevc|av1|aac|opus|mp4|mov|mkv|\d+ audio tracks?|auto clipped|autoclipped)\b")
+
+
+def _matches_media(media, terms):
+    video, audio = media.get("video", {}), media.get("audio", [])
+    codec = video.get("codec_name", "").casefold()
+    values = {codec, media.get("file", {}).get("extension", "").casefold()}
+    if codec == "hevc":
+        values.add("h265")
+    if video.get("height"):
+        values.add(f"{video['height']:g}p")
+    if video.get("fps"):
+        values.add(f"{round(video['fps'])}fps")
+    if media.get("capture", {}).get("hdr_enabled"):
+        values.add("hdr")
+    if media.get("capture", {}).get("is_autoclipped"):
+        values.add("autoclipped")
+    if "audio" in media:
+        values.add(f"{len(audio)}audiotrack")
+        values.update(a.get("codec_name", "").casefold() for a in audio)
+    return all(term.replace(" ", "").replace(".", "").replace("tracks", "track") in values
+               for term in terms)
+
+
+def filtered(storage, query, limit):
+    # Quoted stand-alone speech is handled by the literal full-text path.
+    rows = storage.indexed_facts()
+    if not rows:
+        return None
+    text = query.casefold()
+    date_raw, date = _date_query(text)
+    if date:
+        text = text.replace(date_raw, " ")
+    target = re.search(r"\b(\d{1,2}:[0-5]\d(?:\.\d{3})?)\s+target\b", text)
+    if target:
+        text = text.replace(target[0], " ")
+    time = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\s*(am|pm)?\b", text)
+    clock = ""
+    if time:
+        h = int(time[1])
+        if time[4]:
+            h = h % 12 + (12 if time[4] == "pm" else 0)
+        clock = f"{h:02}:{time[2]}" + (f":{time[3]}" if time[3] else "")
+        text = text.replace(time[0], " ")
+    channel = re.search(r'\b(chat|mic|voice|game):\s*("[^"]+"|\S+)', text)
+    if channel:
+        text = text.replace(channel[0], " ")
+    tech = _TECH.findall(text)
+    text = normalize(_TECH.sub(" ", text))
+    count = re.search(r"\b(\d{1,2}) (?:kills?|eliminations?|frags?)\b", text)
+    if count:
+        text = text[:count.start()] + "kill" + text[count.end():]
+    personal = bool(re.search(r"\b(?:my|i)\b", text))
+    games = {game for _, game, _ in rows if game != "Unknown"}
+    prefixes = {" ".join(game.split()[:n]) for game in games
+                for n in range(1, len(game.split())) if len(game.split()[0]) >= 4}
+    game = _pick(text, games | prefixes | {"Valorant", "Fortnite", "Counter-Strike 2", "Overwatch 2"})
+    if game:
+        text = text.replace(normalize(game), " ")
+    maps = {r.get("map_name", "") for _, g, r in rows if not game or normalize(g).startswith(normalize(game))}
+    for catalog_game, names in MAPS.items():
+        if not game or places.game_key(game) == places.game_key(catalog_game):
+            maps.update(m for m in names if normalize(m) not in BANNERS or game or _contains(text, "map"))
+    if not game and not _contains(text, "map"):
+        maps = {m for m in maps if normalize(m) not in BANNERS}
+    local = {s["name"] for _, _, r in rows for s in r.get("areas", [])}
+    area = _pick(" ".join(text.split()), local)
+    if area:
+        text = text.replace(normalize(area), " ")
+    contexts = {v for _, _, r in rows for v in [r.get("setting", ""), *r.get("modes", [])]
+                if v and normalize(v) not in BANNERS}
+    context = _pick(" ".join(text.split()), contexts)
+    if context:
+        text = text.replace(normalize(context), " ")
+    possible = _contains(text, "possible")
+    name = _pick(" ".join(text.split()), maps)
+    if name and possible:
+        text = re.sub(r"\bpossible\b", " ", text)
+    if name:
+        text = text.replace(normalize(name), " ")
+    events = set()
+    aliases = {term: kind for kind in BANNERS for term in (kind, *ALIASES.get(kind, ()))}
+    if not channel:
+        for term in sorted(aliases, key=len, reverse=True):
+            if _contains(text, term):
+                events.add(aliases[term])
+                text = re.sub(r"(?<!\w)" + re.escape(term) + r"(?!\w)", " ", text)
+    if not (date or clock or events or name or channel or game or target or tech or area or context):
+        return None
+    remaining = set(text.split()) - FILLER
+    matches = []
+    for key, title, r in rows:
+        if tech and not _matches_media(r.get("media", {}), tech):
+            continue
+        if context and context not in [r.get("setting"), *r.get("modes", [])]:
+            continue
+        spans = [s for s in r.get("areas", []) if s["name"] == area]
+        if area and not spans:
+            continue
+        if target and target[1] != r.get("target"):
+            continue
+        if game and not (normalize(title) + " ").startswith(normalize(game) + " "):
+            continue
+        if name and normalize(r["map_name"]) != normalize(name) and not (
+                possible and name in r.get("map_candidates", [])):
+            continue
+        recorded = r["recorded_at"]
+        if (date and not recorded[:10].endswith(date)) or (clock and not recorded[11:].startswith(clock)):
+            continue
+        targets = [e for e in r["events"] if e["type"] in events or
+                   ("kill" in events and e["type"] in KILLS)]
+        targets = [e for e in targets if e["source"] != "kill feed" and
+                   (not personal and not ("kill" in events and e["type"] in KILLS)
+                    or e.get("scope") == "player")]
+        if area and targets:
+            targets = [e for e in targets if any(s["start"] - .5 <= e["start"] <= s["end"] + .5 for s in spans)]
+        if count and sum(e["type"] == "kill" for e in targets) != int(count[1]):
+            continue
+        types = {e["type"] for e in targets}
+        if types & KILLS:
+            types.add("kill")
+        if not events.issubset(types):
+            continue
+        start = targets[0]["start"] if targets else None
+        label = targets[0]["title"] if targets else ""
+        if possible and name and name in r.get("map_candidates", []):
+            label = f"Possible {name}"
+            if start is None:
+                start = 0.0
+        if spans and not targets:
+            start, label = spans[0]["start"], area
+        if channel:
+            track = "mic" if channel[1] == "voice" else channel[1]
+            item = storage.get_clip_detail(key)
+            part = next((seg for seg in item["transcript_segments"]
+                         if seg.get("channel", "").casefold() == track and
+                         _contains(normalize(seg["text"]), normalize(channel[2]))), None)
+            if not part:
+                continue
+            start, label = part["start"], part["channel"]
+        exact = normalize(r.get("title", "")) == normalize(query)
+        matches.append((key, recorded, start, label, exact))
+    matches.sort(key=lambda m: (m[4], m[1]), reverse=True)
+    output = []
+    for offset in range(0, len(matches), 100):
+        batch = matches[offset:offset+100]
+        data = {c["id"]: c for c in storage.clips_by_ids([m[0] for m in batch])}
+        for key, _, start, label, _ in batch:
+            clip = data[key]
+            tokens = set(normalize(" ".join(clip[k] for k in ("summary", "transcript", "filename", "tags"))).split())
+            if remaining - tokens:
+                continue
+            output.append(dict(clip, matched_by=["highlight" if label else "metadata"],
+                               matched_speech=bool(channel), match_start=start,
+                               match_title=label, search_score=1.0))
+            if len(output) >= limit:
+                break
+        if len(output) >= limit:
+            break
+    return storage.with_highlights(output)

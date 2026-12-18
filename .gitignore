@@ -5,8 +5,10 @@ __pycache__/
 .pytest_cache/
 .coverage
 *.pyc
+AGENTS.md
 native/.build/
 native/.swiftpm/
+build/
 
 # Local evaluation media and potentially sensitive voice-chat derivatives.
 evaluation/assets/
@@ -16,3 +18,23 @@ evaluation/review_pages/
 evaluation/draft_transcripts.jsonl
 evaluation/control_annotations.csv
 evaluation/baseline_runs/
+
+# Local runtime, credentials, recordings and Finder metadata
+.DS_Store
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+*.db
+*.mp4
+*.mov
+*.m4v
+*.wav
+
+# Generated inventories contain absolute media paths and capture metadata.
+evaluation/source_manifest.csv
+evaluation/control_selection.csv
+evaluation/manifest_summary.json

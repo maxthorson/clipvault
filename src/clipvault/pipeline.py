@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import subprocess
+from clipvault import games, hud
+import json
 import shutil
 import struct
 from pathlib import Path
@@ -21,7 +25,11 @@ from clipvault.taxonomy import TaxonomyEngine
 
 SYSTEM_IDENTITY = ProviderIdentity("clipvault", "pipeline")
 VISION_CHUNK_SIZE = 6
-SYNTHESIS_VERSION = "synthesis-v2-upstream-aware"
+SYNTHESIS_VERSION = "synthesis-v5-context"
+
+
+class IndexingCancelled(Exception):
+    """Cooperative stop requested at a durable pipeline boundary."""
 
 
 def _artifact_matches(artifact: dict | None, fingerprint: str, identity: ProviderIdentity, prompt: str = "") -> bool:
@@ -37,19 +45,99 @@ def _artifact_matches(artifact: dict | None, fingerprint: str, identity: Provide
 
 
 def _synthesis_checkpoint_version(
-    vision: ProviderIdentity, transcription: ProviderIdentity, taxonomy_version: str
+    vision: ProviderIdentity, transcription: ProviderIdentity, taxonomy_checkpoint: str,
+    vision_checkpoint: str,
 ) -> str:
     return "|".join((
         SYNTHESIS_VERSION,
-        VISION_PROMPT_VERSION,
+        vision_checkpoint,
         vision.provider,
         vision.model_id,
         vision.model_revision,
         transcription.provider,
         transcription.model_id,
         transcription.model_revision,
-        taxonomy_version,
+        taxonomy_checkpoint,
     ))
+
+
+def _vision_checkpoint_version(
+    known_game: str, chunk_size: int, frame_width: int | str
+) -> str:
+    return "|".join((
+        VISION_PROMPT_VERSION,
+        f"game={known_game.casefold()}",
+        f"chunk={chunk_size}",
+        f"sample-interval={TIMELINE_SAMPLE_INTERVAL_SECONDS}",
+        f"frame-width={frame_width}",
+    ))
+
+
+def _taxonomy_checkpoint_version(
+    taxonomy: TaxonomyEngine,
+    vision: ProviderIdentity,
+    vision_checkpoint: str,
+    game: str,
+) -> str:
+    definition = json.dumps(taxonomy.definition(), sort_keys=True, separators=(",", ":"))
+    definition_hash = hashlib.sha256(definition.encode("utf-8")).hexdigest()[:16]
+    return "|".join((
+        taxonomy.version,
+        taxonomy.decision_provider.identity,
+        taxonomy.novelty_provider.identity,
+        f"definition={definition_hash}",
+        f"game={game.casefold()}",
+        vision_checkpoint,
+        vision.provider,
+        vision.model_id,
+        vision.model_revision,
+    ))
+
+
+def _evidence_from_payload(payload: dict[str, Any]) -> ClipEvidence:
+    return ClipEvidence(**{
+        key: payload[key]
+        for key in ClipEvidence.__dataclass_fields__
+        if key in payload
+    })
+
+
+def _visual_moment(evidence: ClipEvidence, start: float, end: float) -> dict[str, Any]:
+    title = (
+        next((value for value in evidence.notable if value.strip()), "")
+        or evidence.action.strip()
+        or evidence.scene.strip()
+        or "Visual moment"
+    )
+    return {
+        "start": round(start, 3),
+        "end": round(end, 3),
+        "title": title,
+        "kind": "visual",
+    }
+
+
+def _transcript_segments(transcripts: list) -> list[dict[str, Any]]:
+    segments = []
+    for track_index, transcript in enumerate(transcripts):
+        for value in transcript.segments:
+            if not isinstance(value, dict):
+                continue
+            text = str(value.get("text", "")).strip()
+            if not text:
+                continue
+            try:
+                start = max(0.0, float(value.get("start", 0)))
+                end = max(start, float(value.get("end", start)))
+            except (TypeError, ValueError):
+                continue
+            segments.append({
+                "start": round(start, 3),
+                "end": round(end, 3),
+                "text": text,
+                "track": track_index,
+            })
+    return sorted(segments, key=lambda value: (value["start"], value["track"], value["end"]))
 
 
 class IndexEngine:
@@ -59,7 +147,11 @@ class IndexEngine:
         taxonomy: TaxonomyEngine | None = None,
         shadow_taxonomies: tuple[TaxonomyEngine, ...] = (),
         progress: Callable[[dict[str, Any]], None] | None = None,
+        vision_chunk_size: int = VISION_CHUNK_SIZE,
+        should_cancel: Callable[[], bool] | None = None,
     ):
+        if vision_chunk_size < 1:
+            raise ValueError("vision_chunk_size must be positive")
         self.storage = storage
         self.media = media
         self.vision = vision
@@ -68,6 +160,22 @@ class IndexEngine:
         self.taxonomy = taxonomy or TaxonomyEngine()
         self.shadow_taxonomies = shadow_taxonomies
         self.progress = progress or (lambda _event: None)
+        self.vision_chunk_size = vision_chunk_size
+        self.should_cancel = should_cancel or (lambda: False)
+
+    def _check_cancel(self) -> None:
+        if self.should_cancel():
+            raise IndexingCancelled("indexing cancelled by user")
+
+    def _transition_job(
+        self, job_id: int, state: JobState, *, error_code: str = "",
+        error_message: str = "", increment_attempt: bool = False,
+    ) -> None:
+        self.storage.transition_job(
+            job_id, state, error_code=error_code, error_message=error_message,
+            increment_attempt=increment_attempt,
+        )
+        self.progress({"phase": "jobStage", "jobId": job_id, "state": state.value})
 
     def run_job(self, job_id: int) -> dict:
         job = self.storage.get_job(job_id)
@@ -79,58 +187,126 @@ class IndexEngine:
         work_dir = self.storage.data_dir / "temp" / f"job-{job_id}"
         try:
             if not source.exists():
-                self.storage.transition_job(job_id, JobState.UNAVAILABLE, error_code="source_missing", error_message=str(source))
+                self._transition_job(
+                    job_id, JobState.UNAVAILABLE,
+                    error_code="source_missing", error_message=str(source),
+                )
                 return self.storage.get_job(job_id)
 
-            self.storage.transition_job(job_id, JobState.PROBING, increment_attempt=True)
+            self._transition_job(job_id, JobState.PROBING, increment_attempt=True)
+            self._check_cancel()
             probe_artifact = self.storage.get_artifact(clip_id, "probe")
-            if _artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY):
+            if _artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, "media-v2:" + source.name):
                 probe_payload = probe_artifact["payload"]
                 probe = ProbeResult(
                     duration=float(probe_payload["duration"]),
                     audio_streams=int(probe_payload["audio_streams"]),
+                    recording=probe_payload["recording"],
                 )
             else:
                 probe = self.media.probe(source)
                 self.storage.put_artifact(
                     clip_id, "probe", fingerprint, SYSTEM_IDENTITY,
-                    {"duration": probe.duration, "audio_streams": probe.audio_streams},
+                    {"duration": probe.duration, "audio_streams": probe.audio_streams,
+                     "recording": probe.recording}, prompt_version="media-v2:" + source.name,
                 )
 
             thumbnail = self.storage.data_dir / "thumbnails" / f"{clip_id}.jpg"
             known_game = game_from_filename(job["filename"])
+            frames = None
+            if isinstance(self.media, FFmpegMedia):
+                version = f"{games.VERSION}:{source.name}:{self.media.frame_width}"
+                cached_game = self.storage.get_artifact(clip_id, "game-identification")
+                if _artifact_matches(cached_game, fingerprint, self.vision.identity, version):
+                    identification = cached_game["payload"]
+                else:
+                    self._check_cancel()
+                    self._transition_job(job_id, JobState.EXTRACTING_FRAMES)
+                    frames = self.media.extract_frames(source, work_dir / "frames", probe.duration)
+                    self._check_cancel()
+                    self._transition_job(job_id, JobState.ANALYZING_VISION)
+                    identification = games.identify(source.name, probe.recording, frames,
+                                                    self.vision, self._check_cancel)
+                    self.storage.put_artifact(clip_id, "game-identification", fingerprint,
+                                              self.vision.identity, identification, prompt_version=version)
+                known_game = identification["game"]
+            elif known_game == "Unknown" and probe.recording.get("game"):
+                known_game = probe.recording["game"].title()
+            vision_checkpoint = _vision_checkpoint_version(
+                known_game,
+                self.vision_chunk_size,
+                getattr(self.media, "frame_width", "provider-default"),
+            )
             vision_artifact = self.storage.get_artifact(clip_id, "vision")
-            if _artifact_matches(vision_artifact, fingerprint, self.vision.identity, VISION_PROMPT_VERSION):
+            if (
+                _artifact_matches(
+                    vision_artifact, fingerprint, self.vision.identity, vision_checkpoint
+                )
+                and "moments" in vision_artifact["payload"]
+            ):
                 evidence_payload = vision_artifact["payload"]
-                evidence = ClipEvidence(**{
-                    key: evidence_payload[key]
-                    for key in ClipEvidence.__dataclass_fields__
-                    if key in evidence_payload
-                })
+                evidence = _evidence_from_payload(evidence_payload)
+                segment_evidence = []
+                for i in range(1, evidence_payload.get("segment_count", 0) + 1):
+                    segment = self.storage.get_artifact(clip_id, f"vision-segment-{i:06d}")
+                    if _artifact_matches(segment, fingerprint, self.vision.identity, vision_checkpoint):
+                        segment_evidence.append(_evidence_from_payload(segment["payload"]))
+                    else:
+                        segment_evidence.append(ClipEvidence())
             else:
-                self.storage.transition_job(job_id, JobState.EXTRACTING_FRAMES)
-                frames = self.media.extract_frames(source, work_dir / "frames", probe.duration)
+                if frames is None:
+                    self._transition_job(job_id, JobState.EXTRACTING_FRAMES)
+                    frames = self.media.extract_frames(source, work_dir / "frames", probe.duration)
+                    self._transition_job(job_id, JobState.ANALYZING_VISION)
                 thumbnail = self.media.extract_thumbnail(source, thumbnail, probe.duration)
-                self.storage.transition_job(job_id, JobState.ANALYZING_VISION)
                 groups = [
-                    frames[index : index + VISION_CHUNK_SIZE]
-                    for index in range(0, len(frames), VISION_CHUNK_SIZE)
+                    frames[index : index + self.vision_chunk_size]
+                    for index in range(0, len(frames), self.vision_chunk_size)
                 ]
                 segment_evidence = []
                 for index, group in enumerate(groups, start=1):
-                    segment_evidence.append(self.vision.analyze(
-                        group,
-                        f"{VISION_PROMPT}\nFilename game context: {known_game}. "
-                        f"Use that game value or Unknown; do not substitute another title. "
-                        f"Segment {index} of {len(groups)}; preserve chronology.",
-                    ))
+                    self._check_cancel()
+                    segment_stage = f"vision-segment-{index:06d}"
+                    segment_artifact = self.storage.get_artifact(clip_id, segment_stage)
+                    cached = _artifact_matches(
+                        segment_artifact,
+                        fingerprint,
+                        self.vision.identity,
+                        vision_checkpoint,
+                    )
+                    if cached:
+                        part = _evidence_from_payload(segment_artifact["payload"])
+                    else:
+                        part = self.vision.analyze(
+                            group,
+                            f"{VISION_PROMPT}\nIdentified game: {known_game}. {games.instruction(known_game)} "
+                            f"Use that game value or Unknown; do not substitute another title. "
+                            f"Segment {index} of {len(groups)}; preserve chronology.",
+                        )
+                        self.storage.put_artifact(
+                            clip_id,
+                            segment_stage,
+                            fingerprint,
+                            self.vision.identity,
+                            {
+                                **part.to_dict(),
+                                "segment_index": index,
+                                "segment_count": len(groups),
+                                "sample_count": len(group),
+                            },
+                            prompt_version=vision_checkpoint,
+                        )
+                    segment_evidence.append(part)
                     self.progress({
                         "phase": "visionSegment",
                         "jobId": job_id,
                         "completed": index,
                         "total": len(groups),
                         "sampleCount": len(frames),
+                        "cached": cached,
                     })
+                    # The segment is safely committed before honoring a stop.
+                    self._check_cancel()
                 evidence = merge_clip_evidence(segment_evidence)
                 self.storage.put_artifact(
                     clip_id, "vision", fingerprint, self.vision.identity,
@@ -139,18 +315,45 @@ class IndexEngine:
                         "timeline_sample_interval_seconds": TIMELINE_SAMPLE_INTERVAL_SECONDS,
                         "sample_count": len(frames),
                         "segment_count": len(groups),
+                        "moments": [
+                            _visual_moment(
+                                part,
+                                (index - 1)
+                                * self.vision_chunk_size
+                                * TIMELINE_SAMPLE_INTERVAL_SECONDS,
+                                min(
+                                    probe.duration,
+                                    index
+                                    * self.vision_chunk_size
+                                    * TIMELINE_SAMPLE_INTERVAL_SECONDS,
+                                ),
+                            )
+                            for index, part in enumerate(segment_evidence, start=1)
+                        ],
                     },
-                    prompt_version=VISION_PROMPT_VERSION,
+                    prompt_version=vision_checkpoint,
                 )
 
             transcript_artifact = self.storage.get_artifact(clip_id, "transcript")
-            if _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity):
+            if (
+                _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity)
+                and "segments" in transcript_artifact["payload"]
+                and transcript_artifact["payload"].get("tracks") == probe.audio_streams
+            ):
                 transcript_text = str(transcript_artifact["payload"]["text"])
+                transcript_segments = transcript_artifact["payload"]["segments"]
             else:
-                self.storage.transition_job(job_id, JobState.EXTRACTING_AUDIO)
+                self._check_cancel()
+                self._transition_job(job_id, JobState.EXTRACTING_AUDIO)
                 audio_paths = self.media.extract_audio(source, work_dir / "audio", probe.audio_streams)
-                self.storage.transition_job(job_id, JobState.TRANSCRIBING)
-                transcripts = [self.transcription.transcribe(path, "en") for path in audio_paths]
+                if len(audio_paths) != probe.audio_streams:
+                    raise RuntimeError("Not all audio tracks could be extracted")
+                self._transition_job(job_id, JobState.TRANSCRIBING)
+                transcripts = []
+                for path in audio_paths:
+                    self._check_cancel()
+                    transcripts.append(self.transcription.transcribe(path, "en"))
+                transcript_segments = _transcript_segments(transcripts)
                 seen: set[str] = set()
                 text_parts = []
                 for transcript in transcripts:
@@ -161,33 +364,68 @@ class IndexEngine:
                 transcript_text = " | ".join(text_parts)
                 self.storage.put_artifact(
                     clip_id, "transcript", fingerprint, self.transcription.identity,
-                    {"text": transcript_text, "tracks": len(audio_paths), "language": "en"},
+                    {
+                        "text": transcript_text,
+                        "segments": transcript_segments,
+                        "tracks": len(audio_paths),
+                        "language": "en",
+                    },
                 )
 
-            taxonomy_game = known_game if known_game != "Unknown" else evidence.game
-            taxonomy_result = self.taxonomy.classify(evidence, taxonomy_game)
-            taxonomy_payload = taxonomy_result.to_dict()
+            taxonomy_game = known_game if isinstance(self.media, FFmpegMedia) or known_game != "Unknown" else evidence.game
+            self._check_cancel()
             taxonomy_identity = ProviderIdentity(
                 "clipvault-taxonomy", self.taxonomy.decision_provider.identity
             )
-            self.storage.register_taxonomy(self.taxonomy.version, self.taxonomy.definition())
-            self.storage.replace_tag_assignments(
-                clip_id, self.taxonomy.version, taxonomy_payload["assignments"]
+            taxonomy_checkpoint = _taxonomy_checkpoint_version(
+                self.taxonomy, self.vision.identity, vision_checkpoint, taxonomy_game
             )
-            self.storage.record_tag_proposals(
-                clip_id, self.taxonomy.version, taxonomy_payload["proposals"]
-            )
-            self.storage.put_artifact(
-                clip_id, "taxonomy", fingerprint, taxonomy_identity, taxonomy_payload,
-                prompt_version=self.taxonomy.version,
-            )
+            taxonomy_artifact = self.storage.get_artifact(clip_id, "taxonomy")
+            if (
+                _artifact_matches(
+                    taxonomy_artifact,
+                    fingerprint,
+                    taxonomy_identity,
+                    taxonomy_checkpoint,
+                )
+                and "assignments" in taxonomy_artifact["payload"]
+            ):
+                taxonomy_payload = taxonomy_artifact["payload"]
+            else:
+                taxonomy_payload = self.taxonomy.classify(evidence, taxonomy_game).to_dict()
+                self.storage.register_taxonomy(self.taxonomy.version, self.taxonomy.definition())
+                self.storage.replace_tag_assignments(
+                    clip_id, self.taxonomy.version, taxonomy_payload["assignments"]
+                )
+                self.storage.record_tag_proposals(
+                    clip_id, self.taxonomy.version, taxonomy_payload["proposals"]
+                )
+                self.storage.put_artifact(
+                    clip_id, "taxonomy", fingerprint, taxonomy_identity, taxonomy_payload,
+                    prompt_version=taxonomy_checkpoint,
+                )
             for shadow in self.shadow_taxonomies:
                 try:
-                    shadow_result = shadow.classify(evidence, taxonomy_game)
-                    shadow_payload = shadow_result.to_dict()
+                    self._check_cancel()
                     shadow_identity = ProviderIdentity(
                         "clipvault-taxonomy-shadow", shadow.decision_provider.identity
                     )
+                    shadow_checkpoint = _taxonomy_checkpoint_version(
+                        shadow, self.vision.identity, vision_checkpoint, taxonomy_game
+                    )
+                    shadow_artifact = self.storage.get_artifact(clip_id, "taxonomy-shadow")
+                    if (
+                        _artifact_matches(
+                            shadow_artifact,
+                            fingerprint,
+                            shadow_identity,
+                            shadow_checkpoint,
+                        )
+                        and "assignments" in shadow_artifact["payload"]
+                    ):
+                        continue
+                    shadow_result = shadow.classify(evidence, taxonomy_game)
+                    shadow_payload = shadow_result.to_dict()
                     self.storage.register_taxonomy(shadow.version, shadow.definition())
                     self.storage.replace_tag_assignments(
                         clip_id, shadow.version, shadow_payload["assignments"]
@@ -197,7 +435,7 @@ class IndexEngine:
                     )
                     self.storage.put_artifact(
                         clip_id, "taxonomy-shadow", fingerprint, shadow_identity,
-                        shadow_payload, prompt_version=shadow.version,
+                        shadow_payload, prompt_version=shadow_checkpoint,
                     )
                     self.progress({
                         "phase": "taxonomyShadow",
@@ -217,28 +455,68 @@ class IndexEngine:
                         "message": str(error),
                     })
 
+            facts = None
+            if isinstance(self.media, FFmpegMedia):
+                self._check_cancel()
+                previous = self.storage.get_artifact(clip_id, "hud")
+                segment_key = hashlib.sha256(json.dumps([
+                    (part.onscreen_text, part.locations, part.notable) for part in segment_evidence
+                ]).encode()).hexdigest()[:16]
+                hud_version = f"{hud.VERSION}:{vision_checkpoint}:{segment_key}:{bool(hud.ocr_path())}"
+                if _artifact_matches(previous, fingerprint, SYSTEM_IDENTITY, hud_version):
+                    facts = previous["payload"]
+                else:
+                    facts = {"events": [], "map": "", "ocr": False}
+                    if hud.ocr_path():
+                        self.progress({"phase": "hud", "jobId": job_id})
+                        reader = FFmpegMedia(self.media.ffmpeg, self.media.ffprobe, frame_width=1920)
+                        samples = reader.extract_frames(source, work_dir / "hud", probe.duration)
+                        try:
+                            facts = hud.scan(
+                                samples, taxonomy_game, self._check_cancel, segments=segment_evidence,
+                                interval=self.vision_chunk_size * TIMELINE_SAMPLE_INTERVAL_SECONDS,
+                            )
+                        except (subprocess.SubprocessError, OSError) as error:
+                            self.progress({"phase": "hudFailed", "message": str(error)})
+                    if facts["ocr"]:
+                        self.storage.put_artifact(clip_id, "hud", fingerprint, SYSTEM_IDENTITY,
+                                                  facts, prompt_version=hud_version)
+
+                facts = hud.corroborate(facts, segment_evidence,
+                                        self.vision_chunk_size * TIMELINE_SAMPLE_INTERVAL_SECONDS)
+                facts["game_source"] = identification["source"]
             synthesis_checkpoint = _synthesis_checkpoint_version(
-                self.vision.identity, self.transcription.identity, self.taxonomy.version
+                self.vision.identity,
+                self.transcription.identity,
+                taxonomy_checkpoint,
+                vision_checkpoint,
             )
+            if facts is not None:
+                value = json.dumps([probe.recording, facts, transcript_text], sort_keys=True)
+                synthesis_checkpoint += "|" + hashlib.sha256(value.encode()).hexdigest()[:20]
             synthesis_artifact = self.storage.get_artifact(clip_id, "synthesis")
             if _artifact_matches(
                 synthesis_artifact, fingerprint, SYSTEM_IDENTITY, synthesis_checkpoint
             ):
                 metadata = synthesis_artifact["payload"]
             else:
-                self.storage.transition_job(job_id, JobState.SYNTHESIZING)
+                self._check_cancel()
+                self._transition_job(job_id, JobState.SYNTHESIZING)
                 if not thumbnail.exists():
                     thumbnail = self.media.extract_thumbnail(source, thumbnail, probe.duration)
                 metadata = synthesize(
                     job["filename"], evidence, transcript_text, probe.duration, str(thumbnail),
-                    governed_tags=taxonomy_result.tags,
+                    governed_tags=list(taxonomy_payload.get("tags", [])),
                 )
+                if facts is not None:
+                    metadata = hud.describe(metadata, taxonomy_game, probe.recording, facts, probe.duration)
                 self.storage.put_artifact(
                     clip_id, "synthesis", fingerprint, SYSTEM_IDENTITY, metadata,
                     prompt_version=synthesis_checkpoint,
                 )
 
-            self.storage.transition_job(job_id, JobState.EMBEDDING)
+            self._check_cancel()
+            self._transition_job(job_id, JobState.EMBEDDING)
             embedding_artifact = self.storage.get_artifact(clip_id, "embedding")
             if _artifact_matches(
                 embedding_artifact, fingerprint, self.embeddings.identity, synthesis_checkpoint
@@ -246,7 +524,10 @@ class IndexEngine:
                 dimension = int(embedding_artifact["dimension"])
                 vector = list(struct.unpack(f"<{dimension}f", embedding_artifact["vector"]))
             else:
-                embedded = self.embeddings.embed([str(metadata["summary"])])
+                document = str(metadata["summary"])
+                if facts is not None and transcript_text:
+                    document += " Spoken: " + transcript_text
+                embedded = self.embeddings.embed([document])
                 vector = embedded.vectors[0]
                 self.storage.put_artifact(
                     clip_id, "embedding", fingerprint, self.embeddings.identity,
@@ -255,10 +536,13 @@ class IndexEngine:
                     vector=vector,
                 )
             self.storage.complete_clip(clip_id, metadata, vector)
-            self.storage.transition_job(job_id, JobState.COMPLETE)
+            self._transition_job(job_id, JobState.COMPLETE)
+            return self.storage.get_job(job_id)
+        except IndexingCancelled:
+            self._transition_job(job_id, JobState.CANCELLED)
             return self.storage.get_job(job_id)
         except Exception as error:
-            self.storage.transition_job(
+            self._transition_job(
                 job_id, JobState.FAILED_RETRYABLE,
                 error_code=type(error).__name__, error_message=str(error),
             )

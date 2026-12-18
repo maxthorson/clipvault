@@ -1,0 +1,1236 @@
+{
+  "sources": {
+    "valorant": "https://valorant-api.com/v1/maps",
+    "overwatch": "https://overfast-api.tekrop.fr/maps",
+    "fortnite": [
+      "https://fortnite-api.com/v1/map",
+      "https://www.jetpunk.com/user-quizzes/2457371/every-fortnite-named-location",
+      "https://www.fortnite.com/@hive/7786-0958-2481",
+      "https://www.fortnite.com/@dreikfn/9694-9189-4514",
+      "https://www.fortnite.com/@chhetz/8765-4125-9209",
+      "https://www.fortnite.com/@thepitland/4590-4493-7113",
+      "https://www.fortnite.com/@thepitland/4496-8509-3370"
+    ],
+    "marvel rivals": [
+      "https://www.marvelrivals.com/?part=maps",
+      "https://www.marvelrivals.com/devdiaries/20241125/40954_1195811.html",
+      "https://rivals.gs/maps/royal-palace/",
+      "https://marvelrivals.gg/achievements/",
+      "https://marvelrivals.fandom.com/wiki/Empire_of_Eternal_Night%3A_Central_Park"
+    ],
+    "forza horizon 6": "https://forza.net/news/forza-horizon-6-features",
+    "minecraft": "https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.21.4/biomes.json"
+  },
+  "maps": {
+    "valorant": {
+      "Ascent": {},
+      "Split": {},
+      "Fracture": {},
+      "Bind": {},
+      "Breeze": {},
+      "District": {},
+      "Kasbah": {},
+      "Drift": {},
+      "Glitch": {},
+      "Piazza": {},
+      "Abyss": {},
+      "Lotus": {},
+      "Sunset": {},
+      "Pearl": {},
+      "Summit": {},
+      "Icebox": {},
+      "The Range": {},
+      "Corrode": {},
+      "Haven": {},
+      "Skirmish A": {},
+      "Skirmish B": {},
+      "Skirmish C": {},
+      "Skirmish E": {},
+      "Skirmish D": {}
+    },
+    "overwatch": {
+      "Aatlis": {
+        "setting": "Morocco",
+        "modes": [
+          "flashpoint"
+        ]
+      },
+      "Antarctic Peninsula": {
+        "setting": "Antarctica",
+        "modes": [
+          "control"
+        ]
+      },
+      "Temple of Anubis": {
+        "setting": "Giza Plateau, Egypt",
+        "modes": [
+          "assault"
+        ]
+      },
+      "Arena Victoriae": {
+        "setting": "Colosseo, Rome, Italy",
+        "modes": [
+          "control"
+        ]
+      },
+      "Ayutthaya": {
+        "setting": "Thailand",
+        "modes": [
+          "capture-the-flag"
+        ]
+      },
+      "Black Forest": {
+        "setting": "Germany",
+        "modes": [
+          "elimination"
+        ]
+      },
+      "Blizzard World": {
+        "setting": "Irvine, California, United States",
+        "modes": [
+          "hybrid"
+        ]
+      },
+      "Busan": {
+        "setting": "South Korea",
+        "modes": [
+          "control"
+        ]
+      },
+      "Castillo": {
+        "setting": "Mexico",
+        "modes": [
+          "elimination"
+        ]
+      },
+      "Château Guillard": {
+        "setting": "Annecy, France",
+        "modes": [
+          "deathmatch",
+          "team-deathmatch"
+        ]
+      },
+      "Circuit Royal": {
+        "setting": "Monte Carlo, Monaco",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Colosseo": {
+        "setting": "Rome, Italy",
+        "modes": [
+          "push"
+        ]
+      },
+      "Dorado": {
+        "setting": "Mexico",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Ecopoint: Antarctica": {
+        "setting": "Antarctica",
+        "modes": [
+          "elimination"
+        ]
+      },
+      "Eichenwalde": {
+        "setting": "Stuttgart, Germany",
+        "modes": [
+          "hybrid"
+        ]
+      },
+      "Esperança": {
+        "setting": "Portugal",
+        "modes": [
+          "push"
+        ]
+      },
+      "Gogadoro": {
+        "setting": "Busan, South Korea",
+        "modes": [
+          "control"
+        ]
+      },
+      "Grímsvötn": {
+        "setting": "Iceland",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Hanamura": {
+        "setting": "Tokyo, Japan",
+        "modes": [
+          "assault"
+        ]
+      },
+      "Hanaoka": {
+        "setting": "Tokyo, Japan",
+        "modes": [
+          "clash"
+        ]
+      },
+      "Havana": {
+        "setting": "Havana, Cuba",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Hollywood": {
+        "setting": "Los Angeles, United States",
+        "modes": [
+          "hybrid"
+        ]
+      },
+      "Horizon Lunar Colony": {
+        "setting": "Earth's moon",
+        "modes": [
+          "assault"
+        ]
+      },
+      "Ilios": {
+        "setting": "Greece",
+        "modes": [
+          "control"
+        ]
+      },
+      "Junkertown": {
+        "setting": "Central Australia",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Lijiang Tower": {
+        "setting": "China",
+        "modes": [
+          "control"
+        ]
+      },
+      "Kanezaka": {
+        "setting": "Tokyo, Japan",
+        "modes": [
+          "deathmatch",
+          "team-deathmatch"
+        ]
+      },
+      "King's Row": {
+        "setting": "London, United Kingdom",
+        "modes": [
+          "hybrid"
+        ]
+      },
+      "Malevento": {
+        "setting": "Italy",
+        "modes": [
+          "deathmatch",
+          "team-deathmatch"
+        ]
+      },
+      "Midtown": {
+        "setting": "New York, United States",
+        "modes": [
+          "hybrid"
+        ]
+      },
+      "Necropolis": {
+        "setting": "Egypt",
+        "modes": [
+          "elimination"
+        ]
+      },
+      "Nepal": {
+        "setting": "Nepal",
+        "modes": [
+          "control"
+        ]
+      },
+      "Neon Junction": {
+        "setting": "Japan",
+        "modes": [
+          "hybrid"
+        ]
+      },
+      "New Junk City": {
+        "setting": "Central Australia",
+        "modes": [
+          "flashpoint"
+        ]
+      },
+      "New Queen Street": {
+        "setting": "Toronto, Canada",
+        "modes": [
+          "push"
+        ]
+      },
+      "Numbani": {
+        "setting": "Numbani (near Nigeria)",
+        "modes": [
+          "hybrid"
+        ]
+      },
+      "Oasis": {
+        "setting": "Iraq",
+        "modes": [
+          "control"
+        ]
+      },
+      "Paraíso": {
+        "setting": "Rio de Janeiro, Brazil",
+        "modes": [
+          "hybrid"
+        ]
+      },
+      "Paris": {
+        "setting": "Paris, France",
+        "modes": [
+          "assault"
+        ]
+      },
+      "Petra": {
+        "setting": "Southern Jordan",
+        "modes": [
+          "deathmatch",
+          "team-deathmatch"
+        ]
+      },
+      "Place Lacroix": {
+        "setting": "Paris, France",
+        "modes": [
+          "push"
+        ]
+      },
+      "Powder Keg Mine": {
+        "setting": "Deadlock Gorge, Arizona, United States",
+        "modes": [
+          "payload-race"
+        ]
+      },
+      "Practice Range": {
+        "setting": "Swiss HQ",
+        "modes": [
+          "practice-range"
+        ]
+      },
+      "Redwood Dam": {
+        "setting": "Gibraltar",
+        "modes": [
+          "push"
+        ]
+      },
+      "Rialto": {
+        "setting": "Venice, Italy",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Route 66": {
+        "setting": "Albuquerque, New Mexico, United States",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Runasapi": {
+        "setting": "Peru",
+        "modes": [
+          "push"
+        ]
+      },
+      "Samoa": {
+        "setting": "Samoa",
+        "modes": [
+          "control"
+        ]
+      },
+      "Shambali Monastery": {
+        "setting": "Nepal",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Suravasa": {
+        "setting": "India",
+        "modes": [
+          "flashpoint"
+        ]
+      },
+      "Thames District": {
+        "setting": "London, United Kingdom",
+        "modes": [
+          "payload-race"
+        ]
+      },
+      "Throne of Anubis": {
+        "setting": "Giza Plateau, Egypt",
+        "modes": [
+          "clash"
+        ]
+      },
+      "Volskaya Industries": {
+        "setting": "St. Petersburg, Russia",
+        "modes": [
+          "assault"
+        ]
+      },
+      "Watchpoint: Gibraltar": {
+        "setting": "Gibraltar",
+        "modes": [
+          "escort"
+        ]
+      },
+      "Workshop Chamber": {
+        "setting": "Earth",
+        "modes": [
+          "workshop"
+        ]
+      },
+      "Workshop Expanse": {
+        "setting": "Earth",
+        "modes": [
+          "workshop"
+        ]
+      },
+      "Workshop Green Screen": {
+        "setting": "Earth",
+        "modes": [
+          "workshop"
+        ]
+      },
+      "Workshop Island": {
+        "setting": "Earth",
+        "modes": [
+          "workshop"
+        ]
+      },
+      "Wuxing University": {
+        "setting": "Chengdu, Sichuan, China",
+        "modes": [
+          "control"
+        ]
+      }
+    },
+    "marvel rivals": {
+      "Throne of Knull": {
+        "setting": "Klyntar"
+      },
+      "Celestial Husk": {
+        "setting": "Klyntar"
+      },
+      "Symbiotic Surface": {
+        "setting": "Klyntar"
+      },
+      "Shin-Shibuya": {
+        "setting": "Tokyo 2099"
+      },
+      "Spider-Islands": {
+        "setting": "Tokyo 2099"
+      },
+      "Birnin T'Challa": {
+        "setting": "Wakanda"
+      },
+      "Hall of Djalia": {
+        "setting": "Wakanda"
+      },
+      "Midtown": {
+        "setting": "Empire of Eternal Night"
+      },
+      "Central Park": {
+        "setting": "Empire of Eternal Night"
+      },
+      "Sanctum Sanctorum": {
+        "setting": "Empire of Eternal Night"
+      },
+      "Heart of Heaven": {
+        "setting": "K'un-Lun"
+      },
+      "Shenloong Arena": {
+        "setting": "K'un-Lun"
+      },
+      "Yggdrasill Path": {
+        "setting": "Yggsgard"
+      },
+      "Royal Palace": {
+        "setting": "Yggsgard"
+      },
+      "Hell's Heaven": {
+        "setting": "Hydra Charteris Base"
+      },
+      "God Quarry": {},
+      "Thebes": {},
+      "Alchemax Headquarters": {},
+      "Lower Manhattan": {},
+      "Museum of Contemplation": {},
+      "Grand Garden": {},
+      "Times Square": {},
+      "Arakko": {},
+      "Krakoa": {}
+    },
+    "counter-strike 2": {
+      "Dust II": {},
+      "Dust 2": {},
+      "Mirage": {},
+      "Inferno": {},
+      "Nuke": {},
+      "Overpass": {},
+      "Ancient": {},
+      "Train": {},
+      "Anubis": {},
+      "Vertigo": {},
+      "Cache": {}
+    }
+  },
+  "places": {
+    "fortnite": [
+      "Anarchy Acres",
+      "Anvil Square",
+      "BURD",
+      "Banana Sands",
+      "Battlewood Boulevard",
+      "Believer Beach",
+      "Big Bullseye",
+      "Biters Bay",
+      "Bluebell Bluffs",
+      "Bluebell Cape",
+      "Boney Burbs",
+      "Brawler's Battleground",
+      "Brawler's Patch",
+      "Breakwater Bay",
+      "Brutal Bastion",
+      "Brutal Beachhead",
+      "Brutal Boxcars",
+      "Bugswatter Beach",
+      "Builder's Barracks",
+      "Bumpy Bay",
+      "Burdies",
+      "Burn's Manor",
+      "Butter Barn",
+      "Calamari Canyon",
+      "Camp Cuddle",
+      "Canyon Crossing",
+      "Carl's Castle",
+      "Cartmanland",
+      "Castle Doom",
+      "Catty Corner",
+      "Chonker's Speedway",
+      "Chopped Shop",
+      "Chrome Crossroads",
+      "Chromejam Junction",
+      "Classified Canyon",
+      "Classy Courts",
+      "Clawsy Lodge",
+      "Cletus' Corn Hole",
+      "Cloudy Condos",
+      "Cluster Coast",
+      "Colossal Coliseum",
+      "Colossal Crops",
+      "Command Cavern",
+      "Condo Canyon",
+      "Coney Crossroads",
+      "Coral Castle",
+      "Corny Complex",
+      "Corny Crops",
+      "Corruption Corners",
+      "Covert Canyon",
+      "Craggy Cliffs",
+      "Creeky Compound",
+      "Creepy Camps",
+      "Crime City",
+      "Dark Dominion",
+      "Demon's Debris",
+      "Demon's Dojo",
+      "Demon's Domain",
+      "Dirty Docks",
+      "Donut District",
+      "Doom's Courtyard",
+      "Doom's Domain",
+      "Doomstadt",
+      "Dreamy Domain",
+      "Dusty Depot",
+      "Dusty Divot",
+      "Dystopia City",
+      "Eclipsed Estate",
+      "Evergreen Terrace",
+      "Fatal Fields",
+      "Faulty Splits",
+      "Fencing Fields",
+      "First Order Base",
+      "Flaming Fields",
+      "Flooded Frogs",
+      "Flush Factory",
+      "Flutter Barn",
+      "Fore Fields",
+      "Fort Jonesy",
+      "Foxy Floodgate",
+      "Freaky Fields",
+      "Frenzy Farm",
+      "Frenzy Fields",
+      "Frigid Fortress",
+      "Frosted Flats",
+      "Frosty Flights",
+      "Golden Grove",
+      "Gotham City",
+      "Gourdy Gate",
+      "Grand Glacier",
+      "Greasy Grove",
+      "Green Hill Zone",
+      "Grim Gables",
+      "Grim Gates",
+      "Happy Hamlet",
+      "Harmony Hills",
+      "Haunted Hills",
+      "Hazy Hillside",
+      "Heatwave Harbor",
+      "Herald's Sanctum",
+      "Holly Hatchery",
+      "Holly Hedges",
+      "Hopeful Heights",
+      "Humble Hills",
+      "Hungry Heights",
+      "Hunter's Haven",
+      "Ice Isle",
+      "Immobile Home",
+      "Infinite Ruins",
+      "Infinity Vault",
+      "Innoloop Labs",
+      "Junk Juction",
+      "Kamp Krusty",
+      "Kappa Kappa Factory",
+      "Kenjutsu Crossing",
+      "Knotty Nets",
+      "Last Point",
+      "Latte Landing",
+      "Lavish Lair",
+      "Lazy Lagoon",
+      "Lazy Lake",
+      "Lazy Links",
+      "Leaky Lake",
+      "Lethal Labs",
+      "Lifty Lodge",
+      "Logjam Junction",
+      "Logjam Lotus",
+      "Logjam Lumberyard",
+      "Lonely Labs",
+      "Lonely Lodge",
+      "Lonewolf Lair",
+      "Loot Lake",
+      "Lost Lake",
+      "Lucky Landing",
+      "Lustrous Lagoon",
+      "Magic Mosses",
+      "Masked Meadows",
+      "Mega City",
+      "Mega Mall",
+      "Misty Meadows",
+      "Moisty Mire",
+      "Moisty Palms",
+      "Mount Olympus",
+      "Neo Tilted",
+      "New Sanctuary",
+      "Nightshift Forest",
+      "Nitrodrome",
+      "O.X.R. HQ",
+      "Outlaw Oasis",
+      "Outpost Enclave",
+      "Painted Palms",
+      "Paradise Palms",
+      "Peely's Point",
+      "Pitcher's Pit",
+      "Pleasant Park",
+      "Pleasant Plazza",
+      "Polar Peak",
+      "Pressure Plant",
+      "Pumped Power",
+      "Pumpkin Pass",
+      "Ranger's Rest",
+      "Ranger's Ruin",
+      "Rave Cave",
+      "Reality Falls",
+      "Reality Tree",
+      "Reality's Reign",
+      "Rebel's Roost",
+      "Reckless Railways",
+      "Redline Rig",
+      "Relentless Retreat",
+      "Resistance Base",
+      "Restored Reels",
+      "Retail Row",
+      "Rickety Rig",
+      "Rifted Relics",
+      "Ripe Retreat",
+      "Ripped Tides",
+      "Risky Reels",
+      "Ritzy Riviera",
+      "Rocky Reels",
+      "Ruined Reels",
+      "Ruins Reef",
+      "Rumble Ruins",
+      "Salty Springs",
+      "Salty Towers",
+      "Sanctuary",
+      "Sandy Steppes",
+      "Sandy Strip",
+      "Sanguine Suites",
+      "Seaport City",
+      "Shady Stilts",
+      "Shaken Sanctuary",
+      "Shattered Slabs",
+      "Shattered Span",
+      "Shifty Shafts",
+      "Shimmering Shrine",
+      "Shining Span",
+      "Shiny Shafts",
+      "Shiny Sound",
+      "Shipwreck Shallows",
+      "Shogun's Solitude",
+      "Shuffled Shrines",
+      "Signal Summit",
+      "Sinister Strip",
+      "Slappy Shores",
+      "Sleepy Sound",
+      "Sludgy Swamp",
+      "Slurp Station",
+      "Slurpy Swamp",
+      "Smol Beans",
+      "Snobby Shores",
+      "Snooty Steppes",
+      "Snow Abode",
+      "Spaghetti Grotto",
+      "Springfield Nuclear Power Plant",
+      "Springfield Slurpworks",
+      "Springfield Town Square",
+      "Squibbly Shores",
+      "Stark Industries",
+      "Starry Suburbs",
+      "Stealthy Stronghold",
+      "Steamy Springs",
+      "Steamy Stacks",
+      "Stone Sanctum",
+      "Sunken Shores",
+      "Sunny Steps",
+      "Sunsoak Power Facility",
+      "Supernova Accademy",
+      "Sus studios",
+      "Swarmy Stash",
+      "Sweaty Sands",
+      "Synapse Station",
+      "Tainted Towers",
+      "Terra-Bull Tractors",
+      "The Agency",
+      "The Authority",
+      "The Bad Turn",
+      "The Battlewoods",
+      "The Block",
+      "The Citadel",
+      "The Collider",
+      "The Convergence",
+      "The Daily Bugle",
+      "The Doggpound",
+      "The Fortilla",
+      "The Fortress",
+      "The Grotto",
+      "The Hideaway",
+      "The Hive",
+      "The Jonses",
+      "The Pyramid",
+      "The Raft",
+      "The Rig",
+      "The Ruins",
+      "The Shark",
+      "The Spire",
+      "The Underworld",
+      "The Yacht",
+      "Tilted Towers",
+      "Tilted Town",
+      "Tiptop Terrace",
+      "Tomato Temple",
+      "Tomato Town",
+      "Twinkle Terrace",
+      "Utopia City",
+      "Vader Samurai's Solitude",
+      "Viney Shafts",
+      "Wailing Woods",
+      "Wallside Watch",
+      "Wally's Repairs",
+      "Warrior's Watch",
+      "Weeping Waters",
+      "Weeping Woods",
+      "Whiffy Wharf",
+      "Wonkeeland"
+    ],
+    "minecraft": [
+      "Badlands",
+      "Bamboo Jungle",
+      "Basalt Deltas",
+      "Beach",
+      "Birch Forest",
+      "Cherry Grove",
+      "Cold Ocean",
+      "Crimson Forest",
+      "Dark Forest",
+      "Deep Cold Ocean",
+      "Deep Dark",
+      "Deep Frozen Ocean",
+      "Deep Lukewarm Ocean",
+      "Deep Ocean",
+      "Desert",
+      "Dripstone Caves",
+      "End Barrens",
+      "End Highlands",
+      "End Midlands",
+      "Eroded Badlands",
+      "Flower Forest",
+      "Forest",
+      "Frozen Ocean",
+      "Frozen Peaks",
+      "Frozen River",
+      "Grove",
+      "Ice Spikes",
+      "Jagged Peaks",
+      "Jungle",
+      "Lukewarm Ocean",
+      "Lush Caves",
+      "Mangrove Swamp",
+      "Meadow",
+      "Mushroom Fields",
+      "Nether Wastes",
+      "Ocean",
+      "Old Growth Birch Forest",
+      "Old Growth Pine Taiga",
+      "Old Growth Spruce Taiga",
+      "Pale Garden",
+      "Plains",
+      "River",
+      "Savanna",
+      "Savanna Plateau",
+      "Small End Islands",
+      "Snowy Beach",
+      "Snowy Plains",
+      "Snowy Slopes",
+      "Snowy Taiga",
+      "Soul Sand Valley",
+      "Sparse Jungle",
+      "Stony Peaks",
+      "Stony Shore",
+      "Sunflower Plains",
+      "Swamp",
+      "Taiga",
+      "The End",
+      "The Void",
+      "Warm Ocean",
+      "Warped Forest",
+      "Windswept Forest",
+      "Windswept Gravelly Hills",
+      "Windswept Hills",
+      "Windswept Savanna",
+      "Wooded Badlands"
+    ],
+    "forza horizon 6": [
+      "Tokyo City",
+      "Shibuya Crossing",
+      "Tokyo Tower",
+      "Japanese Alps",
+      "Ginkgo Avenue",
+      "Gingko Avenue",
+      "Ginko Avenue"
+    ]
+  },
+  "callouts": {
+    "Ascent": [
+      "A Garden",
+      "A Lobby",
+      "A Main",
+      "A Rafters",
+      "A Site",
+      "A Tree",
+      "A Window",
+      "A Wine",
+      "Attacker Side Spawn",
+      "B Boat House",
+      "B Lobby",
+      "B Main",
+      "B Site",
+      "Defender Side Spawn",
+      "Mid Bottom",
+      "Mid Catwalk",
+      "Mid Courtyard",
+      "Mid Cubby",
+      "Mid Link",
+      "Mid Market",
+      "Mid Pizza",
+      "Mid Top"
+    ],
+    "Split": [
+      "A Back",
+      "A Lobby",
+      "A Main",
+      "A Rafters",
+      "A Ramps",
+      "A Screens",
+      "A Sewer",
+      "A Site",
+      "A Tower",
+      "Attacker Side Spawn",
+      "B Alley",
+      "B Back",
+      "B Garage",
+      "B Link",
+      "B Lobby",
+      "B Rafters",
+      "B Site",
+      "B Stairs",
+      "B Tower",
+      "Defender Side Spawn",
+      "Mid Bottom",
+      "Mid Mail",
+      "Mid Top",
+      "Mid Vent"
+    ],
+    "Fracture": [
+      "A Dish",
+      "A Door",
+      "A Drop",
+      "A Gate",
+      "A Hall",
+      "A Link",
+      "A Main",
+      "A Rope",
+      "A Site",
+      "Attacker Side Bridge",
+      "Attacker Side Spawn",
+      "B Arcade",
+      "B Bench",
+      "B Canteen",
+      "B Generator",
+      "B Link",
+      "B Main",
+      "B Site",
+      "B Tower",
+      "B Tree",
+      "B Tunnel",
+      "Defender Side Spawn"
+    ],
+    "Bind": [
+      "A Bath",
+      "A Cubby",
+      "A Exit",
+      "A Lamps",
+      "A Link",
+      "A Lobby",
+      "A Short",
+      "A Site",
+      "A Teleporter",
+      "A Tower",
+      "Attacker Side Cave",
+      "Attacker Side Spawn",
+      "B Elbow",
+      "B Exit",
+      "B Fountain",
+      "B Garden",
+      "B Hall",
+      "B Link",
+      "B Long",
+      "B Short",
+      "B Site",
+      "B Teleporter",
+      "B Window",
+      "Defender Side Spawn"
+    ],
+    "Breeze": [
+      "A Bridge",
+      "A Lobby",
+      "A Pyramids",
+      "A Ramp",
+      "A Shop",
+      "A Site",
+      "Attacker Side Spawn",
+      "B Back",
+      "B Elbow",
+      "B Main",
+      "B Site",
+      "B Tunnel",
+      "B Wall",
+      "B Window",
+      "Defender Side Arches",
+      "Defender Side Spawn",
+      "Mid Bottom",
+      "Mid Cannon",
+      "Mid Hall",
+      "Mid Nest",
+      "Mid Pillar",
+      "Mid Top",
+      "Mid Wood Doors"
+    ],
+    "District": [
+      "Attacker Side Box",
+      "Attacker Side Nest",
+      "Attacker Side Spawn",
+      "Attacker Side Stairs",
+      "Attacker Side Wall",
+      "Defender Side Box",
+      "Defender Side Nest",
+      "Defender Side Spawn",
+      "Defender Side Stairs",
+      "Defender Side Wall",
+      "Mid Generator",
+      "Mid Horseshoe",
+      "Mid Sewer"
+    ],
+    "Kasbah": [
+      "Attacker Side Angle Box",
+      "Attacker Side Flat Box",
+      "Attacker Side Link",
+      "Attacker Side Nest",
+      "Attacker Side Ramp",
+      "Attacker Side Spawn",
+      "Attacker Side Tunnel",
+      "Attacker Side Window",
+      "Defender Side Angle Box",
+      "Defender Side Flat Box",
+      "Defender Side Link",
+      "Defender Side Nest",
+      "Defender Side Ramp",
+      "Defender Side Spawn",
+      "Defender Side Tunnel",
+      "Defender Side Window",
+      "Mid Pit",
+      "Mid Tower"
+    ],
+    "Drift": [
+      "Attacker Side Alley",
+      "Attacker Side Nest",
+      "Attacker Side Spawn",
+      "Attacker Side Tower",
+      "Attacker Side Yard",
+      "Defender Side Alley",
+      "Defender Side Nest",
+      "Defender Side Spawn",
+      "Defender Side Tower",
+      "Defender Side Yard",
+      "Mid Water"
+    ],
+    "Abyss": [
+      "A Bridge",
+      "A Link",
+      "A Lobby",
+      "A Main",
+      "A Secret",
+      "A Security",
+      "A Site",
+      "A Tower",
+      "A Vent",
+      "Attacker Side Spawn",
+      "B Danger",
+      "B Link",
+      "B Lobby",
+      "B Main",
+      "B Nest",
+      "B Site",
+      "B Tower",
+      "Defender Side Spawn",
+      "Mid Bend",
+      "Mid Bottom",
+      "Mid Catwalk",
+      "Mid Library",
+      "Mid Top"
+    ],
+    "Lotus": [
+      "A Door",
+      "A Drop",
+      "A Hut",
+      "A Link",
+      "A Lobby",
+      "A Main",
+      "A Root",
+      "A Rubble",
+      "A Site",
+      "A Stairs",
+      "A Top",
+      "A Tree",
+      "Attacker Side Spawn",
+      "B Main",
+      "B Pillars",
+      "B Site",
+      "B Upper",
+      "C Bend",
+      "C Door",
+      "C Gravel",
+      "C Hall",
+      "C Link",
+      "C Lobby",
+      "C Main",
+      "C Mound",
+      "C Site",
+      "C Waterfall",
+      "Defender Side Spawn"
+    ],
+    "Sunset": [
+      "A Alley",
+      "A Elbow",
+      "A Link",
+      "A Lobby",
+      "A Main",
+      "A Site",
+      "Attacker Side Spawn",
+      "B Boba",
+      "B Lobby",
+      "B Main",
+      "B Market",
+      "B Site",
+      "Defender Side Spawn",
+      "Mid Bottom",
+      "Mid Courtyard",
+      "Mid Tiles",
+      "Mid Top"
+    ],
+    "Pearl": [
+      "A Art",
+      "A Dugout",
+      "A Flowers",
+      "A Link",
+      "A Main",
+      "A Restaurant",
+      "A Secret",
+      "A Site",
+      "Attacker Side Spawn",
+      "B Club",
+      "B Hall",
+      "B Link",
+      "B Main",
+      "B Ramp",
+      "B Screen",
+      "B Site",
+      "B Tower",
+      "B Tunnel",
+      "Defender Side Records",
+      "Defender Side Spawn",
+      "Defender Side Water",
+      "Mid Connector",
+      "Mid Doors",
+      "Mid Plaza",
+      "Mid Shops",
+      "Mid Top"
+    ],
+    "Summit": [
+      "A Art",
+      "A Cave",
+      "A Garden",
+      "A Hall",
+      "A Link",
+      "A Lobby",
+      "A Main",
+      "A Site",
+      "Attacker Side Spawn",
+      "B Drop",
+      "B Gym",
+      "B Link",
+      "B Lobby",
+      "B Main",
+      "B Site",
+      "B Tower",
+      "B Trophy",
+      "Defender Side Spawn",
+      "Mid Bend",
+      "Mid Bottom",
+      "Mid Fountain",
+      "Mid Tiles",
+      "Mid Top",
+      "Mid Window"
+    ],
+    "Icebox": [
+      "A Belt",
+      "A Nest",
+      "A Pipes",
+      "A Rafters",
+      "A Screen",
+      "A Site",
+      "Attacker Side Spawn",
+      "B Back",
+      "B Cubby",
+      "B Fence",
+      "B Garage",
+      "B Green",
+      "B Hall",
+      "B Hut",
+      "B Kitchen",
+      "B Orange",
+      "B Site",
+      "B Snow Pile",
+      "B Snowman",
+      "B Tube",
+      "B Yellow",
+      "Defender Side Spawn",
+      "Mid Blue",
+      "Mid Boiler",
+      "Mid Pallet"
+    ],
+    "Corrode": [
+      "A Crane",
+      "A Elbow",
+      "A Link",
+      "A Lobby",
+      "A Main",
+      "A Pocket",
+      "A Site",
+      "A Yard",
+      "Attacker Side Spawn",
+      "B Arch",
+      "B Elbow",
+      "B Link",
+      "B Lobby",
+      "B Main",
+      "B Site",
+      "B Tower",
+      "Defender Side Spawn",
+      "Mid Bottom",
+      "Mid Stairs",
+      "Mid Top",
+      "Mid Window"
+    ],
+    "Haven": [
+      "A Garden",
+      "A Link",
+      "A Lobby",
+      "A Long",
+      "A Sewer",
+      "A Site",
+      "A Tower",
+      "Attacker Side Spawn",
+      "B Back",
+      "B Site",
+      "C Cubby",
+      "C Garage",
+      "C Link",
+      "C Lobby",
+      "C Long",
+      "C Site",
+      "C Window",
+      "Defender Side Spawn",
+      "Mid Courtyard",
+      "Mid Doors",
+      "Mid Window"
+    ]
+  },
+  "objectives": {
+    "Royal Palace": [
+      "Throne Room",
+      "Bifrost Garden",
+      "Odin's Archive"
+    ],
+    "Celestial Husk": [
+      "Celestial Codex",
+      "Celestial Hand",
+      "Celestial Vault"
+    ],
+    "Krakoa": [
+      "Quiet Council",
+      "Carousel",
+      "Cradle"
+    ]
+  },
+  "islands": {
+    "7786-0958-2481": "Pillars",
+    "9694-9189-4514": "1v1 Build Fights",
+    "8765-4125-9209": "1v1v1 Reload",
+    "4590-4493-7113": "The Pit - Free For All",
+    "4496-8509-3370": "The Pit - Zero Build"
+  }
+}

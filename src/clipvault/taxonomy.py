@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Protocol
 
 from clipvault.domain import ClipEvidence
 
 
-TAXONOMY_VERSION = "controlled-visual-v1"
+TAXONOMY_VERSION = "controlled-visual-v3"
 COUNCIL_TAXONOMY_VERSION = "controlled-visual-council-v2"
 DECISION_PROVIDER_ID = "keyword-decision-v1"
 
@@ -316,12 +318,43 @@ FIELD_WEIGHTS = {
 }
 
 
-GAME_PRIORS: dict[str, dict[str, float]] = {
+BASE_GAME_PRIORS: dict[str, dict[str, float]] = {
     "astroneer": {"perspective/third-person": 0.92},
     "among us": {
         "gameplay/social-deduction": 0.98,
         "perspective/top-down": 0.95,
     },
+}
+
+
+def _game_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+
+
+def _load_game_priors() -> dict[str, dict[str, float]]:
+    profiles = {key: dict(value) for key, value in BASE_GAME_PRIORS.items()}
+    path = Path(__file__).with_name("game_profiles_v1.json")
+    if not path.is_file():
+        return profiles
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for game, value in data.get("games", {}).items():
+        priors = value.get("priors", {}) if isinstance(value, dict) else {}
+        profiles.setdefault(_game_key(game), {}).update({
+            str(tag): float(confidence)
+            for tag, confidence in priors.items()
+            if isinstance(tag, str) and isinstance(confidence, (int, float))
+        })
+    return profiles
+
+
+GAME_PRIORS = _load_game_priors()
+
+
+EVENT_EXTRA_FIELDS: dict[str, set[str]] = {
+    # These concepts are commonly visible as UI/state rather than described as
+    # an action. Other events stay limited to action and readable screen text.
+    "event/dialogue": {"scene", "notable", "locations"},
+    "event/objective": {"notable"},
 }
 
 
@@ -342,7 +375,7 @@ class KeywordDecisionProvider:
     def decide(
         self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
     ) -> list[TagDecision]:
-        priors = GAME_PRIORS.get(context.game.casefold(), {})
+        priors = GAME_PRIORS.get(_game_key(context.game), {})
         decisions = []
         for candidate in candidates:
             matches: list[tuple[float, str]] = []
@@ -350,6 +383,11 @@ class KeywordDecisionProvider:
             if prior is not None:
                 matches.append((prior, f"game-context:{context.game}"))
             for field_name, values in context.fields.items():
+                event_fields = {"action", "onscreen_text"} | EVENT_EXTRA_FIELDS.get(
+                    candidate.path, set()
+                )
+                if family == "event" and field_name not in event_fields:
+                    continue
                 weight = FIELD_WEIGHTS[field_name]
                 for value in values:
                     for alias in candidate.aliases:
@@ -371,14 +409,29 @@ class KeywordDecisionProvider:
 
 DEFAULT_TAGS = (
     TagDefinition("gameplay/combat", ("combat", "fighting", "shooting", "attacking")),
-    TagDefinition("gameplay/exploration", ("exploration", "exploring", "discovering")),
+    TagDefinition(
+        "gameplay/exploration",
+        ("exploration", "exploring", "explores", "discovering", "traversal", "traverses"),
+    ),
     TagDefinition("gameplay/driving", ("driving", "driving vehicle", "rover movement")),
-    TagDefinition("gameplay/building", ("building", "construction", "placing blocks")),
+    TagDefinition(
+        "gameplay/building",
+        ("construction", "placing blocks", "build fight", "building edits"),
+    ),
     TagDefinition("gameplay/platforming", ("platforming", "obstacle course")),
     TagDefinition("gameplay/puzzle", ("puzzle", "solving")),
-    TagDefinition("gameplay/card-game", ("card game", "playing cards", "deck building")),
+    TagDefinition(
+        "gameplay/card-game",
+        ("card game", "playing cards", "deck building", "blackjack"),
+    ),
     TagDefinition("gameplay/social-deduction", ("social deduction",)),
-    TagDefinition("gameplay/menu", ("main menu", "settings menu", "character menu")),
+    TagDefinition(
+        "gameplay/menu",
+        (
+            "menu", "main menu", "settings menu", "character menu", "buy menu", "shop menu",
+            "lobby", "locker", "storefront", "selection screen",
+        ),
+    ),
     TagDefinition("gameplay/loading", ("loading screen", "loading")),
     TagDefinition("gameplay/desktop", ("desktop capture", "desktop ui")),
     TagDefinition("perspective/first-person", ("first person", "first-person")),
@@ -404,24 +457,78 @@ DEFAULT_TAGS = (
     TagDefinition("setting/menu-screen", ("menu screen", "main menu", "character menu")),
     TagDefinition("setting/desktop", ("desktop capture", "desktop ui")),
     TagDefinition("setting/unknown", ()),
-    TagDefinition("event/kill", ("kill confirmed", "eliminated", "elimination"), 0.86),
-    TagDefinition("event/death", ("dead body reported", "dead body", "you died"), 0.86),
+    TagDefinition(
+        "event/kill",
+        (
+            "kill confirmed", "eliminated", "elimination", "eliminations",
+            "eliminates", "knocked out", "enemy defeated",
+        ),
+        0.86,
+    ),
+    TagDefinition(
+        "event/death",
+        ("dead body reported", "dead body", "you died", "death", "dies", "dying"),
+        0.86,
+    ),
     TagDefinition("event/assist", ("assist",)),
-    TagDefinition("event/win", ("victory", "you win", "winner"), 0.86),
-    TagDefinition("event/loss", ("defeat", "you lose", "loss"), 0.86),
-    TagDefinition("event/round-start", ("round start", "buy phase")),
-    TagDefinition("event/round-end", ("round end", "round complete")),
-    TagDefinition("event/objective", ("new mission", "task list", "tasks completed", "refuel station", "objective")),
+    TagDefinition(
+        "event/win",
+        ("victory", "you win", "winner", "wins", "won", "first place"),
+        0.86,
+    ),
+    TagDefinition(
+        "event/loss",
+        ("defeat", "you lose", "lost round", "round is lost", "lost result"),
+        0.86,
+    ),
+    TagDefinition(
+        "event/round-start",
+        ("round start", "buy phase", "next round", "another round", "new round"),
+    ),
+    TagDefinition(
+        "event/round-end",
+        (
+            "round end", "round complete", "round result", "placement result",
+            "round-ending",
+        ),
+    ),
+    TagDefinition(
+        "event/objective",
+        (
+            "new mission", "mission", "task list", "tasks completed", "task",
+            "refuel station", "reboot van", "objective", "objective capture",
+            "capture point", "capture", "payload", "escort",
+        ),
+    ),
     TagDefinition("event/vehicle-crash", ("vehicle crash", "car crash", "collision")),
     TagDefinition("event/jump", ("jumping", "jump")),
     TagDefinition("event/fall", ("falling", "fall")),
-    TagDefinition("event/construction", ("construction", "building placed", "placing blocks")),
+    TagDefinition(
+        "event/construction",
+        (
+            "construction", "building placed", "placing blocks", "build fight",
+            "building edits", "place a road", "place a path",
+        ),
+    ),
     TagDefinition("event/discovery", ("discovered", "discovery", "new area")),
     TagDefinition("event/dialogue", ("chat message", "chat room", "dialogue")),
     TagDefinition("event/inventory", ("inventory", "backpack menu")),
-    TagDefinition("event/scoreboard", ("scoreboard", "voting screen", "voting begins", "who is the impostor")),
+    TagDefinition(
+        "event/scoreboard",
+        (
+            "scoreboard", "results screen", "result screen", "match results",
+            "team stats", "team lineup",
+            "voting screen", "voting begins", "who is the impostor",
+        ),
+    ),
     TagDefinition("event/character-select", ("character select", "character selection")),
-    TagDefinition("event/menu", ("main menu", "settings menu")),
+    TagDefinition(
+        "event/menu",
+        (
+            "main menu", "settings menu", "character menu", "buy menu", "shop menu",
+            "lobby", "locker", "storefront", "selection screen",
+        ),
+    ),
     TagDefinition("event/loading", ("loading screen",)),
     TagDefinition("event/respawn", ("respawn", "respawning")),
     TagDefinition("event/none-observed", ()),
@@ -458,7 +565,19 @@ class TaxonomyEngine:
             candidates = tuple(tag for tag in self.tags if tag.family == family)
             decisions = self.decision_provider.decide(family, candidates, context)
             reviews.extend(getattr(self.decision_provider, "last_reviews", ()))
-            if family in {"perspective", "mode"} and decisions:
+            if family == "perspective" and decisions:
+                game_priors = [
+                    value for value in decisions
+                    if any(item.startswith("game-context:") for item in value.evidence)
+                ]
+                if game_priors:
+                    decisions = game_priors
+                else:
+                    strongest = max(value.confidence for value in decisions)
+                    decisions = [
+                        value for value in decisions if value.confidence == strongest
+                    ]
+            if family == "mode" and decisions:
                 decisions = [max(decisions, key=lambda value: value.confidence)]
             if family == "setting":
                 exclusive = {
@@ -466,7 +585,16 @@ class TaxonomyEngine:
                 }
                 base = [value for value in decisions if value.path in exclusive]
                 modifiers = [value for value in decisions if value.path not in exclusive]
-                decisions = modifiers + ([max(base, key=lambda value: value.confidence)] if base else [])
+                game_prior_base = [
+                    value for value in base
+                    if any(item.startswith("game-context:") for item in value.evidence)
+                ]
+                selected_base = (
+                    game_prior_base
+                    if game_prior_base
+                    else ([max(base, key=lambda value: value.confidence)] if base else [])
+                )
+                decisions = modifiers + selected_base
             assignments.extend(decisions)
         proposals = self._govern_proposals(
             self.novelty_provider.propose(context, tuple(assignments)), families

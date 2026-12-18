@@ -30,6 +30,7 @@ class BackgroundCoordinator:
         self._inactive_since = None if self._game_active else self.clock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._source_unavailable = False
 
     def set_game_active(self, active: bool) -> None:
         if active:
@@ -41,7 +42,24 @@ class BackgroundCoordinator:
     def tick(self) -> None:
         folder = self.storage.get_setting("clipsFolder", "")
         if folder:
-            jobs = self.discovery.scan(Path(folder))
+            source = Path(folder)
+            if not source.is_dir():
+                if not self._source_unavailable:
+                    self.emit("sourceAvailability", {
+                        "available": False,
+                        "path": str(source),
+                        "message": "The configured clips folder is unavailable.",
+                    })
+                self._source_unavailable = True
+                return
+            if self._source_unavailable:
+                self.emit("sourceAvailability", {
+                    "available": True,
+                    "path": str(source),
+                    "message": "The configured clips folder is available again.",
+                })
+            self._source_unavailable = False
+            jobs = self.discovery.scan(source)
             if jobs:
                 self.emit("libraryChanged", {"newJobIds": jobs})
         watched_games = self.storage.get_setting("gameBundleIDs", [])

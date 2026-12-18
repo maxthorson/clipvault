@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -105,22 +106,31 @@ class LayaMLXDecisionProvider:
     EXCLUSIVE_FAMILIES = {"perspective", "mode"}
 
     def __init__(self, model_path: str | Path | None = None, *, agent: Any | None = None):
-        if agent is None:
-            if model_path is None:
-                raise ValueError("model_path is required when no Laya agent is supplied")
+        if agent is None and model_path is None:
+            raise ValueError("model_path is required when no Laya agent is supplied")
+        self._model_path = str(model_path) if model_path is not None else None
+        self._agent = agent
+        self._load_lock = threading.Lock()
+        self.identity = "laya-typed-decisions-mlx-v2"
+
+    def _ensure_loaded(self) -> None:
+        if self._agent is not None:
+            return
+        with self._load_lock:
+            if self._agent is not None:
+                return
             try:
                 import laya_mlx as laya
             except ImportError as error:
                 raise RuntimeError(
-                    "Laya-MLX is not installed; install ClipVault's decision-model extra"
+                    "Laya-MLX is not installed; install Clipvault's decision-model extra"
                 ) from error
-            agent = laya.load(str(model_path), dtype="float16")
-        self._agent = agent
-        self.identity = "laya-typed-decisions-mlx-v2"
+            self._agent = laya.load(self._model_path, dtype="float16")
 
     def decide(
         self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
     ) -> list[TagDecision]:
+        self._ensure_loaded()
         if family in self.EXCLUSIVE_FAMILIES:
             return self._decide_choice(family, candidates, context)
         questions = {
@@ -187,27 +197,37 @@ class GLiClassDecisionProvider:
         pipeline: Any | None = None,
         device: str = "mps",
     ):
-        if pipeline is None:
-            if model_path is None:
-                raise ValueError("model_path is required when no GLiClass pipeline is supplied")
+        if pipeline is None and model_path is None:
+            raise ValueError("model_path is required when no GLiClass pipeline is supplied")
+        self._model_path = str(model_path) if model_path is not None else None
+        self._device = device
+        self._pipeline = pipeline
+        self._load_lock = threading.Lock()
+        self.identity = "gliclass-local-v2"
+
+    def _ensure_loaded(self) -> None:
+        if self._pipeline is not None:
+            return
+        with self._load_lock:
+            if self._pipeline is not None:
+                return
             try:
                 from gliclass import GLiClassModel, ZeroShotClassificationPipeline
                 from transformers import AutoTokenizer
             except ImportError as error:
                 raise RuntimeError(
-                    "GLiClass is not installed; install ClipVault's decision-model extra"
+                    "GLiClass is not installed; install Clipvault's decision-model extra"
                 ) from error
-            model = GLiClassModel.from_pretrained(str(model_path), local_files_only=True)
-            tokenizer = AutoTokenizer.from_pretrained(str(model_path), local_files_only=True)
-            pipeline = ZeroShotClassificationPipeline(
-                model, tokenizer, classification_type="multi-label", device=device
+            model = GLiClassModel.from_pretrained(self._model_path, local_files_only=True)
+            tokenizer = AutoTokenizer.from_pretrained(self._model_path, local_files_only=True)
+            self._pipeline = ZeroShotClassificationPipeline(
+                model, tokenizer, classification_type="multi-label", device=self._device
             )
-        self._pipeline = pipeline
-        self.identity = "gliclass-local-v2"
 
     def decide(
         self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
     ) -> list[TagDecision]:
+        self._ensure_loaded()
         labels = [candidate.path for candidate in candidates]
         output = self._pipeline(evidence_text(context), labels, threshold=0.0)
         rows = output[0] if output and isinstance(output[0], list) else output

@@ -9,9 +9,18 @@ from clipvault.domain import ClipEvidence
 
 def game_from_filename(filename: str) -> str:
     stem = Path(filename).stem
-    if "__" not in stem:
-        return "Unknown"
-    value = stem.split("__", 1)[0].replace("_", " ").replace("-", " ").strip()
+    if "__" in stem:
+        value = stem.split("__", 1)[0]
+    else:
+        match = re.match(r"^(.+?)[ _-]+20\d\d[-.]\d\d[-.]\d\d[ T_-]", stem)
+        if not match or match[1].lower() in {"clip", "video", "recording", "screen recording", "replay", "desktop"}:
+            return "Unknown"
+        value = match[1]
+    value = value.replace("_", " ").strip()
+    known = {"cs2": "Counter-Strike 2", "counter-strike 2": "Counter-Strike 2",
+             "counter strike 2": "Counter-Strike 2", "gta v": "GTA V"}
+    if value.lower() in known:
+        return known[value.lower()]
     return value.title() if value and not value.isdigit() else "Unknown"
 
 
@@ -94,12 +103,17 @@ def merge_clip_evidence(parts: list[ClipEvidence]) -> ClipEvidence:
     )
 
 
-VISION_PROMPT_VERSION = "clip-evidence-v3-known-game"
-VISION_PROMPT = """Analyze these chronological frames from one segment of a gaming clip.
-Use visible evidence only. Do not guess events, characters, maps, or readable text.
-Keep scene and action concise. Return at most five reusable, literal visual tags;
-do not use game titles as tags.
-Return one JSON object with exactly these keys:
-game (string), scene (string), action (string), characters (string array),
-locations (string array), onscreen_text (string array), notable (string array),
-tags (string array). Use empty strings or arrays when evidence is absent."""
+VISION_PROMPT_VERSION = "game-hud-v7"
+VISION_PROMPT = """Read the game interface in these ordered frames, not the game world.
+Return only compact JSON with exactly these keys in this order:
+{"game":"","onscreen_text":[],"locations":[],"notable":[],"scene":"","action":"","characters":[],"tags":[]}
+Transcribe exact HUD announcements and results in onscreen_text. In locations include
+only a printed map title, never a callout. Use this game's own HUD conventions to
+distinguish the recording player's awards from global announcements. In notable,
+label a personal award only as "kill|EXACT TEXT", "death|EXACT TEXT", "ace|EXACT TEXT",
+"clutch|EXACT TEXT" or "goal|EXACT TEXT" with the exact first-person banner. Never
+label a replay, spectator view, chat or feed. When unsure leave notable empty. Don't describe movement,
+people, objects, or scenery. Do not infer kills from action, an assist or a death screen.
+Do not count kills from a scoreboard or attribute another player's actions to the viewer.
+Ignore chat, usernames, performance stats and repeated text. Keep unused fields empty.
+Use at most six phrases of at most six words. Omit anything unclear."""

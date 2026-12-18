@@ -1,5 +1,5 @@
 """
-main.py — ClipVault Desktop App
+main.py — Clipvault Desktop App
 Run with: python main.py
 """
 
@@ -90,7 +90,7 @@ def _game_color(game: str) -> str:
 class ProgressWindow(ctk.CTkToplevel):
     def __init__(self, parent):
         super().__init__(parent)
-        self.title("ClipVault — Indexing")
+        self.title("Clipvault — Indexing")
         self.geometry("660x520")
         self.resizable(False, False)
         self.configure(fg_color=BG)
@@ -185,7 +185,7 @@ class DebugWindow(ctk.CTkToplevel):
     """
     def __init__(self, parent, save_to_library: bool):
         super().__init__(parent)
-        self.title("ClipVault — Debug: Single Clip Test")
+        self.title("Clipvault — Debug: Single Clip Test")
         self.geometry("860x680")
         self.minsize(680, 480)
         self.configure(fg_color=BG)
@@ -250,7 +250,7 @@ class DebugWindow(ctk.CTkToplevel):
 class OnboardingWindow(ctk.CTkToplevel):
     def __init__(self, parent, on_saved):
         super().__init__(parent)
-        self.title("ClipVault — First Run Setup")
+        self.title("Clipvault — First Run Setup")
         self.geometry("720x620")
         self.minsize(640, 560)
         self.configure(fg_color=BG)
@@ -258,11 +258,11 @@ class OnboardingWindow(ctk.CTkToplevel):
         self.on_saved = on_saved
         self.status_labels = {}
 
-        ctk.CTkLabel(self, text="ClipVault Setup", font=FONT_H1,
+        ctk.CTkLabel(self, text="Clipvault Setup", font=FONT_H1,
                       text_color=TEXT).pack(padx=24, pady=(22, 4), anchor="w")
         ctk.CTkLabel(
             self,
-            text="Check your local AI/video dependencies, then choose the folder ClipVault should index.",
+            text="Check your local AI/video dependencies, then choose the folder Clipvault should index.",
             font=FONT_SM, text_color=MUTED, wraplength=660, justify="left"
         ).pack(padx=24, pady=(0, 16), anchor="w")
 
@@ -356,7 +356,7 @@ class OnboardingWindow(ctk.CTkToplevel):
     def _save(self):
         clips_dir = self.dir_entry.get().strip()
         if not clips_dir or not Path(clips_dir).exists():
-            messagebox.showerror("ClipVault", "Choose an existing clips folder before continuing.")
+            messagebox.showerror("Clipvault", "Choose an existing clips folder before continuing.")
             return
         db.set_setting("clips_dir", clips_dir)
         db.set_setting("onboarding_complete", "1")
@@ -488,14 +488,14 @@ class ClipCard(ctk.CTkFrame):
 #  Main Application
 # ══════════════════════════════════════════════════════════════════════════════
 
-class ClipVaultApp(ctk.CTk):
+class ClipvaultApp(ctk.CTk):
     PAGE_SIZE = 48
 
     def __init__(self):
         super().__init__()
         db.init()
 
-        self.title("ClipVault")
+        self.title("Clipvault")
         self.geometry("1360x820")
         self.minsize(1100, 680)
         self.configure(fg_color=BG)
@@ -532,7 +532,7 @@ class ClipVaultApp(ctk.CTk):
         logo_frame = ctk.CTkFrame(sb, fg_color="transparent")
         logo_frame.grid(row=0, column=0, padx=16, pady=(20, 16), sticky="w")
         ctk.CTkLabel(logo_frame, text="🎬", font=("Helvetica", 28)).pack(side="left")
-        ctk.CTkLabel(logo_frame, text="ClipVault", font=("Helvetica", 20, "bold"),
+        ctk.CTkLabel(logo_frame, text="Clipvault", font=("Helvetica", 20, "bold"),
                       text_color=TEXT).pack(side="left", padx=8)
 
         # Nav buttons
@@ -945,7 +945,7 @@ class ClipVaultApp(ctk.CTk):
         db.set_setting("ollama_model",  self.ollama_select.get())
         if clips_dir and Path(clips_dir).exists():
             db.set_setting("onboarding_complete", "1")
-        messagebox.showinfo("ClipVault", "Settings saved!")
+        messagebox.showinfo("Clipvault", "Settings saved!")
 
     # ── Game filter pills ─────────────────────────────────────────────────────
 
@@ -1027,7 +1027,7 @@ class ClipVaultApp(ctk.CTk):
 
         clips_dir = db.get_setting("clips_dir", "").strip()
         if not clips_dir or not Path(clips_dir).exists():
-            messagebox.showerror("ClipVault",
+            messagebox.showerror("Clipvault",
                                   "Clips directory not set or doesn't exist.\n"
                                   "Go to Settings and set your clips folder first.")
             return
@@ -1075,10 +1075,10 @@ class ClipVaultApp(ctk.CTk):
 
     def _clear_index(self):
         if self._indexing:
-            messagebox.showwarning("ClipVault", "Cannot clear while indexing is running.")
+            messagebox.showwarning("Clipvault", "Cannot clear while indexing is running.")
             return
         answer = messagebox.askyesno(
-            "ClipVault — Clear Index",
+            "Clipvault — Clear Index",
             "This will delete all indexed clip data so everything can be re-analyzed.\n\n"
             "Your actual video files will NOT be touched.\n\nContinue?"
         )
@@ -1086,11 +1086,11 @@ class ClipVaultApp(ctk.CTk):
             db.clear_all()
             self._refresh_stats()
             self._show_browse()
-            messagebox.showinfo("ClipVault", "Index cleared. Click ⚡ Index New Clips to re-index.")
+            messagebox.showinfo("Clipvault", "Index cleared. Click ⚡ Index New Clips to re-index.")
 
     def _start_debug_clip(self):
         if self._indexing:
-            messagebox.showwarning("ClipVault",
+            messagebox.showwarning("Clipvault",
                                     "Cannot run a debug test while a full index is running.")
             return
 
@@ -1102,7 +1102,7 @@ class ClipVaultApp(ctk.CTk):
             return
 
         save = messagebox.askyesno(
-            "ClipVault — Debug Mode",
+            "Clipvault — Debug Mode",
             "Also save this clip to your library so it shows up in Browse/Search?\n\n"
             "Choose No to just test the pipeline without affecting your library."
         )
@@ -1137,5 +1137,5 @@ class ClipVaultApp(ctk.CTk):
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    app = ClipVaultApp()
+    app = ClipvaultApp()
     app.mainloop()

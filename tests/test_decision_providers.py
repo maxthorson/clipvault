@@ -17,6 +17,14 @@ def context():
     )
 
 
+def test_decision_providers_defer_model_loading_until_first_decision():
+    laya = LayaMLXDecisionProvider("not-loaded-laya")
+    gliclass = GLiClassDecisionProvider("not-loaded-gliclass")
+
+    assert laya._agent is None
+    assert gliclass._pipeline is None
+
+
 def test_evidence_text_is_bounded_and_preserves_timeline_tail():
     evidence = ClipEvidence(
         action=" | ".join(f"action {index}" for index in range(20)),

@@ -14,7 +14,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from clipvault.domain import ClipEvidence, ProviderIdentity
-from clipvault.model_downloads import ModelDownloadManager
+from clipvault.model_downloads import ModelDownloadManager, default_models_root
 from clipvault.storage import Storage
 from clipvault.taxonomy import COUNCIL_TAXONOMY_VERSION, CouncilDecisionProvider, TaxonomyEngine
 
@@ -52,7 +52,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
         "--models-root", type=Path,
-        default=Path.home() / "Library" / "Application Support" / "ClipVault" / "models",
+        default=default_models_root(),
     )
     args = parser.parse_args()
 

@@ -18,7 +18,12 @@ class FakeTranscriptionProvider:
     identity = ProviderIdentity("fake", "fake-whisper-v1")
 
     def transcribe(self, audio: Path, language: str = "en") -> Transcript:
-        return Transcript(text=f"transcript for {audio.stem}", language=language)
+        text = f"transcript for {audio.stem}"
+        return Transcript(
+            text=text,
+            language=language,
+            segments=[{"start": 0.5, "end": 2.0, "text": text}],
+        )
 
 
 class FakeEmbeddingProvider:

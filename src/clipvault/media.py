@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from clipvault.domain import ProbeResult
+from clipvault.recording import recording_info
 
 
 TIMELINE_SAMPLE_INTERVAL_SECONDS = 0.5
@@ -15,9 +16,15 @@ class MediaError(RuntimeError):
 
 
 class FFmpegMedia:
-    def __init__(self, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe"):
+    def __init__(
+        self, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe", *,
+        frame_width: int = 512,
+    ):
+        if frame_width < 64:
+            raise ValueError("frame_width must be at least 64 pixels")
         self.ffmpeg = ffmpeg
         self.ffprobe = ffprobe
+        self.frame_width = frame_width
 
     def _run(self, command: list[str], timeout: int = 180) -> subprocess.CompletedProcess:
         try:
@@ -33,14 +40,15 @@ class FFmpegMedia:
         data = json.loads(result.stdout)
         duration = float(data.get("format", {}).get("duration", 0) or 0)
         streams = sum(1 for stream in data.get("streams", []) if stream.get("codec_type") == "audio")
-        return ProbeResult(duration=duration, audio_streams=streams)
+        return ProbeResult(duration=duration, audio_streams=streams, recording=recording_info(path, data))
 
     def extract_frames(self, path: Path, output_dir: Path, duration: float) -> list[Path]:
         output_dir.mkdir(parents=True, exist_ok=True)
         output_pattern = output_dir / "frame-%06d.jpg"
         rate = 1.0 / TIMELINE_SAMPLE_INTERVAL_SECONDS
         self._run([
-            self.ffmpeg, "-i", str(path), "-vf", f"fps={rate:g},scale=1280:-1",
+            self.ffmpeg, "-i", str(path), "-vf",
+            f"fps={rate:g},scale={self.frame_width}:-1",
             "-q:v", "2", str(output_pattern), "-y", "-loglevel", "error",
         ], timeout=max(180, int(duration * 4)))
         frames = sorted(output_dir.glob("frame-*.jpg"))
@@ -58,8 +66,9 @@ class FFmpegMedia:
                 "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
                 str(output), "-y", "-loglevel", "error",
             ])
-            if output.exists():
-                outputs.append(output)
+            if not output.exists() or output.stat().st_size <= 44:
+                raise MediaError(f"Audio track {index + 1} could not be decoded")
+            outputs.append(output)
         return outputs
 
     def extract_thumbnail(self, path: Path, output: Path, duration: float) -> Path:

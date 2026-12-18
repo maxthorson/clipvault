@@ -203,7 +203,6 @@
   "clips": [
     {
       "ordinal": 1,
-      "filename": "ASTRONEER__2025-11-18__16-46-09.mp4",
       "expected": [
         "exploration",
         "objective",
@@ -361,7 +360,6 @@
     },
     {
       "ordinal": 2,
-      "filename": "ASTRONEER__2025-11-27__21-32-38.mp4",
       "expected": [
         "driving",
         "exploration",
@@ -517,7 +515,6 @@
     },
     {
       "ordinal": 3,
-      "filename": "Among-Us__2026-03-20__00-07-39.mp4",
       "expected": [
         "death",
         "dialogue",
@@ -678,7 +675,6 @@
     },
     {
       "ordinal": 4,
-      "filename": "Assetto-Corsa__2026-05-14__15-52-07.mp4",
       "expected": [
         "cockpit",
         "driving",

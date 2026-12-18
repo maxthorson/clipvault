@@ -1,0 +1,63 @@
+{
+  "status": "frozen-holdout-evaluated",
+  "frozen_at": "2026-09-22",
+  "reference_hardware": {
+    "platform": "Apple Silicon",
+    "chip": "M5 Pro",
+    "memory_gb": 48
+  },
+  "timeline": {
+    "sample_interval_seconds": 0.5,
+    "frame_width": 640,
+    "vision_chunk_size": 6,
+    "near_duplicate_collapse": false
+  },
+  "vision": {
+    "provider": "mlx-vlm",
+    "model": "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
+    "quantization": "4bit",
+    "max_output_tokens": 320,
+    "prompt_version": "clip-evidence-v5-compact-json-text-last",
+    "generation_revision": "generation-v2-text-repair-max-320"
+  },
+  "taxonomy": {
+    "version": "controlled-visual-v2"
+  },
+  "development_gate": {
+    "ordinals": [1, 2, 3, 4, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+    "benchmark": "evaluation/baseline_runs/vision_benchmark_dev14_c6_w640_t320_v5.json",
+    "clips": 14,
+    "vision_segments": 280,
+    "retries": 0,
+    "mean_vision_seconds": 81.708,
+    "median_vision_seconds": 78.5335,
+    "controlled_tag_micro_precision": 0.8260869565,
+    "controlled_tag_micro_recall": 0.5428571429,
+    "controlled_tag_micro_f1": 0.6551724138,
+    "previous_controlled_tag_micro_precision": 0.8055555556,
+    "previous_controlled_tag_micro_recall": 0.5523809524,
+    "previous_controlled_tag_micro_f1": 0.6553672316,
+    "decision": "pass"
+  },
+  "end_to_end_reference": {
+    "ordinal": 12,
+    "cold_clip_seconds": 91.495,
+    "cached_clip_seconds": 0.012,
+    "mlx_peak_memory_gb": 8.24,
+    "previous_cold_clip_seconds": 311.6
+  },
+  "holdout": {
+    "ordinals": [5, 6, 7, 8, 9, 10],
+    "state_at_freeze": "unrun",
+    "state": "completed-fail",
+    "benchmark": "evaluation/baseline_runs/vision_benchmark_holdout6_c6_w640_t320_v5.json",
+    "clips": 6,
+    "vision_segments": 120,
+    "retries": 0,
+    "mean_vision_seconds": 86.5008,
+    "controlled_tag_micro_precision": 0.6666666667,
+    "controlled_tag_micro_recall": 0.3181818182,
+    "controlled_tag_micro_f1": 0.4307692308,
+    "decision": "fail-generalization"
+  }
+}
