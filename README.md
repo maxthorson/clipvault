@@ -105,7 +105,7 @@ CLIPVAULT_REPO="$PWD" CLIPVAULT_DATA_DIR="$(mktemp -d)" CLIPVAULT_FAKE_PROVIDERS
 
 ## Contributing
 
-Start with [CLAUDE.md](CLAUDE.md) and the [engineering handoff](docs/HANDOFF.md), which covers developer setup, tests and a smoke test that needs no clips or models. The [app walkthrough](docs/PRESENTATION.md) shows more searches. The `main.py`, `requirements.txt` and other Python files at the repository root are the old Windows prototype, not the current app.
+Start with [CLAUDE.md](CLAUDE.md) and the [engineering handoff](docs/HANDOFF.md), which covers developer setup, tests and a smoke test that needs no clips or models. The [app walkthrough](docs/PRESENTATION.md) shows more searches. The old Windows/Tk prototype now lives on the [`windows-prototype`](https://github.com/maxthorson/clipvault/tree/windows-prototype) branch.
 
 ## License
 
