@@ -19,6 +19,7 @@ STAGES = (
     ("synthesis", "Write title and tags"), ("embedding", "Prepare search"),
 )
 LABELS = dict(STAGES)
+ORDER = list(LABELS)
 ARTIFACTS = {"probe": "probing", "game-identification": "game", "vision": "vision", "transcript": "audio",
              "hud": "hud", "synthesis": "synthesis", "embedding": "embedding"}
 STATES = {"probing": "probing", "extracting_frames": "vision", "analyzing_vision": "vision",
@@ -132,12 +133,14 @@ def quiet(method):
 
 
 def length(seconds):
-    if seconds < 60:
-        return f"{max(1, round(seconds))} s"
+    if seconds < 1:
+        return "under 1 s"
+    if seconds < 59.5:
+        return f"{round(seconds)} s"
     return f"{seconds / 60:.1f} min".replace(".0 min", " min")
 
 
-def _count(n, noun):
+def count(n, noun):
     if n != 1:
         noun = {"victory": "victories", "clutch": "clutches"}.get(noun) or noun + "s"
     return f"{n:,} {noun}"
@@ -179,7 +182,11 @@ class Run:
 
     @quiet
     def enter(self, key):
+        paused = self.current
         self._leave()
+        if paused and ORDER.index(key) < ORDER.index(paused):
+            # Tags are chosen before the on-screen text is read, the title after.
+            self.stages[paused]["state"] = "waiting"
         self.stages.setdefault(key, {})["state"] = "running"
         self.current = key
         self._save()
@@ -235,13 +242,14 @@ class Run:
         seconds = self.clock() - self.began
         facts = metadata.get("highlights") or {}
         moments = _moment_count(facts.get("events"))
-        timings = ", ".join(f"{LABELS[key]} {length(self.stages[key]['seconds'])}"
-                            for key in LABELS if self.stages.get(key, {}).get("state") == "done")
-        found = f" with {_count(moments, 'moment')}" if moments else ""
-        self.log.add("info", "pipeline", "clip_finished", f"{{clip}} is ready{found}. It took {length(seconds)}.",
-                     f"{seconds:.1f} s for a {float(metadata.get('duration') or 0):.0f} s clip"
-                     + (f" · {timings}" if timings else " · Every step was already saved"), clip=self.clip)
-        if metadata.get("game", "Unknown") == "Unknown":
+        worked = {key: self.stages[key]["seconds"] for key in LABELS if self.stages.get(key, {}).get("state") == "done"}
+        found = f" with {count(moments, 'moment')}" if moments else ""
+        self.log.add("info", "pipeline", "clip_finished", f"{{clip}} is ready{found}. "
+                     + (f"It took {length(seconds)}." if worked else "Every step was already saved."),
+                     " · ".join([f"{seconds:.1f} s for a {float(metadata.get('duration') or 0):.0f} s clip",
+                                 *(f"{LABELS[key]} {spent:.1f} s" for key, spent in worked.items() if spent >= .05)]),
+                     clip=self.clip)
+        if worked and metadata.get("game", "Unknown") == "Unknown":
             why = ("the clip's label and its picture point to different games" if facts.get("game_source") == "conflict"
                    else "neither the file nor the picture gave enough evidence")
             self.log.add("warning", "pipeline", "game_unknown",
@@ -314,8 +322,10 @@ def _speech(segments):
 
 
 def _tally(events):
-    counts = Counter(str(event.get("kind") or event["type"]) for event in events)
-    return ", ".join(_count(n, kind) if " " not in kind else kind + (f" ×{n}" if n > 1 else "")
+    # A won round and a won match share a type. Their titles tell them apart.
+    counts = Counter(str(event["title"]).lower() if event.get("result") and event.get("title")
+                     else str(event.get("kind") or event["type"]) for event in events)
+    return ", ".join(count(n, kind) if " " not in kind else kind + (f" ×{n}" if n > 1 else "")
                      for kind, n in counts.items())
 
 
@@ -364,16 +374,16 @@ def job_activity(storage, log, job_id):
     notes = dict.fromkeys(LABELS, "")
     if "probe" in found:
         notes["probing"] = ", ".join(filter(None, [
-            f"{found['probe']['duration'] or 0:.0f} s", streams is not None and _count(streams, "audio track")]))
+            f"{found['probe']['duration'] or 0:.0f} s", streams is not None and count(streams, "audio track")]))
     notes["game"] = identified
     if "vision" in found and found["vision"]["frames"]:
-        notes["vision"] = _count(found["vision"]["frames"], "frame")
+        notes["vision"] = count(found["vision"]["frames"], "frame")
     if "transcript" in found:
-        notes["audio"] = (f"{_count(streams, 'audio track')}, " if streams else "") + _count(words, "word")
+        notes["audio"] = (f"{count(streams, 'audio track')}, " if streams else "") + count(words, "word")
     if facts:
-        notes["hud"] = _count(len(events), "moment") + (f", map {facts['map_name']}" if facts.get("map_name") else "")
+        notes["hud"] = count(len(events), "moment") + (f", map {facts['map_name']}" if facts.get("map_name") else "")
     if tags:
-        notes["synthesis"] = _count(len(tags), "tag")
+        notes["synthesis"] = count(len(tags), "tag")
 
     latest = runs[0] if runs else None
     live = bool(latest and latest["outcome"] == "running")
@@ -401,7 +411,8 @@ def job_activity(storage, log, job_id):
                     segment["created_at"].replace(" ", "T") >= latest["started_at"].rstrip("Z")):
                 note = f"Part {segment['part']} of {segment['parts']}"
         stages.append({"key": key, "label": label, "state": state,
-                       "seconds": (saved or {}).get("seconds"), "note": note})
+                       "seconds": (saved or {}).get("seconds") if state in {"done", "reused", "failed"} else None,
+                       "note": note})
 
     game = job["game"] if job["game"] != "Unknown" else found.get("game-identification", {}).get("game") or "Unknown"
     mine = [event for event in events if event.get("scope") == "player"]
@@ -410,7 +421,7 @@ def job_activity(storage, log, job_id):
          if game != "Unknown" or identified else ""),
         ("Map", facts.get("map_name")), ("Mode", " · ".join(facts.get("modes") or ())),
         ("Moments", _tally(mine)), ("Match", _tally([event for event in events if event not in mine])),
-        ("Speech", f"{_count(words, 'word')} on {_count(voices, 'track')}" if words
+        ("Speech", f"{count(words, 'word')} on {count(voices, 'track')}" if words
          else "None found" if "transcript" in found and streams else ""),
         ("Tags", ", ".join(tags)),
     ]
