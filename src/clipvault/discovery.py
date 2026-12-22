@@ -4,12 +4,27 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from clipvault import recorders
 from clipvault.fingerprint import fingerprint_file
 from clipvault.storage import Storage
 
 
 SKIP_DIRECTORIES = {"thumbs", "thumbnail", "thumbnails", ".recycle", "$recycle.bin", "system volume information"}
-SUPPORTED_VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".m4v"})
+SUPPORTED_VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".m4v", ".mkv", ".webm", ".flv", ".ts"})
+STEAM_PIECES = frozenset({".mpd", ".m4s"})
+
+
+def _is_video(path: Path) -> bool:
+    suffix = path.suffix.lower()
+    if suffix != ".ts":
+        return suffix in SUPPORTED_VIDEO_EXTENSIONS
+    # TypeScript shares this extension. A transport stream repeats 0x47 every 188 bytes.
+    try:
+        with path.open("rb") as source:
+            head = source.read(189)
+    except OSError:
+        return False
+    return len(head) == 189 and head[0] == head[188] == 0x47
 
 
 @dataclass(slots=True)
@@ -24,16 +39,22 @@ class DiscoveryService:
         self.storage = storage
         self.stable_seconds = stable_seconds
         self._observations: dict[Path, Observation] = {}
+        self.notices: list[str] = []  # What the last folder scan could not add.
 
     def find_videos(self, root: Path) -> list[Path]:
         if not root.exists() or not root.is_dir():
             raise ValueError(f"clip folder does not exist: {root}")
         results = []
+        steam = 0
         for path in root.rglob("*"):
             if any(part.lower() in SKIP_DIRECTORIES for part in path.parts):
                 continue
-            if path.is_file() and path.suffix.lower() in SUPPORTED_VIDEO_EXTENSIONS:
+            if path.name == "session.mpd":
+                steam += 1
+            elif (path.suffix.lower() in SUPPORTED_VIDEO_EXTENSIONS and path.is_file()
+                    and not recorders.skipped(path) and _is_video(path)):
                 results.append(path)
+        self.notices = [recorders.steam_notice(steam)] if steam else []
         return sorted(results)
 
     def find_mp4s(self, root: Path) -> list[Path]:
@@ -64,14 +85,20 @@ class DiscoveryService:
         for path in unique_paths:
             if not path.exists() or not path.is_file():
                 raise ValueError(f"clip does not exist: {path}")
-            if path.suffix.lower() not in SUPPORTED_VIDEO_EXTENSIONS:
+            if path.suffix.lower() in STEAM_PIECES:
+                raise ValueError(f"Steam recordings come in pieces. {recorders.STEAM_HELP}")
+            if not _is_video(path):
                 supported = ", ".join(sorted(SUPPORTED_VIDEO_EXTENSIONS))
                 raise ValueError(f"clip format is not supported ({supported}): {path}")
             if any(part.lower() in SKIP_DIRECTORIES for part in path.parts):
                 raise ValueError(f"clip is inside a skipped directory: {path}")
+        # A whole Medal folder can be selected at once, sound files included.
+        clips = [path for path in unique_paths if not recorders.sound_only(path)]
+        if not clips:
+            raise ValueError("these files only hold a clip's sound. Choose the clip itself")
         timestamp = time.monotonic() if now is None else now
         return self._scan_paths(
-            unique_paths, assume_stable=assume_stable, timestamp=timestamp,
+            clips, assume_stable=assume_stable, timestamp=timestamp,
             include_existing=True,
         )
 

@@ -35,6 +35,11 @@ def default_data_dir() -> Path:
     return legacy if legacy.exists() and not canonical.exists() else canonical
 
 
+# Playback copies are made again when needed, so only recent ones are kept.
+PLAYBACK_BYTES = 10_000_000_000
+# These can take seconds, and the app must keep getting answers meanwhile.
+SLOW_METHODS = {"getPlayback"}
+
 # Stopping is for the whole scan, so the clip it interrupted is still wanted.
 PENDING = (JobState.QUEUED, JobState.CANCELLED, JobState.FAILED_RETRYABLE)
 
@@ -63,6 +68,7 @@ class Backend:
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         self._batch_state_lock = threading.Lock()
+        self._playback_lock = threading.Lock()
         self._batch_active = False
         self._batch_cancel = threading.Event()
         self._batch_thread: threading.Thread | None = None
@@ -156,6 +162,7 @@ class Backend:
             "listClips": self.list_clips,
             "getClip": lambda value: self.storage.get_clip_detail(int(value["clipId"])),
             "exportClip": self.export_clip,
+            "getPlayback": self.get_playback,
             "getLibraryStats": lambda _: self.storage.library_stats(),
             "listFolders": lambda _: self.storage.list_folders(),
             "createFolder": lambda value: self.storage.create_folder(str(value.get("name", ""))),
@@ -285,7 +292,8 @@ class Backend:
         jobs = self.discovery.scan(Path(folder), assume_stable=bool(params.get("assumeStable", False)))
         scanned_at = datetime.now(timezone.utc).isoformat()
         self.storage.set_setting("lastScanAt", scanned_at)
-        return {"newJobIds": jobs, "newCount": len(jobs), "scannedAt": scanned_at}
+        return {"newJobIds": jobs, "newCount": len(jobs), "scannedAt": scanned_at,
+                "notices": self.discovery.notices}
 
     def scan_files(self, params: dict[str, Any]) -> dict[str, Any]:
         paths = params.get("paths")
@@ -349,6 +357,36 @@ class Backend:
             "bytes": destination.stat().st_size,
             "format": "original",
         }
+
+    def get_playback(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Return a file macOS can play. The original is never changed, and export uses it."""
+        clip_id = int(params["clipId"])
+        clip = self.storage.get_clip(clip_id)
+        if clip is None:
+            raise KeyError(f"unknown clip {clip_id}")
+        source = Path(clip["filepath"])
+        if not source.is_file():
+            raise FileNotFoundError(f"source clip is unavailable: {source}")
+        with self._playback_lock:
+            if self.media.plays_as_is(source):
+                return {"path": str(source), "copied": False}
+            folder = self.storage.data_dir / "playback"
+            copy = folder / f"{clip_id}-{clip['fingerprint'].rsplit(':', 1)[-1][:16]}.mp4"
+            if copy.is_file():
+                copy.touch()
+            else:
+                folder.mkdir(exist_ok=True)
+                for unfinished in folder.glob("*.partial"):  # Left when the app quit halfway.
+                    unfinished.unlink()
+                if shutil.disk_usage(folder).free < source.stat().st_size + 1_000_000_000:
+                    raise RuntimeError("there is not enough free space to prepare this clip for playback")
+                self.media.rewrap(source, copy)
+            total = 0
+            for old in sorted(folder.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
+                total += old.stat().st_size
+                if total > PLAYBACK_BYTES and old != copy:
+                    old.unlink()
+        return {"path": str(copy), "copied": True}
 
     def set_game_activity(self, params: dict[str, Any]) -> dict[str, Any]:
         active = bool(params.get("active", False))
@@ -525,20 +563,28 @@ def serve(backend: Backend) -> None:
         "protocolVersion": PROTOCOL_VERSION, "event": event, "payload": payload,
     })
     backend.coordinator.start()
+
+    def answer(request: dict[str, Any]) -> dict[str, Any]:
+        response = {"protocolVersion": PROTOCOL_VERSION, "id": request.get("id")}
+        try:
+            response["result"] = backend.dispatch(request["method"], request.get("params", {}))
+        except Exception as error:
+            response["error"] = {"code": type(error).__name__, "message": str(error)}
+        write(response)
+        return response
+
     for line in sys.stdin:
-        request_id = None
         try:
             request = json.loads(line)
             request_id = request.get("id")
-            result = backend.dispatch(request["method"], request.get("params", {}))
-            response = {"protocolVersion": PROTOCOL_VERSION, "id": request_id, "result": result}
-        except Exception as error:
-            response = {
-                "protocolVersion": PROTOCOL_VERSION,
-                "id": request_id,
-                "error": {"code": type(error).__name__, "message": str(error)},
-            }
-        write(response)
+        except (ValueError, AttributeError) as error:
+            write({"protocolVersion": PROTOCOL_VERSION, "id": None,
+                   "error": {"code": type(error).__name__, "message": str(error)}})
+            continue
+        if request.get("method") in SLOW_METHODS:
+            threading.Thread(target=answer, args=(request,), daemon=True).start()
+            continue
+        response = answer(request)
         if request_id is not None and request.get("method") == "shutdown" and "result" in response:
             break
 
