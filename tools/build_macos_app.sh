@@ -41,6 +41,7 @@ mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 cp "$SWIFT_BIN/Clipvault" "$CONTENTS/MacOS/Clipvault"
 strip -S "$CONTENTS/MacOS/Clipvault"
 cp "$ROOT/native/Resources/Info.plist" "$CONTENTS/Info.plist"
+cp "$ROOT/native/Resources/Clipvault.icns" "$CONTENTS/Resources/Clipvault.icns"
 ditto "$PYTHON_ROOT" "$BACKEND"
 ln -sf python3.12 "$BACKEND/bin/python"
 # This is a private, disposable copy of python-build-standalone owned by the app.
