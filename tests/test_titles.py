@@ -120,6 +120,8 @@ def test_shooter_title_never_names_the_opponent():
 def test_racing_and_repeated_awards():
     race = dict(game="Forza Horizon 6", name="")
     assert title(event("drift", 1), event("drift", 9), event("near miss", 12), **race) == "2 drifts and a near miss"
+    assert title(event("drift", 1), **race) == "Drift in Forza Horizon 6"
+    assert title(event("near miss", 1), race_name="Sample Circuit", **race) == "Near miss at Sample Circuit"
     assert title(event("first place", 50), race_name="Sample Circuit", **race) == "1st place at Sample Circuit"
     assert title(event("goal", 1), event("goal", 30), game="Rocket League", name="") == "2 goals in Rocket League"
     # A combat report repeats the same assist line.
@@ -136,7 +138,7 @@ def test_titles_stay_short_and_plain():
                 assert text[0].isalnum() and text[-1] not in ".!" and "  " not in text
 
 
-@pytest.mark.parametrize("mark", [dict(level="match"), dict(kind="match"), dict(label="match won"), dict(of="match")])
+@pytest.mark.parametrize("mark", [dict(level="match"), dict(kind="match"), dict(label="match won"), dict(of="match"), dict(result="match")])
 def test_match_result_outranks_a_round_result(mark):
     end = dict(event("victory", 40), **mark)
     assert title(event("kill", 10), event("kill", 30), end) == "2 kills on Pearl, match won"
@@ -228,3 +230,10 @@ def test_placeholder_is_not_a_map():
     facts = dict(events=[], map="Loading", map_source="HUD", ocr=True)
     highlights = hud.describe({}, "Sample Game", {}, facts, 30)["highlights"]
     assert (highlights["title"], highlights["map_name"]) == ("Sample Game", "")
+
+
+def test_a_long_game_name_drops_the_time_before_the_day():
+    when = "2026-02-08T00:06:15"
+    assert title(game="PEAK", name="", when=when) == "PEAK · 2026-02-08 00:06:15"
+    assert title(game="Planet Coaster 2", name="", when=when) == "Planet Coaster 2 · 2026-02-08 00:06"
+    assert title(game="Sledding Game Demo", name="", when=when) == "Sledding Game Demo · 2026-02-08"

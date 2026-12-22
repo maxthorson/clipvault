@@ -559,6 +559,8 @@ def _royale(hud, event):
 
 def _result_map(hud, event, name):
     """The map a result belongs to. A summary screen still shows the previous match."""
+    if event.get("level") == "round":
+        return name
     for span in hud.get("summary_maps", ()):
         if span["start"] - 3 <= event["start"] <= span["end"] + 3:
             return span["name"]
@@ -581,10 +583,10 @@ def describe(metadata, game, recording, hud, duration):
         if source["source"] == "kill feed":
             continue
         event = _public(source, game)
-        if level := titles.level(source):
-            event["level"] = level
         event.update(end=min(duration, event["start"] + 2), kind=event["type"])
         if event["type"] in titles.RESULTS:
+            if level := titles.level(source):
+                event["level"] = level
             if game.casefold() == "fortnite" and event["type"] == "victory" and _royale(hud, event):
                 event.update(title="Victory Royale", level="match")
             if (played := _result_map(hud, event, name)) != name:

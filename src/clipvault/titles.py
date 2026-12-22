@@ -18,7 +18,7 @@ ROUND_GAMES = {"valorant", "counter-strike 2", "counter-strike global offensive"
 # True of most clips, or only a menu. Never worth a title.
 NOISE = {"buy phase", "round start", "respawn", "match replay", "quick match"}
 # Menus and lobbies print these too, so alone they do not say what was played.
-MENUS = {"match history", "competitive", "ranked", "unrated", "quick match", "quick play"}
+MENUS = {"match history", "competitive", "ranked", "unrated", "unranked", "quick match", "quick play"}
 PLACEHOLDERS = {"loading", "lobby", "menu"}
 AWARDS = ("ace", "clutch", "team ace")
 MULTIKILLS = {"penta kill": "Pentakill", "quad kill": "Quad kill",
@@ -329,11 +329,10 @@ def _racing(game, events, facts):
     if drifts and misses:
         return ("Drift" if drifts == 1 else f"{drifts} drifts") + " and " + (
             "a near miss" if misses == 1 else f"{misses} near misses")
-    if drifts:
-        return "Drift" if drifts == 1 else f"{drifts} drifts"
-    if misses:
-        return "Near miss" if misses == 1 else f"{misses} near misses"
     activities = facts.get("activities") or []
+    if drifts or misses:
+        lead = _count([0] * (drifts or misses), *(("Drift", "drifts") if drifts else ("Near miss", "near misses")))
+        return _fit([f"{lead} at {race}"] * bool(race) + [f"{lead} in {game}", lead])
     if "Racing" in activities:
         place = f"Racing in {facts['race_position']} place" if facts.get("race_position") else "Racing"
         return _fit([f"{place} at {race}", f"Racing at {race}", race]) if race else place
@@ -446,5 +445,6 @@ def clip_title(game, name, when, events, facts):
         return "Creative island " + facts["island_code"]
     if facts.get("progress"):
         return _fit([facts["progress"] + place, facts["progress"]]) if name else f"{game} · {facts['progress']}"
-    date = when[:19].replace("T", " ")
-    return " · ".join(filter(None, [game if game != "Unknown" else "Gameplay", name or date]))
+    # The time tells clips of one day apart, but the day matters more on a full line.
+    date, shown = when[:19].replace("T", " "), game if game != "Unknown" else "Gameplay"
+    return _fit([" · ".join(filter(None, [shown, extra])) for extra in ([name] if name else [date, date[:16], date[:10]])])

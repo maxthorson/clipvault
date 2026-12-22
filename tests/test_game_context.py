@@ -4,11 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from clipvault import hud, pixelfont, places, screen
+from clipvault import games, hud, pixelfont, places, screen
 from clipvault.details import sections
-from clipvault.domain import JobState
+from clipvault.domain import JobState, ProbeResult
 from clipvault.filters import filtered
 from clipvault.fingerprint import fingerprint_file
+from clipvault.media import FFmpegMedia
+from clipvault.pipeline import IndexEngine
+from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
 from clipvault.search import SearchService
 from clipvault.storage import Storage
 
@@ -427,3 +430,57 @@ def test_room_words_do_not_take_over_a_sentence(tmp_path):
     db, _ = library(tmp_path, ("ship", "Among Us", ship), ("other", "Sample Game", happened()))
     assert filtered(db, "weapons on the ground", 5) is None and filtered(db, "funny part at the end", 5) is None
     assert [row["match_title"] for row in filtered(db, "weapons", 5)] == ["Weapons"]
+
+
+def test_match_results_and_real_races_come_first(tmp_path):
+    def won(name, **extra):
+        return (name, "Valorant", happened(("victory", 30, extra), map="Lotus"))
+    db, found = library(tmp_path, won("match", level="match"), won("round", level="round"), won("plain"),
+                        ("race", "Forza Horizon 6", happened(race_name="Sample Circuit")), ("drive", "Forza Horizon 6", happened()))
+    order = lambda query: [row["filename"] for row in filtered(db, query, 9)]
+    assert order("wins")[0] == "match.mp4" and len(order("wins")) == 3
+    assert found("match won") == {"match", "plain"} and found("round won") == {"round", "plain"}
+    assert order("racing") == ["race.mp4", "drive.mp4"]
+
+
+def test_searches_read_like_speech(tmp_path):
+    _, found = library(
+        tmp_path,
+        ("lost", "Valorant", happened(("death", 20, {}), ("defeat", 30, {}), map="Pearl")),
+        ("won", "Valorant", happened(("victory", 30, dict(result="match")), map="Lotus")),
+        ("box", "Fortnite", happened(("kill", 9, {}), map="Sample Box Fights")))
+    assert found("games I lost") == {"lost"} and found("all my wins") == {"won"}
+    assert found("killed by a player") == {"lost"} and found("box fight kills") == {"box"}
+
+
+def test_result_markers_reach_the_title():
+    match = happened(("defeat", 5, dict(result="match")), map="Lotus")
+    match["events"][0]["title"] = "Match defeat"
+    assert described("Valorant", match)["title"] == "Match lost on Lotus"
+    # A round banner always belongs to the match being played.
+    opening = happened(("defeat", 1, dict(result="round")), ("buy phase", 30, {}), map="Lotus",
+                       areas=[dict(name="A Root", start=31, end=40)])
+    stored = described("Valorant", opening)
+    assert stored["title"] == "Round lost on Lotus" and "map" not in stored["events"][0]
+    assert "level" not in stored["events"][1]
+
+
+def test_new_readers_refresh_a_finished_clip_without_its_models(tmp_path, monkeypatch):
+    db, path, calls = Storage(tmp_path / "data"), tmp_path / "Valorant__2026-01-04__10-20-30.mp4", []
+    path.write_bytes(b"clip")
+    clip, job, _ = db.discover_clip(path, fingerprint_file(path))
+    replies = dict(probe=lambda *a: ProbeResult(3, 1, {"game": "VALORANT"}), extract_frames=lambda *a: [path] * 12,
+                   extract_audio=lambda *a: [path], extract_thumbnail=lambda *a: a[2])
+    for name, reply in replies.items():
+        monkeypatch.setattr(FFmpegMedia, name, reply)
+    monkeypatch.setattr(games, "visual_vote", lambda paths: "Valorant")
+    monkeypatch.setattr(hud, "ocr_path", lambda: "tesseract")
+    monkeypatch.setattr(hud, "scan", lambda *a, **k: calls.append("scan") or happened(map="Lotus", observations=[]))
+    models = FakeVisionProvider(), FakeTranscriptionProvider()
+    for model, name in zip(models, ("analyze", "transcribe")):
+        monkeypatch.setattr(model, name, lambda *a, name=name, real=getattr(model, name): calls.append(name) or real(*a))
+    for version, expected in (("old", {"scan", "analyze", "transcribe"}), ("new", {"scan"}), ("new", set())):
+        monkeypatch.setattr(places, "VERSION", version)
+        assert IndexEngine(db, FFmpegMedia(), *models, FakeEmbeddingProvider()).run_job(job)["state"] == "complete"
+        assert set(calls) == expected
+        calls.clear()

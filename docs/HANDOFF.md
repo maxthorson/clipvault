@@ -85,7 +85,12 @@ can remove them. The packaged configuration omits those optional dependencies.
   capture time. An Ace or Clutch without a proven owner stays neutral. "Round"
   needs live round evidence, since one banner also closes a match. Speech is never
   used. A trial of spoken lines as titles picked misheard and private remarks too
-  often. Titles aim for 45 characters. The card adds the map when a title omits it.
+  often. Titles must fit one 248 point card line, about 36 characters, so the map is
+  dropped first, since the card shows it. A match result outranks a round result
+  and a Victory Royale leads.
+- `hud.describe` publishes a killer only from a closed list of agents, heroes,
+  mobs and falls. Any other name read on screen may be a person, so it stays in
+  the stored samples and out of titles, search and responses.
 - Preserve every available original audio stream. Game, Chat and Mic labels
   depend on the recording. Mixed audio cannot recover separately recorded
   channels. Test independent mute, transcript timing, quoted channel searches,
