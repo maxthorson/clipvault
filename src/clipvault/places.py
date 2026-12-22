@@ -76,6 +76,18 @@ def labels(row):
     return [word for word in words if word]
 
 
+def _island(codes):
+    """The island code of a clip, allowing for a digit or two that OCR confuses."""
+    codes = {code: n for code, n in codes.items() if n >= 3}
+    known = [code for code in codes if code in CORPUS["islands"]]
+    best = known[0] if len(known) == 1 else max(codes, key=codes.get, default="")
+    for code, n in codes.items():
+        same = sum(a != b for a, b in zip(code, best)) <= 2 and (best in known or n * 3 <= codes[best])
+        if code != best and not same:
+            return ""
+    return best
+
+
 def infer(callouts):
     """Require an unambiguous set of repeated, discriminative labels as well as model agreement."""
     heard = {TERMS[key(term)] for term, count in callouts.items() if count >= 2 and key(term) in TERMS}
@@ -219,20 +231,21 @@ def read(game, samples, counts):
         name, source, candidates = "", "", sorted(extra["candidates"])
     elif printed:
         name, source, candidates = printed, extra["source"], []
-    codes = [code for code, n in islands.items() if n >= 3]
-    if len(codes) == 1 and codes[0] in CORPUS["islands"]:
-        name, source = CORPUS["islands"][codes[0]], "island code"
+    code = _island(islands)
+    if code in CORPUS["islands"]:
+        name, source = CORPUS["islands"][code], "island code"
     seen = {m for m, n in modes.items() if n >= 2}
     if extra.get("modes") or extra.get("activities"):
         # A vote or a menu lists several modes. The game in progress has one.
         seen = seen - PLAYED | set(extra.get("modes", []))
-    tasks = list(dict.fromkeys(extra.get("objectives", []) + [task for task, n in tasks.items() if n >= 3]))
+    # The targeted reader already settled which side of a kill cam counts.
+    tasks = extra.get("objectives") or [task for task, n in tasks.items() if n >= 3]
     facts = {name: extra[name] for name in FACTS if extra.get(name)}
     return dict(map=name, map_source=source, map_candidates=candidates, areas=spans,
                 objectives=tasks,
                 days=extra.get("days") or [day for day,n in days.items() if n>=3],
                 positions=extra.get("positions") or [pos for pos,n in coordinates.items() if n>=2][:5],
-                island_code=codes[0] if len(codes) == 1 else "",
+                island_code=code,
                 modes=sorted(m.title() for m in seen), race_name=extra.get("race_name", ""), **facts)
 
 

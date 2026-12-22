@@ -14,12 +14,12 @@ from pathlib import Path
 from clipvault import pixelfont
 
 
-def _ink(image, rect, level=0, scale=2):
+def _ink(image, rect, level=0, scale=2, smooth=3):
     """Dark text on white. A level keeps only bright lettering."""
     from PIL import ImageOps
     crop = image.crop(rect).convert("L")
     crop = crop.point(lambda p: 0 if p > level else 255) if level else ImageOps.invert(crop)
-    return crop.resize((crop.width * scale, crop.height * scale))
+    return crop.resize((round(crop.width * scale), round(crop.height * scale)), smooth)
 
 
 def _pixels(image, rect):
@@ -100,6 +100,7 @@ def _tag(name, lines):
 
 
 def _overwatch(image, read):
+    import numpy as np
     lines = read(_ink(image, (822, 28, 1100, 68)), 7)
     share = read(_side_by_side(_contrast(image, (838, 64, 905, 104)), _contrast(image, (1024, 64, 1092, 104))), 7)
     signals = {"point_taken": _has_check(image)}
@@ -109,6 +110,9 @@ def _overwatch(image, read):
         third = max(_counters(image, 704), _counters(image, 1215))
         second = max(_counters(image, 748), _counters(image, 1171))
         signals["shares"] = 3 if third > .7 else 2 if second > .7 else 1
+    bar = _pixels(image, (420, 20, 1380, 70))
+    if bar.std(axis=(0, 1)).max() < 4 and np.median(bar) < 60:  # the scoreboard names mode and map
+        lines += _tag("header", read(_ink(image, (1400, 22, 1782, 66), 120), 7))
     lines += _tag("title", read(_upright(image, (1560, 44, 1890, 82)), 7))
     lines += _tag("mode", read(_ink(image, (1640, 82, 1880, 112)), 7))
     return lines, signals
@@ -125,9 +129,11 @@ def _fortnite(image, read):
     lines = _tag("pill", read(_ink(image, (640, 0, 1290, 62), 150), 6))
     lines += _tag("ready", read(_ink(image, (700, 62, 1230, 215)), 6))
     lines += _tag("round", read(_side_by_side(_ink(image, (1590, 8, 1800, 42), 200),
-                                              _ink(image, (1640, 235, 1920, 330), 200)), 11))
-    lines += _tag("place", read(_ink(image, (1100, 225, 1625, 285), 200), 6))
-    return lines, {}
+                                              _ink(image, (1590, 345, 1900, 395), 200)), 11))
+    place = read(_ink(image, (1100, 225, 1625, 285), 200), 6)
+    if any(re.search(r"[A-Z]{4}", line) for line in place):
+        place = read(_upright(image, (1440, 224, 1628, 252)), 7) + place  # its slanted heading
+    return lines + _tag("place", place), {}
 
 
 def _minecraft(image, read):
@@ -142,9 +148,11 @@ def _minecraft(image, read):
     if re.fullmatch(r"\d{1,6}", day):
         signals["day"] = day
     lines = _tag("hud", read(_ink(image, (0, 100, 560, 290), 175), 6))
-    toast = _pixels(image, (1700, 62, 1880, 70))
-    if toast.std() < 9 and 15 < np.median(toast) < 60:
-        lines += _tag("toast", read(_ink(image, (1620, 10, 1912, 70)), 6))
+    toast = _pixels(image, (1660, 9, 1880, 15))
+    if toast.std() < 6 and 24 < np.median(toast) < 44:  # the flat panel of an advancement
+        # Tesseract swaps letters of the bitmap font, so two sizes must agree.
+        first, second = (read(_ink(image, (1620, 10, 1912, 70), 0, scale, smooth), 6) for scale, smooth in ((1.33, 2), (2, 3)))
+        lines += _tag("toast", first if first == second else [])
     return lines, signals
 
 
@@ -152,7 +160,7 @@ def _racing(image, read):
     import numpy as np
     lines = read(_ink(image, (40, 40, 700, 250), 200), 6)
     lines += _tag("panel", read(_ink(image, (800, 905, 1130, 1020), 185), 6))
-    if _pixels(image, (1000, 8, 1500, 60)).max() < 24:  # letterboxed event introduction
+    if _pixels(image, (1000, 8, 1400, 60)).max() < 24:  # letterboxed event introduction
         lines += _tag("event", read(_ink(image, (60, 192, 760, 272), 225, 1), 7))
         lines += _tag("car", read(_ink(image, (40, 48, 1000, 78), 150), 7))
     # The player's own leaderboard row is yellow and its rank is its position.
@@ -258,6 +266,17 @@ def _title_case(text):
     return " ".join(words)
 
 
+def _spelling(name, counts, known=()):
+    """The known or more frequent name that differs only by a misread letter."""
+    def near(other):
+        if len(name) == len(other):
+            return sum(a != b for a, b in zip(name, other)) == 1
+        return name in other and len(other) - len(name) <= 2
+    better = [other for other in {*known, *counts} if near(other)
+              and (other in known or (counts[other], other) > (counts[name], name))]
+    return name if name in known or not better else max(better, key=lambda other: (other in known, counts[other], other))
+
+
 def _read_overwatch(samples, corpus):
     payload, letters, push, shares, maps, modes, checks = Counter(), Counter(), 0, Counter(), Counter(), Counter(), []
     titles = {_key(name): name for name in corpus["maps"]["overwatch"]}
@@ -277,6 +296,12 @@ def _read_overwatch(samples, corpus):
                 if name := titles.get(" ".join(words[cut:])):
                     maps[name] += 1
                     break
+        for line in _tagged(sample, "header"):
+            # The mode beside the name makes one exact reading enough.
+            if both := re.search(r"\b(escort|hybrid|control|push|flashpoint|clash)\b\W+(.+)", line.casefold()):
+                if name := titles.get(_key(both[2])):
+                    maps[name] += 2
+                    modes[both[1]] += 2
         for line in _tagged(sample, "mode"):
             if mode := re.match(r"\W*(escort|hybrid|control|push|flashpoint|clash)\b", line.casefold()):
                 modes[mode[1]] += 1
@@ -289,7 +314,9 @@ def _read_overwatch(samples, corpus):
     if not mode and shares[2] >= 5 and shares[2] >= 3 * shares[3]:
         mode = "control"
     return dict(map=_steady(maps, 2), source="HUD", modes=[mode] if mode else [],
-                objectives=[task for task, n in (payload + letters).most_common() if n >= 3][:3])
+                # A kill cam shows the task of the other team, so one side wins.
+                objectives=[tasks.most_common(1)[0][0] for tasks in (letters, payload)
+                            if tasks and tasks.most_common(1)[0][1] >= 3])
 
 
 def _read_rivals(samples, corpus):
@@ -322,6 +349,7 @@ def _read_rivals(samples, corpus):
 
 def _read_fortnite(samples, corpus):
     codes, names, pairs, rounds, royale, areas = Counter(), Counter(), Counter(), Counter(), 0, []
+    labels, landmarks = [], set()
     catalog = {_key(name): name for name in corpus["places"]["fortnite"]}
     for sample in samples:
         for line in _tagged(sample, "pill"):
@@ -359,16 +387,27 @@ def _read_fortnite(samples, corpus):
         for line in place:
             name = catalog.get(_key(line)) or catalog.get(_key(re.sub(r"^\W*\w{0,2}\W+", "", line)))
             label = re.search(r"((?:[A-Z][A-Z']+ ?){1,4})$", line)
-            if not name and heading and label and len(label[1].strip()) >= 6 and label[1].strip() not in {"LANDMARK", "ENTERED"}:
-                name = _title_case(label[1])
             if name:
                 areas.append((name, sample["time"]))
-    output = dict(codes=codes, areas=areas, modes=["battle royale"] if royale >= 2 else [])
+            elif label and len(title := label[1].strip()) >= 6 and title not in {"LANDMARK", "ENTERED"}:
+                labels.append((_title_case(title), sample["time"]))
+                if heading:
+                    landmarks.add(_title_case(title))
+    # One reading below its heading identifies the label for the whole clip.
+    counts = Counter(name for name, _ in labels)
+    areas += [(_spelling(name, counts, catalog.values()), t) for name, t in labels if name in landmarks]
+    output = dict(codes=codes, areas=sorted(areas, key=lambda row: row[1]), modes=["battle royale"] if royale >= 2 else [])
     code = _steady(codes)
     label = _steady([name for (c, name), n in pairs.items() for _ in range(n) if c == code]) if code else ""
     if title := _steady(names) or label:
         output.update(map=_title_case(title), source="HUD")
-    seen = sorted(number for number, n in rounds.items() if n >= 3)
+    # Rounds follow each other, so a number apart from the rest is a misread digit.
+    kept = {number for number, n in rounds.items() if n >= 3}
+    seen = [max(kept, key=rounds.get)] if kept else []
+    while seen and seen[0] - 1 in kept:
+        seen.insert(0, seen[0] - 1)
+    while seen and seen[-1] + 1 in kept:
+        seen.append(seen[-1] + 1)
     if seen:
         output["progress"] = f"Round {seen[0]}" + (f" to {seen[-1]}" if len(seen) > 1 else "")
     return output
@@ -408,10 +447,10 @@ def _read_minecraft(samples, corpus):
         if before:
             deaths.append((t, before[-1][1]))
     show = lambda spot: ", ".join(map(str, spot))
-    return dict(days=[_steady(days)] if _steady(days) else [], areas=biomes,
+    return dict(days=sorted((day for day, n in days.items() if n >= max(3, sum(days.values()) / 20)), key=int), areas=biomes,
                 positions=list(dict.fromkeys(show(p[1]) for p in (steady[:1] + steady[-1:]))),
                 death_places=list(dict.fromkeys(show(spot) for _, spot in deaths)),
-                advancements=[name for name, n in toasts.items() if n >= 2])
+                advancements=[name for name, n in toasts.items() if n >= 3])
 
 
 ZONES = {"drift zone": "Drift Zone", "speed zone": "Speed Zone", "speed trap": "Speed Trap", "danger sign": "Danger Sign",
@@ -451,10 +490,10 @@ def _read_marathon(samples, corpus):
     counts, rows = Counter(), []
     for sample in samples:
         for line in _tagged(sample, "place"):
-            if name := re.search(r"[A-Z]{4,}(?: [A-Z]{3,}){0,2}", line):
-                counts[name[0]] += 1
-                rows.append((name[0], sample["time"]))
-    return dict(areas=[(_title_case(name), t) for name, t in rows if counts[name] >= 4])
+            if name := re.fullmatch(r"\W*([A-Z]{4,}(?: [A-Z]{3,}){0,2})\W*", line):
+                counts[name[1]] += 1
+                rows.append((name[1], sample["time"]))
+    return dict(areas=[(_title_case(_spelling(name, counts)), t) for name, t in rows if counts[name] >= 4])
 
 
 def _read_among(samples, corpus):
