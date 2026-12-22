@@ -73,7 +73,27 @@ can remove them. The packaged configuration omits those optional dependencies.
 | Evidence | `pipeline.py` coordinates versioned, resumable stages. `media.py` and `recording.py` probe streams, read recorder metadata and extract samples. Inspect the full timeline at 0.5-second intervals. Preserve segment checkpoints and cancellation. |
 | Models | `providers/mlx.py` runs Qwen2.5-VL 7B 4-bit, Whisper large-v3-turbo and BGE Small locally. `model_downloads.py` handles readiness. `taxonomy.py` and `decision_providers.py` handle controlled tags and the optional BGE/Laya/GLiClass council. |
 | Context | `games.py` combines recorder, filename, visual layout and vision votes. `hud.py`, `player_events.py`, `places.py` and `minimap.py` check timed evidence. `synthesis.py` assembles searchable text. |
-| Retrieval | `storage.py` owns SQLite schema 4 including optional highlights. `search.py` and `filters.py` combine text, vectors, structured filters and timed matches. `details.py` groups properties for display. |
+| Retrieval | `storage.py` owns SQLite schema 5 including optional highlights, folders, run timings and logs. `search.py` and `filters.py` combine text, vectors, structured filters and timed matches. `details.py` groups properties for display. |
+| Organizing | `organize.py` holds the rules for automatic folders. `activity.py` records stage timings, explains failures and builds the activity view. `logbook.py` writes the log. |
+
+## Folders, activity and logs
+
+- Favorites is a built-in folder. A favorite belongs to the clip, so it survives
+  reindexing and moved files. Schema 5 turns an existing "Favorites" folder into it.
+- Automatic folders store a rule, never a clip list. Membership is computed from
+  stored facts, so new clips appear by themselves. `organize.match_won` alone
+  decides what a win is. In games played in rounds, a bare "Victory" counts as a
+  round result. A match result there needs to say so, for example "Match won".
+- `activity.Run` times stages with one small write per stage. A failure to write
+  timings or logs never fails a clip. Clips indexed before schema 5 show their
+  stages from saved artifacts, without times. They are not analyzed again.
+- Log entries hold a file name at most. Never pass speech, on-screen text, model
+  answers, player names or paths to `Logbook.add` or a provider's `on_event`.
+  Exception text is redacted against the clip's stored evidence. Text from a stage
+  that failed before saving can only be caught by its quotation marks.
+- `activity.PROBLEMS` maps each failure to a sentence and an action. Add new
+  failures there. Say what the person can do and leave exception names in detail.
+- A build from before schema 5 refuses a migrated library. Back up before upgrading.
 
 ## Evidence and regression cases
 
@@ -127,6 +147,8 @@ can remove them. The packaged configuration omits those optional dependencies.
 The normal engine uses `~/Library/Application Support/Clipvault` with a legacy
 `ClipVault` fallback. Override
 with `CLIPVAULT_DATA_DIR` or the CLI's global `--data-dir` before a subcommand.
+`clipvault-engine` ignores command-line arguments. A test of it must set
+`CLIPVAULT_DATA_DIR` and `CLIPVAULT_FAKE_PROVIDERS=1`, or it opens the real library.
 Storage initialization can recover interrupted jobs. Keep one engine per
 library. For passive inspection use read-only SQLite against `clipvault.sqlite3`.
 Use a consistent SQLite backup before migration experiments.
