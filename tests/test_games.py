@@ -80,10 +80,10 @@ def test_announcement_ownership_and_search(tmp_path, award):
         f = tmp_path / f"game{i}.mp4"
         f.write_bytes(bytes([i]))
         clip, job, _ = db.discover_clip(f, fingerprint_file(f))
-        frames = capture(banner, banner, award, award)
+        frames = capture(banner, banner, award.upper(), award.upper())
         segment = ClipEvidence(onscreen_text=[award], notable=[f"{award}|{award}"])
-        result = hud.analyze(frames, "Arena", segments=[segment])
-        db.complete_clip(clip, hud.describe({}, "Arena", {}, result, 10), [])
+        result = hud.analyze(frames, "Rainbow Six Siege", segments=[segment])
+        db.complete_clip(clip, hud.describe({}, "Rainbow Six Siege", {}, result, 10), [])
         db.transition_job(job, JobState.COMPLETE)
     assert len(filtered(db, award, 10)) == 2
     assert [r["id"] for r in filtered(db, "my " + award, 10)] == [2]
