@@ -512,8 +512,7 @@ def _read_valorant(samples, corpus):
         if score in kept and score not in order:
             order.append(score)
     range_panel = sum(_key(line) == "shooting range" for sample in samples for line in _tagged(sample, "panel"))
-    if order == [(0, 0)]:
-        order = []
+    order = [score for score in order if score != (0, 0)]  # the start of a match, or of the next one
     return dict(scores=[f"{a}–{b}" for a, b in order], map="The Range" if range_panel >= 3 else "", source="HUD")
 
 

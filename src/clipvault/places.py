@@ -7,7 +7,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from unicodedata import normalize
 
-from clipvault import minimap, screen
+from clipvault import minimap, player_events, screen
+
+VERSION = "context-2"
 
 CORPUS = json.loads(Path(__file__).with_name("places.json").read_text())
 MODEL = json.loads(Path(__file__).with_name("map_context.json").read_text())
@@ -40,6 +42,9 @@ PLAYED = {"convergence", "domination", "convoy", "control", "escort", "hybrid", 
 
 # Optional facts that only some games print. They are left out when unknown.
 FACTS = ("dimension", "death_places", "advancements", "activities", "progress", "scores", "race_position", "car")
+CAUSES = ("lava", "fire", "fall damage", "the void", "the storm", "poison", "hunger", "suffocation")
+KILLERS = {"valorant": player_events.AGENTS, "overwatch": CORPUS["heroes"]["overwatch"],
+           "minecraft": player_events.MOBS}
 
 
 NETHER = {"Nether Wastes", "Soul Sand Valley", "Crimson Forest", "Warped Forest", "Basalt Deltas"}
@@ -63,10 +68,21 @@ def titled(game, place, segments):
                    for part in segments)
 
 
+def killer(game, text):
+    """What ended the player, only from a printed vocabulary. Any other name may be a person."""
+    text = re.sub(r"^was [a-z ]+? by ", "", " ".join(str(text or "").split()).rstrip(".!"), flags=re.I)
+    known = {key(name): name for name in (*KILLERS.get(game_key(game), ()), *player_events.FALLS, *CAUSES)}
+    return known.get(key(text), "")
+
+
 def labels(row):
     """Every stored context value a search may name, spelled as people type it."""
-    words = [row.get("setting"), row.get("dimension"), row.get("progress"), row.get("car"), *row.get("modes", []),
-             *row.get("activities", []), *row.get("advancements", []),
+    progress = row.get("progress") or ""
+    rounds = re.fullmatch(r"Round (\d+) to (\d+)", progress)
+    words = [row.get("setting"), row.get("dimension"), progress, row.get("car"), row.get("race_name"),
+             *(f"Round {n}" for n in (range(int(rounds[1]), int(rounds[2]) + 1) if rounds else ())),
+             *row.get("modes", []), *row.get("activities", []), *row.get("advancements", []),
+             *row.get("death_places", []), *row.get("positions", []),
              *(score.replace("–", "-") for score in row.get("scores", [])),
              *(f"Day {day}" for day in row.get("days", []))]
     if row.get("dimension", "").startswith("The "):
@@ -117,6 +133,12 @@ def _sightings(rows):
                   key=lambda s: (s["start"], s["name"]))
 
 
+def _site(term):
+    """A label starts with its site letter, so a digit there is a misread letter."""
+    fixed = re.sub("^[468] ", lambda digit: "a " if digit[0] == "4 " else "b ", key(term))
+    return fixed if fixed in TERMS else key(term)
+
+
 def _callout(term, anchors):
     if term in TERMS:
         return TERMS[term]
@@ -134,12 +156,15 @@ def read(game, samples, counts):
     places = LANDMARKS.get(game, {})
     modes, maps, rows, islands = Counter(), Counter(), [], Counter()
     objectives, tasks, days, coordinates = Counter(), Counter(), Counter(), Counter()
+    loading, summaries = Counter(), []
+    if game == "valorant":
+        counts = sum((Counter({_site(term): n}) for term, n in counts.items()), Counter())
     anchors = {key(term) for term, n in counts.items() if n >= 2 and key(term) in TERMS}
     for sample in samples:
         lines = {key(line) for line in sample["text"]}
         found = set()
         if game == "valorant":
-            term = key(sample.get("callout", ""))
+            term = _site(sample.get("callout", ""))
             if term.startswith("mid skirmish ") and term[4:] in names:
                 maps[names[term[4:]]] += 1
             if name := _callout(term, anchors):
@@ -182,17 +207,19 @@ def read(game, samples, counts):
             if any("match history act rank" in line for line in lines):
                 modes["match history"] += 1
             for line in lines:
-                result = re.fullmatch(r"map ([a-z]+) \d+ (?:defeat|victory)", line)
-                if result and result[1] in names:
-                    titles.add(names[result[1]])
+                # The match summary names the map that was just played.
+                result = re.match(r"map ([a-z]+)\b( \d+ (?:defeat|victory)\b)?", line)
+                if result and result[1] in names and (result[2] or any("match summary" in other for other in lines)):
+                    summaries.append((names[result[1]], sample["time"]))
+                    titles.discard(names[result[1]])
                 if line == "shooting range":
                     titles.add("The Range")
         maps.update(titles)
         rows.extend((name, sample["time"]) for name in found)
         for mode in MODES.get(game, ()):
-            if any(line == mode or (line.startswith("quick match ") and line.endswith(" " + mode))
-                   for line in lines):
-                modes[mode] += 1
+            started = any(line.startswith("quick match ") and line.endswith(" " + mode) for line in lines)
+            loading[mode] += started
+            modes[mode] += started or mode in lines
     extra = screen.interpret(game, samples, CORPUS)
     islands.update(extra.get("codes", {}))
     rows.extend(extra.get("areas", []))
@@ -201,6 +228,9 @@ def read(game, samples, counts):
         # Each biome generates in exactly one dimension.
         worlds = {"The Nether" if s["name"] in NETHER else "The End" if s["name"] in END else "Overworld" for s in spans}
         extra["dimension"] = worlds.pop() if len(worlds) == 1 else ""
+    played = Counter(name for name, _ in summaries)
+    if not maps:
+        maps.update(played)
     direct = [name for name, count in maps.items() if count >= 2]
     name, candidates, source = "", [], ""
     if len(direct) == 1:
@@ -235,12 +265,22 @@ def read(game, samples, counts):
     if code in CORPUS["islands"]:
         name, source = CORPUS["islands"][code], "island code"
     seen = {m for m, n in modes.items() if n >= 2}
-    if extra.get("modes") or extra.get("activities"):
+    started = {m for m in seen if loading[m]}
+    if started and (extra.get("activities") or not extra.get("modes")):
+        # The loading screen names the mode itself. A result screen outranks it,
+        # because the loading screen after it belongs to the next match.
+        seen = seen - PLAYED | started
+    elif extra.get("modes") or extra.get("activities"):
         # A vote or a menu lists several modes. The game in progress has one.
         seen = seen - PLAYED | set(extra.get("modes", []))
+    if code:
+        seen -= MODES["fortnite"]  # An official mode name there is part of the island's title.
     # The targeted reader already settled which side of a kill cam counts.
     tasks = extra.get("objectives") or [task for task, n in tasks.items() if n >= 3]
     facts = {name: extra[name] for name in FACTS if extra.get(name)}
+    if last := [name for name, n in played.items() if n >= 2]:
+        facts["summary_maps"] = [dict(name=name, start=min(t for m, t in summaries if m == name),
+                                      end=max(t for m, t in summaries if m == name)) for name in last]
     return dict(map=name, map_source=source, map_candidates=candidates, areas=spans,
                 objectives=tasks,
                 days=extra.get("days") or [day for day,n in days.items() if n>=3],
