@@ -5,7 +5,8 @@ import SwiftUI
 
 struct ClipDetailView: View {
     @ObservedObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
+    let backTitle: String
+    let close: () -> Void
     @Environment(\.vaultAccent) private var accent
     @State private var player = AVPlayer()
     @State private var mutedTracks: Set<Int> = []
@@ -13,153 +14,164 @@ struct ClipDetailView: View {
     @State private var audioWarning = ""
     @State private var showingDetails = false
     @State private var currentTime = 0.0
+    @State private var isPlaying = false
+    @State private var isLoaded = false
+    @State private var readingTranscript = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var timeObserver: Any?
     @State private var playerLoadTask: Task<Void, Never>?
 
     var body: some View {
         Group {
             if let clip = model.selectedClip {
-                VStack(spacing: 0) {
-                    detailHeader(clip)
+                HStack(spacing: 0) {
+                    playerColumn(clip)
                     Divider()
-                    HSplitView {
-                        playerColumn(clip)
-                            .frame(minWidth: 560)
-                        VStack(spacing: 0) {
-                            Picker("Clip information", selection: $showingDetails) {
-                                Text("Transcript").tag(false)
-                                Text("Details").tag(true)
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.segmented)
-                            .padding(14)
-                            Divider()
-                            if showingDetails {
-                                detailsColumn(clip)
-                            } else {
-                                transcriptColumn(clip)
-                            }
-                        }
-                        .frame(minWidth: 300, idealWidth: 360, maxWidth: 430)
-                    }
+                    sideColumn(clip).frame(width: 320)
                 }
                 .onAppear { loadPlayer(for: clip) }
                 .onChange(of: clip.filepath) { _, _ in loadPlayer(for: clip) }
-            } else {
-                ProgressView("Loading clip…")
             }
         }
-        .frame(minWidth: 940, idealWidth: 1120, minHeight: 660, idealHeight: 760)
+        .background(VaultSurface.page)
         .onDisappear { stopObservingPlayer() }
-    }
-
-    private func detailHeader(_ clip: ClipRecord) -> some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(clip.title)
-                    .help(clip.filename)
-                    .font(.system(size: 18, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                HStack(spacing: 8) {
-                    Text(clip.game)
-                    Text("•")
-                    if clip.hudAvailable != nil {
-                        if !clip.mapName.isEmpty { Text(clip.mapLabel) }
-                        Text(clip.captureLabel)
-                    }
-                    Text(clip.durationLabel)
-                }
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button {
-                reveal(clip)
-            } label: {
-                Label("Show in Finder", systemImage: "folder")
-            }
-            Button {
-                model.export(clip)
-            } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
-            }
-            .buttonStyle(.borderedProminent)
-            Button("Done") { dismiss() }
-                .keyboardShortcut(.cancelAction)
-        }
-        .padding(.horizontal, 20)
-        .frame(height: 70)
     }
 
     private func playerColumn(_ clip: ClipRecord) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 8) {
+                    Button(action: close) { Label(backTitle, systemImage: "chevron.left") }
+                        .keyboardShortcut(.cancelAction)
+                        .help("Back to \(backTitle) (Esc)")
+                    Spacer()
+                    Button { reveal(clip) } label: { Label("Show in Finder", systemImage: "folder") }
+                    Button { model.export(clip) } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                        .keyboardShortcut("e", modifiers: .command)
+                        .help("Export the original file (⌘E)")
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(clip.displayTitle)
+                        .font(.vaultHeading(.largeTitle))
+                        .lineLimit(2)
+                        .help(clip.filename)
+                        .textSelection(.enabled)
+                    Text(subtitle(clip)).font(.callout).foregroundStyle(.secondary)
+                }
+
                 NativePlayerView(player: player)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(.black)
-                    .clipShape(RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius))
                     .overlay {
-                        RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius)
-                            .stroke(VaultMetrics.hairline)
+                        if !isLoaded { ClipThumbnail(path: clip.thumbnailPath).allowsHitTesting(false) }
                     }
-                    .accessibilityLabel("Video player for \(clip.title)")
+                    .clipShape(RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius, style: .continuous))
+                    .accessibilityLabel("Video player for \(clip.displayTitle)")
 
+                timeline(clip)
+                moments(clip)
                 audioControls(clip)
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Moments").font(.headline)
-                        Spacer()
-                        Text("\(formatTime(currentTime)) / \(formatTime(clip.duration))")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    MomentTimeline(
-                        duration: clip.duration,
-                        currentTime: currentTime,
-                        moments: clip.moments,
-                        seek: seek
-                    )
 
-                    if clip.moments.isEmpty {
-                        Text(clip.hudAvailable == false ? "HUD analysis unavailable. Check Tesseract and reindex." :
-                             clip.hudAvailable == nil ? "Reimport this clip to detect events." :
-                             "No supported event was detected in this clip.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 6)
-                    } else {
-                        LazyVStack(spacing: 8) {
-                            ForEach(clip.moments) { moment in
-                                MomentRow(
-                                    moment: moment,
-                                    active: currentTime >= moment.start && currentTime < moment.end,
-                                    seek: { seek(moment.start) }
-                                )
-                            }
-                        }
-                    }
+                // Clips indexed by older versions only have a written description.
+                if clip.hudAvailable == nil && !clip.summary.isEmpty {
+                    Text(clip.summary).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
+            }
+            .padding(28)
+        }
+    }
 
-                if !clip.summary.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("About this clip").font(.headline)
-                        Text(clip.summary)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+    private func subtitle(_ clip: ClipRecord) -> String {
+        let date = clip.recordedDate?.formatted(date: .long, time: .shortened) ?? "Date unknown"
+        return [clip.game, clip.mapLabel, date].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func timeline(_ clip: ClipRecord) -> some View {
+        VStack(spacing: 8) {
+            ScrubStrip(moments: clip.moments, duration: clip.duration, currentTime: currentTime, scrub: scrub)
+                .frame(height: 52)
+            HStack(spacing: 4) {
+                Text(formatTime(currentTime)).frame(width: 64, alignment: .leading)
+                Spacer()
+                transport("backward.end.fill", "Previous moment", "⌘←", .leftArrow, .command) { jump(-1, in: clip) }
+                    .disabled(clip.moments.isEmpty)
+                transport(isPlaying ? "pause.fill" : "play.fill", isPlaying ? "Pause" : "Play", "Space", .space, []) {
+                    isPlaying ? player.pause() : player.play()
+                }
+                transport("forward.end.fill", "Next moment", "⌘→", .rightArrow, .command) { jump(1, in: clip) }
+                    .disabled(clip.moments.isEmpty)
+                Spacer()
+                Text(formatTime(clip.duration)).frame(width: 64, alignment: .trailing)
+            }
+            .font(.callout.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func transport(
+        _ symbol: String, _ label: String, _ hint: String, _ key: KeyEquivalent,
+        _ modifiers: EventModifiers, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3).frame(width: 40, height: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(VaultCardButtonStyle())
+        .foregroundStyle(.primary)
+        .keyboardShortcut(key, modifiers: modifiers)
+        .help("\(label) (\(hint))")
+        .accessibilityLabel(label)
+    }
+
+    @ViewBuilder private func moments(_ clip: ClipRecord) -> some View {
+        if clip.moments.isEmpty {
+            Text(clip.hudAvailable == false ? "On-screen text couldn't be read. Check Tesseract, then import this clip again" :
+                 clip.hudAvailable == nil ? "Import this clip again to find its moments" :
+                 "No moments detected in this clip")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: 8)], spacing: 8) {
+                ForEach(clip.moments) { moment in
+                    MomentChip(moment: moment, active: currentTime >= moment.start && currentTime < moment.end) {
+                        seek(max(0, moment.start - 1.5))
                     }
                 }
             }
-            .padding(20)
         }
+    }
+
+    private func sideColumn(_ clip: ClipRecord) -> some View {
+        VStack(spacing: 0) {
+            Picker("Clip information", selection: $showingDetails) {
+                Text("Transcript").tag(false)
+                Text("Details").tag(true)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .padding(16)
+            if showingDetails { detailsColumn(clip) } else { transcriptColumn(clip) }
+        }
+        .background(VaultSurface.raised)
+    }
+
+    private func jump(_ direction: Int, in clip: ClipRecord) {
+        let starts = clip.moments.map { max(0, $0.start - 1.5) }.sorted()
+        let target = direction > 0 ? starts.first { $0 > currentTime + 0.25 } : starts.last { $0 < currentTime - 1 }
+        if let target { seek(target) } else if direction < 0 { seek(0) }
+    }
+
+    /// Move without changing whether the clip is playing.
+    private func scrub(_ seconds: Double) {
+        currentTime = seconds
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                    toleranceBefore: CMTime(value: 1, timescale: 20), toleranceAfter: CMTime(value: 1, timescale: 20))
     }
 
     private func detailsColumn(_ clip: ClipRecord) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 HStack {
-                    Text("Clip details").font(.title3.weight(.semibold))
                     Spacer()
                     Button {
                         let text = clip.propertyGroups.map { group in
@@ -179,15 +191,14 @@ struct ClipDetailView: View {
                         ForEach(clip.recorderMarkers + clip.landmarks, id: \.self) { mark in
                             Button { seek(mark.start) } label: {
                                 HStack {
-                                    Image(systemName: "play.fill").font(.caption2)
+                                    Image(systemName: "play.fill").font(.caption2).foregroundStyle(accent)
                                     Text(mark.name)
                                     Spacer()
-                                    Text(formatTime(mark.start)).monospacedDigit()
+                                    Text(formatTime(mark.start)).monospacedDigit().foregroundStyle(.secondary)
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .foregroundStyle(accent)
                         }
                     }
                 }
@@ -214,17 +225,6 @@ struct ClipDetailView: View {
 
     private func transcriptColumn(_ clip: ClipRecord) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Transcript")
-                    .font(.system(size: 19, weight: .semibold, design: .rounded))
-                Spacer()
-                if !clip.transcriptSegments.isEmpty {
-                    Text("\(clip.transcriptSegments.count) " + (clip.transcriptSegments.count == 1 ? "passage" : "passages"))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(20)
             if model.selectedDestination == .search, let match = clip.matchingPassage(model.searchText) {
                 Button { seek(match.start) } label: {
                     Label("Play matching phrase at " + formatTime(match.start), systemImage: "play.fill")
@@ -233,20 +233,22 @@ struct ClipDetailView: View {
                 .buttonStyle(.borderedProminent)
                 .padding(.horizontal, 16).padding(.bottom, 12)
             }
-            Divider()
 
+            ScrollViewReader { scroller in
             ScrollView {
                 if !clip.transcriptSegments.isEmpty {
-                    LazyVStack(alignment: .leading, spacing: 5) {
-                        ForEach(clip.transcriptSegments) { segment in
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(clip.transcriptSegments.enumerated()), id: \.element.id) { index, segment in
                             TranscriptRow(
                                 segment: segment,
+                                showsChannel: index == 0 || clip.transcriptSegments[index - 1].channel != segment.channel,
                                 active: currentTime >= segment.start && currentTime < segment.end,
                                 seek: { seek(segment.start) }
                             )
+                            .id(segment.id)
                         }
                     }
-                    .padding(14)
+                    .padding(.horizontal, 8).padding(.bottom, 16)
                 } else if !clip.transcript.isEmpty {
                     Text(clip.transcript)
                         .font(.body)
@@ -266,14 +268,21 @@ struct ClipDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 300)
                 }
             }
+            // Follow playback, but never pull the page away from someone reading it.
+            .onHover { readingTranscript = $0 }
+            .onChange(of: clip.transcriptSegments.last { $0.start <= currentTime }?.id) { _, line in
+                guard let line, !readingTranscript else { return }
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
+                    scroller.scrollTo(line, anchor: .center)
+                }
+            }
+            }
         }
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.42))
     }
 
     private func audioControls(_ clip: ClipRecord) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Text("Audio").font(.headline)
                 ForEach(audioIDs.indices, id: \.self) { index in
                     let label = clip.audioTracks.indices.contains(index) ? clip.audioTracks[index] : "Track \(index + 1)"
                     let muted = mutedTracks.contains(index)
@@ -291,8 +300,8 @@ struct ClipDetailView: View {
             }
             if !audioWarning.isEmpty {
                 Text(audioWarning).font(.caption).foregroundStyle(.orange)
-            } else if clip.hudAvailable != nil && audioIDs.count < 3 {
-                Text("Source contains \(audioIDs.count) audio track(s). Separate game, chat and mic audio require three tracks.")
+            } else if clip.hudAvailable != nil && (1...2).contains(audioIDs.count) {
+                Text(audioIDs.count == 1 ? "This clip has one mixed audio track" : "This clip has \(audioIDs.count) audio tracks")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -303,6 +312,7 @@ struct ClipDetailView: View {
         guard !clip.filepath.isEmpty else { return }
 
         let url = URL(fileURLWithPath: clip.filepath)
+        isLoaded = false
         mutedTracks = []
         audioIDs = []
         audioWarning = ""
@@ -323,12 +333,14 @@ struct ClipDetailView: View {
             guard !Task.isCancelled else { return }
 
             player.replaceCurrentItem(with: item)
+            isLoaded = true
             if let start = clip.matchStart {
                 seek(max(0, start - 1.5))
             }
             let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
             timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
                 currentTime = time.seconds.isFinite ? time.seconds : 0
+                isPlaying = player.timeControlStatus != .paused
             }
         }
     }
@@ -432,76 +444,73 @@ private struct NativePlayerView: NSViewRepresentable {
     }
 }
 
-private struct MomentTimeline: View {
+/// The clip's moment strip as its timeline. Press or drag anywhere to move.
+private struct ScrubStrip: View {
+    let moments: [ClipMoment]
     let duration: Double
     let currentTime: Double
-    let moments: [ClipMoment]
-    let seek: (Double) -> Void
-    @Environment(\.vaultAccent) private var accent
+    let scrub: (Double) -> Void
 
     var body: some View {
         GeometryReader { proxy in
-            let width = proxy.size.width
             let progress = duration > 0 ? min(max(currentTime / duration, 0), 1) : 0
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.09)).frame(height: 5)
-                Capsule().fill(accent).frame(width: width * progress, height: 5)
-                ForEach(moments) { moment in
-                    let position = duration > 0 ? min(max(moment.start / duration, 0), 1) : 0
-                    Button { seek(moment.start) } label: {
-                        Circle()
-                            .fill(accent)
-                            .frame(width: 10, height: 10)
-                            .overlay { Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 2) }
-                    }
-                    .buttonStyle(.plain)
-                    .position(x: width * position, y: proxy.size.height / 2)
-                    .help("\(formatTime(moment.start)) — \(moment.title)")
-                    .accessibilityLabel("Jump to \(moment.title) at \(formatTime(moment.start))")
+            MomentStrip(moments: moments, duration: duration, barWidth: 4, gap: 4)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(VaultSurface.ink).frame(width: 2)
+                        .offset(x: progress * (proxy.size.width - 2))
                 }
-            }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    guard duration > 0, proxy.size.width > 0 else { return }
+                    scrub(min(max(drag.location.x / proxy.size.width, 0), 1) * duration)
+                })
         }
-        .frame(height: 18)
+        .accessibilityElement()
+        .accessibilityLabel("Timeline")
+        .accessibilityValue("\(formatTime(currentTime)) of \(formatTime(duration))")
+        .accessibilityAdjustableAction { direction in
+            scrub(min(max(currentTime + (direction == .increment ? 5 : -5), 0), duration))
+        }
     }
 }
 
-private struct MomentRow: View {
+private struct MomentChip: View {
     let moment: ClipMoment
     let active: Bool
-    let seek: () -> Void
+    let play: () -> Void
     @Environment(\.vaultAccent) private var accent
+    @State private var hovering = false
+
+    private var mine: Bool { moment.scope == "player" }
+    private var color: Color {
+        mine ? (moment.kind == "death" ? VaultSurface.death : accent) : .primary.opacity(0.55)
+    }
 
     var body: some View {
-        Button(action: seek) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(formatTime(moment.start))
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(active ? accent : .secondary)
-                    .frame(width: 44, alignment: .leading)
-                Text(moment.title)
-                    .font(.callout.weight(active ? .semibold : .regular))
-                    .lineLimit(2)
-                Spacer()
-                if !moment.scope.isEmpty {
-                    Text(moment.scope == "player" ? "You" : "Match")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Image(systemName: "play.fill")
-                    .font(.caption2)
-                    .foregroundStyle(active ? accent : Color.secondary.opacity(0.55))
+        Button(action: play) {
+            HStack(spacing: 10) {
+                Capsule().fill(color).frame(width: 4, height: 20)
+                Text(moment.title).fontWeight(.medium).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(formatTime(moment.start)).monospacedDigit().foregroundStyle(.secondary)
             }
-            .padding(11)
-            .background(active ? accent.opacity(0.11) : VaultMetrics.subtleFill)
-            .clipShape(RoundedRectangle(cornerRadius: 9))
-            .overlay { RoundedRectangle(cornerRadius: 9).stroke(active ? accent.opacity(0.4) : VaultMetrics.hairline) }
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Color.primary.opacity(active ? 0.14 : hovering ? 0.09 : 0.045),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VaultCardButtonStyle())
+        .onHover { hovering = $0 }
+        .help(moment.scope.isEmpty ? moment.title : mine ? "Your moment" : "Match event")
+        .accessibilityLabel("\(moment.title) at \(formatTime(moment.start))" + (moment.scope.isEmpty ? "" : mine ? ", you" : ", match"))
     }
 }
 
 private struct TranscriptRow: View {
     let segment: TranscriptSegment
+    let showsChannel: Bool
     let active: Bool
     let seek: () -> Void
     @Environment(\.vaultAccent) private var accent
@@ -510,12 +519,14 @@ private struct TranscriptRow: View {
         Button(action: seek) {
             HStack(alignment: .top, spacing: 11) {
                 Text(formatTime(segment.start))
-                    .font(.caption2.monospacedDigit().weight(.medium))
-                    .foregroundStyle(active ? accent : .secondary)
+                    .font(.caption.monospacedDigit().weight(.medium))
+                    .foregroundStyle(active ? .primary : .secondary)
                     .frame(width: 38, alignment: .leading)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(segment.channel).font(.caption2.bold()).foregroundStyle(accent)
+                    if showsChannel && !segment.channel.isEmpty {
+                        Text(segment.channel).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
                     Text(segment.text)
                     .font(.callout)
                     .lineSpacing(3)
@@ -527,11 +538,6 @@ private struct TranscriptRow: View {
             .padding(.vertical, 9)
             .background(active ? accent.opacity(0.13) : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(alignment: .leading) {
-                if active {
-                    Capsule().fill(accent).frame(width: 3).padding(.vertical, 7)
-                }
-            }
         }
         .buttonStyle(.plain)
         .accessibilityHint("Seeks video to this passage")
