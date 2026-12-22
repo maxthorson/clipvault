@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
-from clipvault import games, hud
+from clipvault import activity, games, hud
 import json
 import shutil
 import struct
@@ -149,6 +149,7 @@ class IndexEngine:
         progress: Callable[[dict[str, Any]], None] | None = None,
         vision_chunk_size: int = VISION_CHUNK_SIZE,
         should_cancel: Callable[[], bool] | None = None,
+        log: Any = None,
     ):
         if vision_chunk_size < 1:
             raise ValueError("vision_chunk_size must be positive")
@@ -162,6 +163,7 @@ class IndexEngine:
         self.progress = progress or (lambda _event: None)
         self.vision_chunk_size = vision_chunk_size
         self.should_cancel = should_cancel or (lambda: False)
+        self.log = log
 
     def _check_cancel(self) -> None:
         if self.should_cancel():
@@ -185,15 +187,18 @@ class IndexEngine:
         clip_id = job["clip_id"]
         fingerprint = job["fingerprint"]
         work_dir = self.storage.data_dir / "temp" / f"job-{job_id}"
+        run = activity.Run(self.storage, job, self.log)
         try:
             if not source.exists():
                 self._transition_job(
                     job_id, JobState.UNAVAILABLE,
                     error_code="source_missing", error_message=str(source),
                 )
+                run.missing()
                 return self.storage.get_job(job_id)
 
             self._transition_job(job_id, JobState.PROBING, increment_attempt=True)
+            run.enter("probing")
             self._check_cancel()
             probe_artifact = self.storage.get_artifact(clip_id, "probe")
             if _artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, "media-v2:" + source.name):
@@ -204,6 +209,7 @@ class IndexEngine:
                     recording=probe_payload["recording"],
                 )
             else:
+                run.work()
                 probe = self.media.probe(source)
                 self.storage.put_artifact(
                     clip_id, "probe", fingerprint, SYSTEM_IDENTITY,
@@ -215,6 +221,7 @@ class IndexEngine:
             known_game = game_from_filename(job["filename"])
             frames = None
             if isinstance(self.media, FFmpegMedia):
+                run.enter("game")
                 suffix = f":{source.name}:{self.media.frame_width}"
                 version = games.VERSION + suffix
                 cached_game = self.storage.get_artifact(clip_id, "game-identification")
@@ -224,6 +231,7 @@ class IndexEngine:
                         or (earlier and games.settled(cached_game["payload"]))):
                     identification = cached_game["payload"]
                 else:
+                    run.work()
                     self._check_cancel()
                     self._transition_job(job_id, JobState.EXTRACTING_FRAMES)
                     frames = self.media.extract_frames(source, work_dir / "frames", probe.duration)
@@ -237,6 +245,7 @@ class IndexEngine:
                 known_game = identification["game"]
             elif known_game == "Unknown" and probe.recording.get("game"):
                 known_game = probe.recording["game"].title()
+            run.enter("vision")
             vision_checkpoint = _vision_checkpoint_version(
                 known_game,
                 self.vision_chunk_size,
@@ -259,6 +268,7 @@ class IndexEngine:
                     else:
                         segment_evidence.append(ClipEvidence())
             else:
+                run.work()
                 if frames is None:
                     self._transition_job(job_id, JobState.EXTRACTING_FRAMES)
                     frames = self.media.extract_frames(source, work_dir / "frames", probe.duration)
@@ -339,6 +349,7 @@ class IndexEngine:
                     prompt_version=vision_checkpoint,
                 )
 
+            run.enter("audio")
             transcript_artifact = self.storage.get_artifact(clip_id, "transcript")
             if (
                 _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity)
@@ -348,6 +359,7 @@ class IndexEngine:
                 transcript_text = str(transcript_artifact["payload"]["text"])
                 transcript_segments = transcript_artifact["payload"]["segments"]
             else:
+                run.work()
                 self._check_cancel()
                 self._transition_job(job_id, JobState.EXTRACTING_AUDIO)
                 audio_paths = self.media.extract_audio(source, work_dir / "audio", probe.audio_streams)
@@ -378,6 +390,7 @@ class IndexEngine:
                 )
 
             taxonomy_game = known_game if isinstance(self.media, FFmpegMedia) or known_game != "Unknown" else evidence.game
+            run.enter("synthesis")
             self._check_cancel()
             taxonomy_identity = ProviderIdentity(
                 "clipvault-taxonomy", self.taxonomy.decision_provider.identity
@@ -397,6 +410,7 @@ class IndexEngine:
             ):
                 taxonomy_payload = taxonomy_artifact["payload"]
             else:
+                run.work()
                 taxonomy_payload = self.taxonomy.classify(evidence, taxonomy_game).to_dict()
                 self.storage.register_taxonomy(self.taxonomy.version, self.taxonomy.definition())
                 self.storage.replace_tag_assignments(
@@ -462,6 +476,7 @@ class IndexEngine:
 
             facts = None
             if isinstance(self.media, FFmpegMedia):
+                run.enter("hud")
                 self._check_cancel()
                 previous = self.storage.get_artifact(clip_id, "hud")
                 segment_key = hashlib.sha256(json.dumps([
@@ -471,6 +486,7 @@ class IndexEngine:
                 if _artifact_matches(previous, fingerprint, SYSTEM_IDENTITY, hud_version):
                     facts = previous["payload"]
                 else:
+                    run.work()
                     facts = {"events": [], "map": "", "ocr": False}
                     if hud.ocr_path():
                         self.progress({"phase": "hud", "jobId": job_id})
@@ -483,6 +499,9 @@ class IndexEngine:
                             )
                         except (subprocess.SubprocessError, OSError) as error:
                             self.progress({"phase": "hudFailed", "message": str(error)})
+                            run.hud_failed(error)
+                    else:
+                        run.skip()
                     if facts["ocr"]:
                         self.storage.put_artifact(clip_id, "hud", fingerprint, SYSTEM_IDENTITY,
                                                   facts, prompt_version=hud_version)
@@ -490,6 +509,7 @@ class IndexEngine:
                 facts = hud.corroborate(facts, segment_evidence,
                                         self.vision_chunk_size * TIMELINE_SAMPLE_INTERVAL_SECONDS)
                 facts["game_source"] = identification["source"]
+            run.enter("synthesis")
             synthesis_checkpoint = _synthesis_checkpoint_version(
                 self.vision.identity,
                 self.transcription.identity,
@@ -505,6 +525,7 @@ class IndexEngine:
             ):
                 metadata = synthesis_artifact["payload"]
             else:
+                run.work()
                 self._check_cancel()
                 self._transition_job(job_id, JobState.SYNTHESIZING)
                 if not thumbnail.exists():
@@ -520,6 +541,7 @@ class IndexEngine:
                     prompt_version=synthesis_checkpoint,
                 )
 
+            run.enter("embedding")
             self._check_cancel()
             self._transition_job(job_id, JobState.EMBEDDING)
             embedding_artifact = self.storage.get_artifact(clip_id, "embedding")
@@ -529,6 +551,7 @@ class IndexEngine:
                 dimension = int(embedding_artifact["dimension"])
                 vector = list(struct.unpack(f"<{dimension}f", embedding_artifact["vector"]))
             else:
+                run.work()
                 document = str(metadata["summary"])
                 if facts is not None and transcript_text:
                     document += " Spoken: " + transcript_text
@@ -542,17 +565,21 @@ class IndexEngine:
                 )
             self.storage.complete_clip(clip_id, metadata, vector)
             self._transition_job(job_id, JobState.COMPLETE)
+            run.complete(metadata)
             return self.storage.get_job(job_id)
         except IndexingCancelled:
             self._transition_job(job_id, JobState.CANCELLED)
+            run.cancelled()
             return self.storage.get_job(job_id)
         except Exception as error:
             self._transition_job(
                 job_id, JobState.FAILED_RETRYABLE,
                 error_code=type(error).__name__, error_message=str(error),
             )
+            run.failed(error)
             return self.storage.get_job(job_id)
         finally:
+            run.close()
             if work_dir.exists():
                 shutil.rmtree(work_dir, ignore_errors=True)
 

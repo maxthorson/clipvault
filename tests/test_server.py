@@ -19,7 +19,7 @@ def test_handshake_and_game_gate(tmp_path: Path):
     backend = Backend(Storage(tmp_path / "data"), fake_provider_factory)
     result = backend.dispatch("handshake", {"protocolVersion": PROTOCOL_VERSION})
     assert result["protocolVersion"] == PROTOCOL_VERSION
-    assert result["schemaVersion"] == 4
+    assert result["schemaVersion"] == 5
     backend.dispatch("setGameActivity", {"active": True})
     assert backend.dispatch("processQueueNow", {}) == {"started": False, "reason": "game_running"}
 
@@ -126,7 +126,7 @@ def test_folder_protocol_and_library_stats(tmp_path: Path):
     assert backend.dispatch("assignClipToFolder", {
         "clipId": clip_id, "folderId": folder["id"],
     })["assigned"] is True
-    assert backend.dispatch("listFolders", {})[0]["clip_count"] == 1
+    assert backend.dispatch("listFolders", {})[1]["clip_count"] == 1
     assert backend.dispatch("listClips", {"folderId": folder["id"]})[0]["id"] == clip_id
     assert backend.dispatch("getLibraryStats", {})["clipCount"] == 1
 

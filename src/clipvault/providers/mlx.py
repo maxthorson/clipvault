@@ -2,15 +2,31 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 import threading
+import time
 from pathlib import Path
 
 from clipvault.domain import ClipEvidence, EmbeddingBatch, ProviderIdentity, Transcript
+from clipvault.providers.base import no_event
 
 
 VISION_MODEL = "mlx-community/Qwen2.5-VL-7B-Instruct-4bit"
 WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 EMBEDDING_MODEL = "bge-small"
+
+
+class _Reporting:
+    on_event = staticmethod(no_event)
+
+    def _report(self, kind: str, **facts) -> None:
+        try:
+            if kind == "loaded":
+                measure = getattr(sys.modules.get("mlx.core"), "get_active_memory", None)
+                facts["memory"] = measure() if measure else None
+            self.on_event(kind, **facts)
+        except Exception:
+            pass  # A report must never disturb the model that made it.
 
 
 def _ensure_batch_encode_plus(tokenizer) -> None:
@@ -83,7 +99,7 @@ def _json_object(text: str) -> dict:
     raise ValueError("vision model did not return a valid JSON object")
 
 
-class MLXVisionProvider:
+class MLXVisionProvider(_Reporting):
     identity = ProviderIdentity("mlx-vlm", VISION_MODEL, quantization="4bit")
 
     def __init__(self, model_path: str | Path, *, max_tokens: int = 320):
@@ -110,8 +126,10 @@ class MLXVisionProvider:
             from mlx_vlm import load
             from mlx_vlm.utils import load_config
 
+            began = time.monotonic()
             self._model, self._processor = load(self._model_path)
             self._config = load_config(self._model_path)
+        self._report("loaded", model=VISION_MODEL, seconds=time.monotonic() - began)
 
     @property
     def is_loaded(self) -> bool:
@@ -122,9 +140,12 @@ class MLXVisionProvider:
 
     def unload(self) -> None:
         with self._load_lock:
+            loaded = self._model is not None
             self._model = None
             self._processor = None
             self._config = None
+        if loaded:
+            self._report("unloaded", model=VISION_MODEL)
 
     def analyze(self, images: list[Path], prompt: str) -> ClipEvidence:
         from mlx_vlm import generate
@@ -182,6 +203,7 @@ class MLXVisionProvider:
                 })
                 continue
         self.last_diagnostics = tuple(diagnostics)
+        self._report_output(diagnostics)
         if parsed is None:
             # A single malformed segment must not discard an otherwise healthy
             # full-timeline run. Preserve the diagnostic, but abstain from
@@ -199,8 +221,19 @@ class MLXVisionProvider:
             raw=text,
         )
 
+    def _report_output(self, diagnostics: list[dict]) -> None:
+        last = diagnostics[-1]
+        tokens = last["generation_tokens"]
+        cut = last["finish_reason"] == "length" or (
+            isinstance(tokens, int) and tokens >= getattr(self, "max_tokens", 320))
+        kind = ("ignored" if not last["valid"] else "truncated" if cut
+                else "repaired" if len(diagnostics) > 1 else "")
+        if kind:
+            self._report(kind, model=VISION_MODEL, attempts=len(diagnostics), tokens=tokens,
+                         characters=last["characters"], finish=last["finish_reason"])
 
-class MLXTranscriptionProvider:
+
+class MLXTranscriptionProvider(_Reporting):
     identity = ProviderIdentity("mlx-whisper", WHISPER_MODEL)
 
     def __init__(self, model_path: str | Path):
@@ -215,8 +248,11 @@ class MLXTranscriptionProvider:
         import mlx.core as mx
         from mlx_whisper.transcribe import ModelHolder
 
+        began, loaded = time.monotonic(), self._loaded
         ModelHolder.get_model(self._model_path, mx.float16)
         self._loaded = True
+        if not loaded:
+            self._report("loaded", model=WHISPER_MODEL, seconds=time.monotonic() - began)
 
     def unload(self) -> None:
         if not self._loaded:
@@ -227,6 +263,7 @@ class MLXTranscriptionProvider:
             ModelHolder.model = None
             ModelHolder.model_path = None
         self._loaded = False
+        self._report("unloaded", model=WHISPER_MODEL)
 
     def transcribe(self, audio: Path, language: str = "en") -> Transcript:
         import mlx_whisper
@@ -258,7 +295,7 @@ def _unit(values):
     return [x / norm for x in values]
 
 
-class MLXEmbeddingProvider:
+class MLXEmbeddingProvider(_Reporting):
     identity = ProviderIdentity("mlx-embedding-models", EMBEDDING_MODEL, "bge-window480-v2")
 
     def __init__(self, model_path: str | Path):
@@ -274,10 +311,12 @@ class MLXEmbeddingProvider:
                 return
             from mlx_embedding_models.embedding import EmbeddingModel
 
+            began = time.monotonic()
             self._model = EmbeddingModel.from_pretrained(self._model_path)
             # mlx-embedding-models 0.0.11 still calls the Transformers 4.x
             # compatibility name, which was removed in Transformers 5.
             _ensure_batch_encode_plus(self._model.tokenizer)
+        self._report("loaded", model=EMBEDDING_MODEL, seconds=time.monotonic() - began)
 
     @property
     def is_loaded(self) -> bool:
@@ -288,7 +327,9 @@ class MLXEmbeddingProvider:
 
     def unload(self) -> None:
         with self._load_lock:
-            self._model = None
+            loaded, self._model = self._model is not None, None
+        if loaded:
+            self._report("unloaded", model=EMBEDDING_MODEL)
 
     def embed(self, texts: list[str]) -> EmbeddingBatch:
         self._ensure_loaded()

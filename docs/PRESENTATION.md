@@ -39,6 +39,20 @@ files and export names are unchanged.
 - Put speech in quotes. Try `chat:"nice try"` or `voice:"nice try"` to limit
   the search to one channel.
 
+## Folders, activity and logs
+
+- Favorite a clip to add it to Favorites, which always comes first. Your own
+  folders can have an icon and a color.
+- Generate folders makes one for each game with at least three finished clips,
+  and for Wins, Aces and clutches, and Multikills when two or more clips match.
+  They fill themselves as clips are indexed. You can rename or delete them, and
+  generating again adds only what is missing. Clips cannot be filed in them by hand.
+- Wins needs a won match or a first place. A round win does not count.
+- Activity shows each step of a clip, how long it took, what was found and what
+  to do if something went wrong. Clips indexed earlier have no times.
+- Logs explain problems with models, files and drives, and what to do next. They
+  name files but leave out speech, on-screen text and folder locations.
+
 ## How titles and moments work
 
 The game identifier scores the parts of the picture that hold still, which is

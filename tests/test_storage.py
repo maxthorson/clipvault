@@ -88,7 +88,7 @@ def test_taxonomy_schema_preserves_quarantined_proposals_and_support(tmp_path: P
     with storage.connect() as connection:
         schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
         saved = dict(connection.execute("SELECT * FROM tag_proposals").fetchone())
-    assert schema_version == 4
+    assert schema_version == 5
     assert assignments[0]["tag_path"] == "event/exploration"
     assert assignments[0]["evidence"] == ["scene:exploration"]
     assert saved["state"] == "proposed"
@@ -117,7 +117,7 @@ def test_version_one_database_migrates_to_taxonomy_schema(tmp_path: Path):
             row[0]
             for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
-    assert version == 4
+    assert version == 5
     assert {
         "taxonomy_versions", "tag_assignments", "tag_proposals",
         "folders", "clip_folders",
@@ -139,7 +139,7 @@ def test_folders_organize_clips_without_changing_source_records(tmp_path: Path):
     storage.assign_clip_to_folder(first_id, folder["id"])
     storage.assign_clip_to_folder(first_id, folder["id"])
 
-    assert storage.list_folders()[0]["clip_count"] == 1
+    assert storage.list_folders()[1]["clip_count"] == 1
     assert [row["id"] for row in storage.list_clips(folder_id=folder["id"])] == [first_id]
     assert {row["id"] for row in storage.list_clips()} == {first_id, second_id}
 
@@ -148,7 +148,7 @@ def test_folders_organize_clips_without_changing_source_records(tmp_path: Path):
     storage.remove_clip_from_folder(first_id, folder["id"])
     assert storage.list_clips(folder_id=folder["id"]) == []
     storage.delete_folder(folder["id"])
-    assert storage.list_folders() == []
+    assert [row["kind"] for row in storage.list_folders()] == ["favorites"]
 
 
 def test_unchanged_scan_preserves_clip_recency(tmp_path):
