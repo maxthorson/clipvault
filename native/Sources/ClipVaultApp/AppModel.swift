@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     @Published var isIndexing = false
     @Published var indexProgress: Double?
     @Published var indexingDetail = ""
+    @Published private(set) var scan = ScanProgress()
     @Published var modelStatuses: [ModelStatusRecord] = []
     @Published var modelDownloadStatus = ""
     @Published var isDownloadingModels = false
@@ -318,7 +319,9 @@ final class AppModel: ObservableObject {
     private func receiveIndexProgress(_ payload: [String: Any]) {
         isIndexing = true
         let phase = payload["phase"] as? String ?? ""
+        let job = (payload["jobId"] as? NSNumber)?.intValue ?? 0
         if phase == "hud" {
+            scan.update(job: job, stage: "hud")
             indexProgress = nil
             indexingDetail = "Reading event banners and map labels…"
             return
@@ -327,10 +330,12 @@ final class AppModel: ObservableObject {
             let completed = (payload["completed"] as? NSNumber)?.intValue ?? 0
             let total = (payload["total"] as? NSNumber)?.intValue ?? 0
             indexProgress = total > 0 ? Double(completed) / Double(total) : nil
+            scan.update(job: job, stage: phase, segment: indexProgress)
             indexingDetail = "Analyzing video — segment \(completed) of \(total)"
             return
         }
         guard phase == "jobStage", let state = payload["state"] as? String else { return }
+        scan.update(job: job, stage: state)
         refreshJobs()
         if state == "complete" {
             refreshLibraryStats()
@@ -359,6 +364,7 @@ final class AppModel: ObservableObject {
             isIndexing = true
             indexProgress = nil
             let count = (payload["count"] as? NSNumber)?.intValue ?? 0
+            scan.begin(total: count)
             indexingDetail = count == 1 ? "Preparing 1 clip…" : "Preparing \(count) clips…"
         case "finished":
             isIndexing = false
@@ -425,6 +431,7 @@ final class AppModel: ObservableObject {
         guard !isGameRunning else { status = "Indexing waits until the game closes"; return }
         batchNotice = ""
         isIndexing = true
+        scan = ScanProgress()
         indexProgress = nil
         indexingDetail = "Scanning for new clips…"
         status = "Scanning…"
@@ -477,6 +484,7 @@ final class AppModel: ObservableObject {
         let paths = panel.urls.map(\.path)
         batchNotice = ""
         isIndexing = true
+        scan = ScanProgress()
         indexProgress = nil
         indexingDetail = paths.count == 1
             ? "Preparing selected clip…"
@@ -683,6 +691,7 @@ final class AppModel: ObservableObject {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let date = formatter.date(from: lastScanAt) ?? ISO8601DateFormatter().date(from: lastScanAt)
         guard let date else { return "Last scan recorded" }
+        if abs(date.timeIntervalSinceNow) < 60 { return "Scanned just now" }
         let relative = RelativeDateTimeFormatter()
         relative.unitsStyle = .abbreviated
         return "Scanned \(relative.localizedString(for: date, relativeTo: Date()))"
