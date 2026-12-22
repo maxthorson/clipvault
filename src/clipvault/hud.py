@@ -9,9 +9,9 @@ import subprocess
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-from clipvault import games, minimap, places, player_events
+from clipvault import games, minimap, places, player_events, screen
 
-VERSION = "hud-5-round-results"
+VERSION = "hud-6-game-context"
 MAPS = places.MAPS
 # Only literal announcement lines, never arbitrary substring hits.
 BANNERS = {
@@ -110,6 +110,7 @@ def _observe(frame, game):
         image = im.convert("RGB").resize((1920, 1080))
     def white(rect):
         return image.crop(rect).convert("L").point(lambda p: 0 if p > 193 else 255)
+    context = screen.observe(image, game, _read)
     if games.family(game) == "racing":
         lines = _read(image.crop((650, 20, 1270, 230)))
         clock = " ".join(_read(image.crop((0, 0, 535, 230))))
@@ -122,7 +123,7 @@ def _observe(frame, game):
         lines.extend(result)
         if any("finished" in line.lower() for line in result):
             lines.extend(_read(image.crop((570, 315, 1350, 390))))
-        return lines, {}, None
+        return lines, context, None
     lines = _read(white((740, 73, 1180, 272)))
     lines.extend(_read(white((695, 90, 1180, 218)), 7))
     if game == "valorant":
@@ -132,7 +133,7 @@ def _observe(frame, game):
         # The large center banner is taller than the shared crops, which cut
         # its letters in half. Read its main line alone, without the subtitle.
         lines.extend(_read(white((800, 150, 1120, 260)).resize((640, 220)), 7))
-        return lines, player_events.valorant(image), location
+        return lines, {**player_events.valorant(image), **context}, location
     if game == "fortnite":
         if _fortnite_elimination(image):
             lines.append("you eliminated")
@@ -148,7 +149,7 @@ def _observe(frame, game):
     lines.extend(_read(image.crop((325, 190, 1595, 934)), 11))
     if game == "marvel rivals":
         lines.append(" ".join(_read(image.crop((470, 410, 1450, 666)))))
-    return lines, {}, None
+    return lines, context, None
 
 
 def collect(frames, game, check_cancel=lambda: None):
@@ -300,7 +301,7 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
             segment = segments[index]
             if game not in MAPS and family in {"general", "shooter", "arena"} and game != "fortnite":
                 for place in set(map(normalize, segment.locations)):
-                    if (place in lines and place not in {normalize(n) for n in MAPS.get(game, ())}
+                    if (place in lines and places.titled(game, place, segments)
                             and re.fullmatch(r"[a-z][a-z0-9 '-]{2,30}", place)
                             and not classify(place) and place != normalize(game)
                             and place not in {"unknown", "spawn", "map", "lobby", "menu", "mid"}):
@@ -324,7 +325,7 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
     if game not in MAPS and not context["map"] and (name := _confirmed(names)):
         context.update(map=name, map_source="HUD")
     return {"events": _resolve(events), **context,
-            "race_name": _confirmed(races), "target": _confirmed(targets),
+            "race_name": _confirmed(races) or context["race_name"], "target": _confirmed(targets),
             "ocr": True, "observations": observations, "game": game}
 
 
