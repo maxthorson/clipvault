@@ -98,6 +98,10 @@ can remove them. The packaged configuration omits those optional dependencies.
   Unfamiliar games have a narrower set of supported announcements.
 - The mark is drawn in code by `VaultMark.swift`. After changing it run
   `bash tools/build_app_icon.sh` to redraw `native/Resources/Clipvault.icns`.
+- `Playback.swift` owns the open clip's player. Send every control through it.
+  It keeps one seek in flight and shows the requested time meanwhile.
+  `PlaybackTests` run it against a real movie. The system controls appear only
+  in full screen.
 - Valorant round results come from a dedicated banner crop. If OCR misses it,
   the vision reading counts only with the banner's subtitle or the same outcome
   in the next frame group. These are match events, never personal ones. After a
