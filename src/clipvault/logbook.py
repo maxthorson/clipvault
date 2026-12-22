@@ -21,7 +21,7 @@ ACTIONS = ("", "retryClip", "openClip", "downloadModels", "chooseFolder", "resca
 KEEP = 5000
 FIELDS = "id,at,level,source,code,message,detail,clip_id,filename,action,count"
 
-_PATH = re.compile(r"(?<![\w/.~])~?/(?=[^/\s])(?:[^/\n'\"]+/)+[^\s/'\"]*(?:(?: [^\s/'\"]+)*\.\w{2,4}\b)?")
+_PATH = re.compile(r"(?<![\w/.~])~?/(?=[^/\s])(?:(?:[^/\n'\"]|(?<=\w)'(?=\w))+/)+(?:[^\s/'\"]|(?<=\w)'(?=\w))*(?:(?: [^\s/'\"]+)*\.\w{2,4}\b)?")
 QUOTED = re.compile(r"(?<!\w)(?:'([^'\n]*)'|\"([^\"\n]*)\")(?!\w)")
 _PRIVATE_KEYS = {"text", "onscreen_text", "characters", "notable", "scene", "action", "raw", "detail"}
 
@@ -41,7 +41,7 @@ def _short(path):
 
 def redact(text, clip=None, private=()):
     """Keep the technical facts and drop where files live and what was said."""
-    text = str(text)
+    text = re.sub(r"\bfile://(?=/)", "", str(text))
     source = str((clip or {}).get("filepath") or "")
     if source:
         text = text.replace(source, clip["filename"])
@@ -105,10 +105,11 @@ def describe(error, *, trace=False):
     stderr = getattr(error.__cause__, "stderr", None) or b""
     if isinstance(stderr, bytes):
         stderr = stderr.decode("utf-8", "replace")
-    lines += [f"Tool output: {line}" for line in stderr.strip().splitlines()[-2:]]
+    # The first lines name the cause. Later ones only repeat that it failed.
+    lines += [f"Tool output: {re.sub(r' @ 0x[0-9a-f]+', '', line)}" for line in stderr.strip().splitlines()[:2]]
     if trace:
         stack = "".join(traceback.format_exception(error)).strip().splitlines()
-        lines += stack[-15:]
+        lines += [line for line in stack if line.strip(" ~^")][-15:]
     return "\n".join(lines)
 
 

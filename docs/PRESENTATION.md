@@ -48,6 +48,8 @@ files and export names are unchanged.
   They fill themselves as clips are indexed. You can rename or delete them, and
   generating again adds only what is missing. Clips cannot be filed in them by hand.
 - Wins needs a won match or a first place. A round win does not count.
+- The number beside a folder counts finished clips. A clip you favorite while it
+  is still waiting appears there once it is indexed.
 - Activity shows each step of a clip, how long it took, what was found and what
   to do if something went wrong. Clips indexed earlier have no times.
 - Logs explain problems with models, files and drives, and what to do next. They

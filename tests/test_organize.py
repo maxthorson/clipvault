@@ -1,5 +1,8 @@
 import json
+import os
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -77,7 +80,7 @@ def test_every_older_database_migrates_without_losing_rows(tmp_path, monkeypatch
     assert [f["kind"] for f in folders].count("favorites") == 1 and folders[0]["kind"] == "favorites"
     if version >= 3:
         # A folder the user called favorites becomes the built-in one and keeps its name.
-        assert [(f["id"], f["name"], f["clip_count"]) for f in folders] == [(5, "favorites", 1), (6, "Funny", 2)]
+        assert [(f["id"], f["name"], f["clip_count"]) for f in folders] == [(5, "favorites", 1), (6, "Funny", 1)]
         assert folders[1]["icon"] == "folder" and folders[1]["color"] == ""
         assert storage.list_clips()[0]["favorite"] is True
     else:
@@ -97,6 +100,82 @@ def test_failed_migration_step_changes_nothing(tmp_path, monkeypatch):
         assert "icon" not in [row[1] for row in db.execute("PRAGMA table_info(folders)")]
         assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='runs'").fetchone()
     assert Storage(tmp_path / "data").list_folders()[0]["clip_count"] == 1
+
+
+def test_a_migration_another_engine_finished_is_not_repeated(tmp_path, monkeypatch):
+    path = old_database(tmp_path / "data", 3, monkeypatch)
+    real = Storage._step
+
+    def beaten(db, script):
+        # The other engine opens the same library after this one read its version.
+        monkeypatch.setattr(Storage, "_step", staticmethod(real))
+        Storage(tmp_path / "data")
+        real(db, script)
+
+    monkeypatch.setattr(Storage, "_step", staticmethod(beaten))
+    assert [f["name"] for f in Storage(tmp_path / "data").list_folders()] == ["favorites", "Funny"]
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+
+
+def test_an_engine_killed_during_a_migration_leaves_the_old_library(tmp_path, monkeypatch):
+    old_database(tmp_path / "data", 4, monkeypatch)
+    code = """import os,sqlite3,sys
+from pathlib import Path
+from clipvault import storage
+class Dies(storage._ClosingConnection):
+    def execute(self, sql, *args):
+        if 'CREATE TABLE IF NOT EXISTS logs' in sql: os._exit(9)
+        return super().execute(sql, *args)
+storage._ClosingConnection = Dies
+storage.Storage(Path(sys.argv[1]))"""
+    source = {**os.environ, "PYTHONPATH": str(Path(organize.__file__).parents[1])}
+    assert subprocess.run([sys.executable, "-c", code, str(tmp_path / "data")], env=source).returncode == 9
+    with sqlite3.connect(tmp_path / "data" / "clipvault.sqlite3") as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+    folders = Storage(tmp_path / "data").list_folders()
+    assert [(f["name"], f["clip_count"]) for f in folders] == [("favorites", 1), ("Funny", 1)]
+
+
+def test_a_count_matches_what_the_folder_shows(backend):
+    waiting = add_clip(backend.storage, "new.mp4", done=False)
+    folder = backend.dispatch("createFolder", {"name": "Mine"})
+    backend.dispatch("assignClipToFolder", {"clipId": waiting, "folderId": folder["id"]})
+    backend.dispatch("setFavorite", {"clipId": waiting, "favorite": True})
+    assert backend.dispatch("listJobs", {})[0]["favorite"] is True
+    for row in backend.dispatch("listFolders", {}):
+        assert row["clip_count"] == len(backend.dispatch("listClips", {"folderId": row["id"]})) == 0
+    job = backend.dispatch("listJobs", {})[0]["id"]
+    backend.storage.transition_job(job, JobState.COMPLETE)
+    assert [row["clip_count"] for row in backend.dispatch("listFolders", {})] == [1, 1]
+
+
+def test_folder_names_are_shown_as_typed_or_refused(backend):
+    for typed, shown in (("  Best\n of\t2026 ", "Best of 2026"), ("a\x00b", "ab"), ("👨\u200d👩\u200d👧 Clips", "👨\u200d👩\u200d👧 Clips"),
+                         ("half \ud83d emoji", "half  emoji"), ("'; DROP TABLE folders;--", "'; DROP TABLE folders;--")):
+        assert backend.dispatch("createFolder", {"name": typed})["name"] == shown
+    for name in ("", " \n", "\u200b", "\ud800", None):
+        with pytest.raises(ValueError, match="cannot be empty"):
+            backend.dispatch("createFolder", {"name": name})
+
+
+def test_undo_ignores_anything_that_is_not_an_automatic_folder(backend):
+    for i in range(3):
+        add_clip(backend.storage, f"{i}.mp4", "PEAK")
+    mine = backend.dispatch("createFolder", {"name": "Mine"})["id"]
+    made = [f["id"] for f in backend.dispatch("generateFolders", {})["created"]]
+    junk = [1, mine, 999, "abc", None, 1.5, 2**70, *made, *made]
+    assert backend.dispatch("removeAutoFolders", {"folderIds": junk}) == {"removed": 1}
+    assert backend.dispatch("removeAutoFolders", {}) == {"removed": 0}
+    assert names(backend.dispatch("listFolders", {})) == ["Favorites", "Mine"]
+
+
+@pytest.mark.parametrize("result,title,won", [("match", "Match victory", True), ("match", "Victory", True),
+                                              ("round", "Round won", False), ("round", "Victory", False)])
+def test_a_stated_result_decides_a_win(result, title, won):
+    for game in ("Valorant", "Overwatch"):
+        assert organize.match_won(event("victory", scope="match", title=title, result=result), game) is won
+        assert not organize.match_won(event("defeat", scope="match", title="Match defeat", result=result), game)
 
 
 def test_favorites_survive_reindexing_and_a_moved_file(backend, tmp_path):
