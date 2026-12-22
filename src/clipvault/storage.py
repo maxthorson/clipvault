@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import struct
+import unicodedata
+from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
-from clipvault import PIPELINE_VERSION, details
+from clipvault import PIPELINE_VERSION, activity, details, organize
 from clipvault.domain import JobState, ProviderIdentity
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
+FAVORITES = "(SELECT id FROM folders WHERE kind='favorites')"
 
 
 class _ClosingConnection(sqlite3.Connection):
@@ -21,6 +25,13 @@ class _ClosingConnection(sqlite3.Connection):
             return super().__exit__(exc_type, exc_value, traceback)
         finally:
             self.close()
+
+
+# A clip in one of these is being worked on right now, or was when the engine stopped.
+RUNNING_STATES = (
+    JobState.PROBING, JobState.EXTRACTING_FRAMES, JobState.ANALYZING_VISION, JobState.EXTRACTING_AUDIO,
+    JobState.TRANSCRIBING, JobState.SYNTHESIZING, JobState.EMBEDDING,
+)
 
 
 class Storage:
@@ -42,13 +53,23 @@ class Storage:
         connection.execute("PRAGMA synchronous=NORMAL")
         return connection
 
+    @staticmethod
+    def _step(connection: sqlite3.Connection, script: str) -> None:
+        """Apply one schema version completely, or not at all if another engine just did."""
+        target = int(re.search(r"user_version=(\d+)", script)[1])
+        connection.execute("BEGIN IMMEDIATE")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < target:
+            for statement in filter(str.strip, script.split(";")):
+                connection.execute(statement)
+        connection.commit()
+
     def migrate(self) -> None:
         with self.connect() as connection:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError(f"database schema {version} is newer than supported {SCHEMA_VERSION}")
             if version == 0:
-                connection.executescript("""
+                self._step(connection, """
                     CREATE TABLE settings (
                         key TEXT PRIMARY KEY,
                         value_json TEXT NOT NULL
@@ -112,7 +133,7 @@ class Storage:
                 """)
                 version = 1
             if version == 1:
-                connection.executescript("""
+                self._step(connection, """
                     CREATE TABLE taxonomy_versions (
                         version TEXT PRIMARY KEY,
                         definition_json TEXT NOT NULL,
@@ -155,7 +176,7 @@ class Storage:
                 """)
                 version = 2
             if version == 2:
-                connection.executescript("""
+                self._step(connection, """
                     CREATE TABLE folders (
                         id INTEGER PRIMARY KEY,
                         name TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -175,12 +196,56 @@ class Storage:
 
                 version = 3
             if version == 3:
-                connection.executescript("""
+                self._step(connection, """
                     CREATE TABLE IF NOT EXISTS highlights (
                         clip_id INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
                         facts TEXT NOT NULL
                     );
                     PRAGMA user_version=4;
+                """)
+                version = 4
+            if version == 4:
+                self._step(connection, """
+                    ALTER TABLE folders ADD COLUMN icon TEXT NOT NULL DEFAULT 'folder';
+                    ALTER TABLE folders ADD COLUMN color TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE folders ADD COLUMN kind TEXT NOT NULL DEFAULT 'manual';
+                    ALTER TABLE folders ADD COLUMN rule TEXT NOT NULL DEFAULT '';
+                    UPDATE folders SET kind='favorites',icon='star',color='amber',position=-1
+                        WHERE name='Favorites';
+                    INSERT INTO folders(name,position,icon,color,kind)
+                        SELECT 'Favorites',-1,'star','amber','favorites'
+                        WHERE NOT EXISTS(SELECT 1 FROM folders WHERE kind='favorites');
+                    CREATE UNIQUE INDEX folders_rule_index ON folders(rule) WHERE rule<>'';
+                    CREATE UNIQUE INDEX folders_favorites_index ON folders(kind) WHERE kind='favorites';
+                    CREATE TABLE IF NOT EXISTS runs (
+                        id INTEGER PRIMARY KEY,
+                        clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+                        started_at TEXT NOT NULL,
+                        finished_at TEXT,
+                        seconds REAL,
+                        outcome TEXT NOT NULL DEFAULT 'running',
+                        problem TEXT NOT NULL DEFAULT '',
+                        stages TEXT NOT NULL DEFAULT '{}'
+                    );
+                    CREATE INDEX IF NOT EXISTS runs_clip_index ON runs(clip_id,id);
+                    CREATE TABLE IF NOT EXISTS logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        at TEXT NOT NULL,
+                        level TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        code TEXT NOT NULL,
+                        message TEXT NOT NULL,
+                        detail TEXT NOT NULL DEFAULT '',
+                        clip_id INTEGER,
+                        filename TEXT NOT NULL DEFAULT '',
+                        action TEXT NOT NULL DEFAULT '',
+                        count INTEGER NOT NULL DEFAULT 1,
+                        batch TEXT NOT NULL DEFAULT ''
+                    );
+                    CREATE INDEX IF NOT EXISTS logs_repeat_index ON logs(batch,code);
+                    CREATE INDEX IF NOT EXISTS logs_clip_index ON logs(clip_id,at);
+                    CREATE INDEX IF NOT EXISTS logs_time_index ON logs(at,id);
+                    PRAGMA user_version=5;
                 """)
 
     def with_highlights(self, rows: list[dict]) -> list[dict]:
@@ -196,6 +261,10 @@ class Storage:
                     f"SELECT clip_id,facts FROM highlights WHERE clip_id IN ({params})", batch
                 ):
                     keyed[clip_id].update(json.loads(facts))
+            favorites = {row[0] for row in db.execute(
+                f"SELECT clip_id FROM clip_folders WHERE folder_id={FAVORITES}")}
+        for clip_id, row in keyed.items():
+            row["favorite"] = clip_id in favorites
         return rows
 
     def indexed_facts(self):
@@ -206,18 +275,13 @@ class Storage:
             """)]
 
     def recover_interrupted_jobs(self) -> int:
-        interrupted = (
-            JobState.PROBING,
-            JobState.EXTRACTING_FRAMES,
-            JobState.ANALYZING_VISION,
-            JobState.EXTRACTING_AUDIO,
-            JobState.TRANSCRIBING,
-            JobState.SYNTHESIZING,
-            JobState.EMBEDDING,
-        )
-        values = [state.value for state in interrupted]
+        values = [state.value for state in RUNNING_STATES]
         placeholders = ",".join("?" for _ in values)
         with self.connect() as connection:
+            self.recovered = [dict(row) for row in connection.execute(
+                f"""SELECT c.id,c.filename,c.filepath FROM jobs j JOIN clips c ON c.id=j.clip_id
+                WHERE j.state IN ({placeholders}) ORDER BY j.id""", values)]
+            connection.execute("UPDATE runs SET outcome='interrupted' WHERE outcome='running'")
             cursor = connection.execute(
                 f"""UPDATE jobs SET state=?,error_code='interrupted',
                 error_message='Indexing was interrupted; retry will resume from saved checkpoints.',
@@ -258,6 +322,29 @@ class Storage:
                 "SELECT id,filepath,mtime,availability FROM clips WHERE fingerprint=?", (fingerprint,)
             ).fetchone()
             created = row is None
+            there = connection.execute(
+                """SELECT c.id,j.state FROM clips c LEFT JOIN jobs j ON j.clip_id=c.id
+                WHERE c.filepath=? AND c.fingerprint!=?""", (resolved, fingerprint)).fetchone()
+            replaced = False
+            if there and row is None:
+                # The file grew or was saved again. The clip keeps its folders, and old
+                # results no longer match its fingerprint, so it is analyzed again.
+                if there["state"] in RUNNING_STATES:
+                    return there["id"], self._job_id(connection, there["id"]), False
+                clip_id, created, replaced = there["id"], False, True
+                connection.execute(
+                    """UPDATE clips SET fingerprint=?,size=?,mtime=?,availability='available',
+                    updated_at=CURRENT_TIMESTAMP WHERE id=?""",
+                    (fingerprint, stat.st_size, stat.st_mtime, clip_id))
+                connection.execute(
+                    """UPDATE jobs SET state=?,error_code='',error_message='',
+                    updated_at=CURRENT_TIMESTAMP WHERE clip_id=?""", (JobState.QUEUED.value, clip_id))
+                (self.data_dir / "thumbnails" / f"{clip_id}.jpg").unlink(missing_ok=True)
+            elif there:
+                # Another known clip took this name. Its old owner is found again by
+                # fingerprint if it turns up elsewhere.
+                connection.execute("UPDATE clips SET filepath=? WHERE id=?",
+                                   (f"{resolved}#replaced-{there['id']}", there["id"]))
             if row:
                 clip_id = row["id"]
                 # Polling a stable folder should not move old clips ahead of a fresh import.
@@ -267,7 +354,7 @@ class Storage:
                         "UPDATE clips SET filepath=?,filename=?,size=?,mtime=?,availability='available',updated_at=CURRENT_TIMESTAMP WHERE id=?",
                         (resolved, path.name, stat.st_size, stat.st_mtime, clip_id),
                     )
-            else:
+            elif not replaced:
                 cursor = connection.execute(
                     "INSERT INTO clips(fingerprint,filepath,filename,size,mtime) VALUES(?,?,?,?,?)",
                     (fingerprint, resolved, path.name, stat.st_size, stat.st_mtime),
@@ -292,7 +379,11 @@ class Storage:
                     (clip_id, JobState.QUEUED.value, PIPELINE_VERSION),
                 )
                 job_id = int(cursor.lastrowid)
-        return clip_id, job_id, created or revived
+        return clip_id, job_id, created or revived or replaced
+
+    @staticmethod
+    def _job_id(connection, clip_id):
+        return int(connection.execute("SELECT id FROM jobs WHERE clip_id=?", (clip_id,)).fetchone()["id"])
 
     def get_job(self, job_id: int) -> dict[str, Any] | None:
         with self.connect() as connection:
@@ -302,16 +393,11 @@ class Storage:
             ).fetchone()
         return dict(row) if row else None
 
-    def list_jobs(self, states: Iterable[JobState | str] | None = None) -> list[dict[str, Any]]:
-        sql = "SELECT j.*,c.filepath,c.filename FROM jobs j JOIN clips c ON c.id=j.clip_id"
-        params: list[Any] = []
-        if states:
-            values = [state.value if isinstance(state, JobState) else state for state in states]
-            sql += f" WHERE j.state IN ({','.join('?' for _ in values)})"
-            params.extend(values)
-        sql += " ORDER BY j.created_at,j.id"
-        with self.connect() as connection:
-            return [dict(row) for row in connection.execute(sql, params).fetchall()]
+    def list_jobs(
+        self, states: Iterable[JobState | str] | None = None, *, job_id: int | None = None
+    ) -> list[dict[str, Any]]:
+        return activity.job_rows(
+            self, [str(getattr(state, "value", state)) for state in states or ()], job_id)
 
     def transition_job(
         self, job_id: int, state: JobState, *, error_code: str = "", error_message: str = "",
@@ -470,77 +556,127 @@ class Storage:
 
     def list_folders(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
-            rows = connection.execute(
-                """SELECT f.*,COUNT(cf.clip_id) AS clip_count
-                FROM folders f LEFT JOIN clip_folders cf ON cf.folder_id=f.id
-                GROUP BY f.id ORDER BY f.position,LOWER(f.name),f.id"""
-            ).fetchall()
-        return [dict(row) for row in rows]
+            folders = [dict(row) for row in connection.execute(
+                """SELECT f.*,(SELECT COUNT(*) FROM clip_folders cf
+                    JOIN jobs j ON j.clip_id=cf.clip_id AND j.state='complete'
+                    WHERE cf.folder_id=f.id) AS clip_count
+                FROM folders f ORDER BY f.kind<>'favorites',f.position,LOWER(f.name),f.id"""
+            )]
+            automatic = any(folder["kind"] == "auto" for folder in folders)
+            counts = Counter(rule for _, _, found in organize.finished(connection)
+                             for rule in found) if automatic else {}
+        for folder in folders:
+            rule = folder.pop("rule")
+            if folder["kind"] == "auto":
+                folder["clip_count"] = counts[rule]
+            folder["group"] = "mine" if folder["kind"] != "auto" else (
+                "games" if rule.startswith("game:") else "moments")
+        return folders
 
-    def create_folder(self, name: str) -> dict[str, Any]:
-        normalized = name.strip()
-        if not normalized:
-            raise ValueError("folder name cannot be empty")
-        if len(normalized) > 80:
-            raise ValueError("folder name cannot exceed 80 characters")
+    def _folder(self, folder_id: int) -> dict[str, Any]:
+        return next(folder for folder in self.list_folders() if folder["id"] == folder_id)
+
+    @staticmethod
+    def _folder_values(name: Any = None, icon: Any = None, color: Any = None) -> dict[str, str]:
+        values = {}
+        if name is not None:
+            # Pasted control characters would break the sidebar. Joiners in emoji stay.
+            shown = "".join(c for c in " ".join(str(name).split()) if unicodedata.category(c) not in {"Cc", "Cs"})
+            values["name"] = shown.strip()
+            if all(unicodedata.category(c) in {"Cf", "Zs"} for c in shown):
+                raise ValueError("folder name cannot be empty")
+            if len(values["name"]) > 80:
+                raise ValueError("folder name cannot exceed 80 characters")
+        if icon is not None:
+            values["icon"] = str(icon) or "folder"
+            if not re.fullmatch(r"[a-z0-9.]{1,60}", values["icon"]):
+                raise ValueError("that folder icon cannot be used")
+        if color is not None:
+            values["color"] = str(color)
+            if values["color"] not in organize.COLORS:
+                raise ValueError("that folder color is not available")
+        return values
+
+    def create_folder(self, name: str, icon: str | None = None, color: str | None = None) -> dict[str, Any]:
+        values = self._folder_values(name, icon, color)
         with self.connect() as connection:
-            position = connection.execute(
+            values["position"] = connection.execute(
                 "SELECT COALESCE(MAX(position),-1)+1 FROM folders"
             ).fetchone()[0]
             try:
-                cursor = connection.execute(
-                    "INSERT INTO folders(name,position) VALUES(?,?)", (normalized, position)
+                folder_id = connection.execute(
+                    f"INSERT INTO folders({','.join(values)}) VALUES({','.join('?' for _ in values)})",
+                    list(values.values()),
+                ).lastrowid
+            except sqlite3.IntegrityError as error:
+                raise ValueError(f'a folder named "{values["name"]}" already exists') from error
+        return self._folder(folder_id)
+
+    def update_folder(
+        self, folder_id: int, name: str | None = None, icon: str | None = None, color: str | None = None
+    ) -> dict[str, Any]:
+        values = self._folder_values(name, icon, color)
+        with self.connect() as connection:
+            self._folder_kind(connection, folder_id)
+            try:
+                connection.execute(
+                    f"UPDATE folders SET {''.join(f'{key}=?,' for key in values)}"
+                    "updated_at=CURRENT_TIMESTAMP WHERE id=?", (*values.values(), folder_id),
                 )
             except sqlite3.IntegrityError as error:
-                raise ValueError(f'a folder named "{normalized}" already exists') from error
-            folder_id = int(cursor.lastrowid)
-            row = connection.execute(
-                "SELECT *,0 AS clip_count FROM folders WHERE id=?", (folder_id,)
-            ).fetchone()
-        return dict(row)
+                raise ValueError(f'a folder named "{values["name"]}" already exists') from error
+        return self._folder(folder_id)
 
     def rename_folder(self, folder_id: int, name: str) -> dict[str, Any]:
-        normalized = name.strip()
-        if not normalized:
-            raise ValueError("folder name cannot be empty")
-        if len(normalized) > 80:
-            raise ValueError("folder name cannot exceed 80 characters")
-        with self.connect() as connection:
-            try:
-                cursor = connection.execute(
-                    "UPDATE folders SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                    (normalized, folder_id),
-                )
-            except sqlite3.IntegrityError as error:
-                raise ValueError(f'a folder named "{normalized}" already exists') from error
-            if cursor.rowcount != 1:
-                raise KeyError(f"unknown folder {folder_id}")
-        return next(folder for folder in self.list_folders() if folder["id"] == folder_id)
+        return self.update_folder(folder_id, name=name)
+
+    @staticmethod
+    def _folder_kind(connection: sqlite3.Connection, folder_id: int) -> str:
+        row = connection.execute("SELECT kind FROM folders WHERE id=?", (folder_id,)).fetchone()
+        if not row:
+            raise KeyError(f"unknown folder {folder_id}")
+        return row[0]
 
     def delete_folder(self, folder_id: int) -> None:
         with self.connect() as connection:
-            cursor = connection.execute("DELETE FROM folders WHERE id=?", (folder_id,))
-            if cursor.rowcount != 1:
-                raise KeyError(f"unknown folder {folder_id}")
+            if self._folder_kind(connection, folder_id) == "favorites":
+                raise ValueError("Favorites is built in and cannot be deleted.")
+            connection.execute("DELETE FROM folders WHERE id=?", (folder_id,))
 
-    def assign_clip_to_folder(self, clip_id: int, folder_id: int) -> None:
+    def remove_auto_folders(self, folder_ids: Iterable[Any]) -> int:
+        folder_ids = [i for i in folder_ids if type(i) is int and 0 < i < 2**63]
         with self.connect() as connection:
-            clip = connection.execute("SELECT 1 FROM clips WHERE id=?", (clip_id,)).fetchone()
-            folder = connection.execute("SELECT 1 FROM folders WHERE id=?", (folder_id,)).fetchone()
-            if not clip:
+            return sum(connection.execute(
+                "DELETE FROM folders WHERE id=? AND kind='auto'", (folder_id,)
+            ).rowcount for folder_id in set(folder_ids))
+
+    def _file_clip(self, clip_id: int, folder_id: int, member: bool) -> None:
+        with self.connect() as connection:
+            if member and not connection.execute("SELECT 1 FROM clips WHERE id=?", (clip_id,)).fetchone():
                 raise KeyError(f"unknown clip {clip_id}")
-            if not folder:
+            folder = connection.execute("SELECT kind FROM folders WHERE id=?", (folder_id,)).fetchone()
+            if member and not folder:
                 raise KeyError(f"unknown folder {folder_id}")
+            if folder and folder["kind"] == "auto":
+                raise ValueError("This folder fills itself, so clips cannot be added or removed by hand.")
             connection.execute(
-                "INSERT OR IGNORE INTO clip_folders(folder_id,clip_id) VALUES(?,?)",
-                (folder_id, clip_id),
+                "INSERT OR IGNORE INTO clip_folders(folder_id,clip_id) VALUES(?,?)" if member
+                else "DELETE FROM clip_folders WHERE folder_id=? AND clip_id=?", (folder_id, clip_id),
             )
 
+    def assign_clip_to_folder(self, clip_id: int, folder_id: int) -> None:
+        self._file_clip(clip_id, folder_id, True)
+
     def remove_clip_from_folder(self, clip_id: int, folder_id: int) -> None:
+        self._file_clip(clip_id, folder_id, False)
+
+    def set_favorite(self, clip_id: int, favorite: bool) -> None:
         with self.connect() as connection:
+            if not connection.execute("SELECT 1 FROM clips WHERE id=?", (clip_id,)).fetchone():
+                raise KeyError(f"unknown clip {clip_id}")
             connection.execute(
-                "DELETE FROM clip_folders WHERE folder_id=? AND clip_id=?",
-                (folder_id, clip_id),
+                f"INSERT OR IGNORE INTO clip_folders(folder_id,clip_id) VALUES({FAVORITES},?)" if favorite
+                else f"DELETE FROM clip_folders WHERE folder_id={FAVORITES} AND clip_id=?", (clip_id,),
             )
 
     def library_stats(self) -> dict[str, Any]:
@@ -559,12 +695,18 @@ class Storage:
     ) -> list[dict[str, Any]]:
         sql = "SELECT c.*,j.state FROM clips c JOIN jobs j ON j.clip_id=c.id"
         params: list[Any] = []
-        if folder_id is not None:
-            sql += " JOIN clip_folders cf ON cf.clip_id=c.id AND cf.folder_id=?"
-            params.append(folder_id)
-        sql += " WHERE j.state=? ORDER BY c.updated_at DESC,c.id DESC LIMIT ? OFFSET ?"
-        params.extend((JobState.COMPLETE.value, limit, offset))
         with self.connect() as connection:
+            folder = connection.execute(
+                "SELECT kind,rule FROM folders WHERE id=?", (folder_id,)).fetchone()
+            if folder and folder["kind"] == "auto":
+                members = [clip for clip, _, found in organize.finished(connection) if folder["rule"] in found]
+                sql += " JOIN json_each(?) member ON member.value=c.id"
+                params.append(json.dumps(members))
+            elif folder_id is not None:
+                sql += " JOIN clip_folders cf ON cf.clip_id=c.id AND cf.folder_id=?"
+                params.append(folder_id)
+            sql += " WHERE j.state=? ORDER BY c.updated_at DESC,c.id DESC LIMIT ? OFFSET ?"
+            params.extend((JobState.COMPLETE.value, limit, offset))
             rows = connection.execute(sql, params).fetchall()
         return self.with_highlights([dict(row) for row in rows])
 

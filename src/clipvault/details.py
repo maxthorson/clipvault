@@ -80,8 +80,11 @@ def sections(clip):
             ("Recorder gain", _fmt(a.get("volume"), "%", .01)), ("Muted in recorder", a.get("muted")),
             ("Transcript passages", spoken[i]),
         ])
+    origin = media.get("source", {})
     add("Capture", [
-        ("Recorder", media.get("recorder")), ("Original title", c.get("name")), ("Notes", c.get("description")),
+        ("Recorder", media.get("recorder")), ("Recognized by", origin.get("evidence")),
+        ("Name shows", {"end": "When the clip was saved", "start": "When recording started"}.get(origin.get("marks"))),
+        ("Highlight", origin.get("event")), ("Microphone file", origin.get("microphone")), ("Original title", c.get("name")), ("Notes", c.get("description")),
         ("Recorder tags", _join(*c.get("tags", []))), ("Game label", c.get("last_game_name")),
         ("Capture mode", c.get("capture_mode")), ("Auto-clipped", c.get("is_autoclipped")),
         ("Trigger", _join(*dict.fromkeys(c.get(k) for k in ("trigger_type","trigger_name","autoclip_trigger")))),

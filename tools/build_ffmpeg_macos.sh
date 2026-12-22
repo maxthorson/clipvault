@@ -45,6 +45,7 @@ cd "$SOURCE"
     --disable-doc \
     --disable-network \
     --disable-ffplay \
+    --enable-videotoolbox \
     --disable-gpl \
     --disable-nonfree \
     --disable-shared \
