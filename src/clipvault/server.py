@@ -189,17 +189,17 @@ class Backend:
             "getLibraryStats": lambda _: self.storage.library_stats(),
             "listFolders": lambda _: self.storage.list_folders(),
             "createFolder": lambda value: self.storage.create_folder(
-                str(value.get("name", "")), value.get("icon"), value.get("color")
+                str(value.get("name") or ""), value.get("icon"), value.get("color")
             ),
             "updateFolder": lambda value: self.storage.update_folder(
                 int(value["folderId"]), value.get("name"), value.get("icon"), value.get("color")
             ),
             "generateFolders": self.generate_folders,
             "removeAutoFolders": lambda value: {
-                "removed": self.storage.remove_auto_folders(map(int, value.get("folderIds") or ()))
+                "removed": self.storage.remove_auto_folders(value.get("folderIds") or ())
             },
             "renameFolder": lambda value: self.storage.rename_folder(
-                int(value["folderId"]), str(value.get("name", ""))
+                int(value["folderId"]), str(value.get("name") or "")
             ),
             "deleteFolder": self.delete_folder,
             "assignClipToFolder": self.assign_clip_to_folder,
@@ -351,6 +351,10 @@ class Backend:
             self.log.add("warning", "library", "scan_failed",
                          "The clips folder could not be scanned. It may have moved, or its drive may be disconnected.",
                          action="chooseFolder", error=error)
+            raise
+        except Exception as error:
+            self.log.add("warning", "library", "check_failed",
+                         "The last check for new clips did not finish.", action="rescan", error=error)
             raise
 
     def _scan_library(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -558,16 +562,19 @@ class Backend:
         states = Counter(str(job["state"]) for job in jobs)
         done, away = states[JobState.COMPLETE], states[JobState.UNAVAILABLE]
         failed = states[JobState.FAILED_RETRYABLE] + states[JobState.FAILED_TERMINAL]
-        parts = [f"{done} clip{'s are' if done != 1 else ' is'} ready"]
-        parts += [f"{failed} did not finish"] if failed else []
-        parts += [f"{away} could not be found"] if away else []
-        message = ("Indexing was stopped. " if result["cancelled"] else "Indexing finished. ") + ", ".join(parts)
-        message += f" after {activity.length(seconds)}"
-        if done:
-            message += f", about {activity.length(seconds / len(jobs))} per clip"
-        self.log.add("warning" if failed or away else "info", "pipeline", "batch_finished", message + ".",
+        parts = [(n, said) for n, said in ((done, "is ready" if done == 1 else "are ready"),
+                                           (failed, "did not finish"), (away, "could not be found")) if n]
+        parts = [f"{n} {said}" if i else f"{activity.count(n, 'clip')} {said}" for i, (n, said) in enumerate(parts)]
+        # Without a time here, repeated failures stay one entry with a count.
+        spent = activity.length(seconds) if done and seconds >= 1 else ""
+        message = ("Indexing was stopped" + (f" after {spent}" if spent else "") if result["cancelled"]
+                   else "Indexing finished" + (f" in {spent}" if spent else ""))
+        message += f". {', '.join(parts)}." if parts else ". No clip was finished."
+        if spent and len(jobs) > 1 and seconds >= len(jobs):
+            message += f" That is about {activity.length(seconds / len(jobs))} per clip."
+        self.log.add("warning" if failed or away else "info", "pipeline", "batch_finished", message,
                      f"{len(jobs)} of {wanted} clips tried · {done} complete · {failed} failed · {away} unavailable · "
-                     f"{seconds / 60:.1f} min", action="rescan" if failed or away else "")
+                     + activity.length(seconds), action="rescan" if failed or away else "")
 
     def _run_batch(self, job_ids: list[int]) -> dict[str, Any]:
         vision, transcription, embeddings = self.providers()

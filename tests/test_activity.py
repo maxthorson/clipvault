@@ -159,6 +159,33 @@ def test_running_cancelled_and_interrupted_stages(backend, tmp_path):
     assert [entry["code"] for entry in result["logs"]] == ["interrupted"]
 
 
+def test_the_title_waits_while_on_screen_text_is_read(backend, monkeypatch):
+    _, _, job_id = queue(backend)
+    seen, real = [], hud.scan
+
+    def scan(*args, **kwargs):
+        seen.append(stages(backend.dispatch("getJobActivity", {"jobId": job_id})))
+        if len(seen) == 1:
+            backend.dispatch("cancelBatch", {})
+            args[2]()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(hud, "scan", scan)
+    backend.dispatch("processQueueNow", {})
+    stopped = stages(backend.dispatch("getJobActivity", {"jobId": job_id}))
+    assert (seen[0]["hud"]["state"], seen[0]["synthesis"]["state"]) == ("running", "waiting")
+    assert (stopped["hud"]["state"], stopped["synthesis"]["state"], stopped["synthesis"]["seconds"]) == ("waiting", "waiting", None)
+    backend.dispatch("processQueueNow", {})
+    result = stages(backend.dispatch("getJobActivity", {"jobId": job_id}))
+    assert [result[key]["state"] for key in KEYS] == ["reused"] * 4 + ["done"] * 3
+
+
+def test_round_and_match_results_are_named_apart():
+    rows = [{"type": "victory", "kind": "victory", "title": title, "result": level}
+            for title, level in (("Round won", "round"), ("Round won", "round"), ("Match victory", "match"))]
+    assert activity._tally(rows) == "round won ×2, match victory"
+
+
 def test_failed_stage_and_its_help(backend):
     source, _, job_id = queue(backend)
 

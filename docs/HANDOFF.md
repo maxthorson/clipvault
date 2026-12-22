@@ -83,7 +83,12 @@ can remove them. The packaged configuration omits those optional dependencies.
 - Automatic folders store a rule, never a clip list. Membership is computed from
   stored facts, so new clips appear by themselves. `organize.match_won` alone
   decides what a win is. In games played in rounds, a bare "Victory" counts as a
-  round result. A match result there needs to say so, for example "Match won".
+  round result. A match result there needs to say so, for example "Match won",
+  or carry `result: "match"`. A folder's count covers finished clips only,
+  because those are the ones it shows.
+- Each schema step runs in one transaction and checks the version again inside
+  it, so a crash or a second engine cannot leave it half done. Steps are split at
+  semicolons, so do not put one inside a string or a trigger.
 - `activity.Run` times stages with one small write per stage. A failure to write
   timings or logs never fails a clip. Clips indexed before schema 5 show their
   stages from saved artifacts, without times. They are not analyzed again.

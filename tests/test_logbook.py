@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -106,6 +107,50 @@ def test_a_broken_log_is_silent(backend):
     assert backend.log.add("info", "engine", "x", "X.") is None
 
 
+def test_repeated_background_failures_stay_one_entry_each(backend, monkeypatch):
+    add_clip(backend)
+    clock = iter(range(0, 10000, 7))
+    monkeypatch.setattr("clipvault.server.time.monotonic", lambda: next(clock) ** 1.5)
+
+    class Broken(FakeVisionProvider):
+        def analyze(self, images, prompt):
+            raise RuntimeError("bad")
+
+    backend.provider_factory = lambda: (Broken(), FakeTranscriptionProvider(), FakeEmbeddingProvider())
+    for _ in range(4):
+        backend.dispatch("processQueueNow", {"background": True})
+    rows = {row["code"]: row for row in entries(backend)}
+    assert {code: row["count"] for code, row in rows.items()} == {
+        "batch_started": 4, "vision_failed": 4, "batch_finished": 4}
+    assert rows["batch_finished"]["message"] == "Indexing finished. 1 clip did not finish."
+
+
+def test_a_clip_that_was_already_done_says_so_once(backend):
+    _, _, job_id = add_clip(backend)
+    backend.dispatch("processJobs", {"jobIds": [job_id]})
+    backend.dispatch("clearLogs", {})
+    backend.dispatch("processJobs", {"jobIds": [job_id]})
+    rows = {row["code"]: row["message"] for row in entries(backend)}
+    assert rows["clip_finished"] == "“clip.mp4” is ready. Every step was already saved."
+    assert "game_unknown" not in rows
+
+
+@pytest.mark.parametrize("text,kept", [
+    ("/Volumes/Bob's Drive/a b/c.mp4: Invalid data", "…/c.mp4: Invalid data"),
+    ("file:///Users/bob/a/b.mp4", "…/b.mp4"), ("cannot open /Users/bob/My Clips/other clip.mp4 now", "cannot open …/other clip.mp4 now"),
+    ("https://example.com/org/x.bin 404", "https://example.com/org/x.bin 404"), ("ratio 3/4 and/or 1/2", "ratio 3/4 and/or 1/2"),
+])
+def test_folders_are_dropped_from_error_text(text, kept):
+    assert logbook.redact(text) == kept
+
+
+def test_tool_output_keeps_the_cause_and_no_noise():
+    error = RuntimeError("Command failed")
+    error.__cause__ = subprocess.CalledProcessError(1, "ffmpeg", stderr=(
+        b"[in#0 @ 0x750f01] moov atom not found\nError opening input\nlast\n"))
+    assert logbook.describe(error).splitlines()[1:] == ["Tool output: [in#0] moov atom not found", "Tool output: Error opening input"]
+
+
 SPEECH = "please do not repeat my secret plan"
 PLAYER = "Zyxxor"
 
@@ -174,7 +219,8 @@ def test_batch_and_clip_messages(backend, tmp_path):
     backend.dispatch("processQueueNow", {})
     rows = {row["code"]: row for row in entries(backend)}
     assert rows["batch_started"]["message"] == "Indexing started for 4 clips."
-    assert rows["batch_finished"]["message"].startswith("Indexing finished. 1 clip is ready, 3 could not be found after")
+    assert rows["batch_finished"]["message"] == (
+        "Indexing finished. 1 clip is ready, 3 could not be found.")
     assert rows["source_missing"]["filename"] == "lost.mp4" and rows["source_missing"]["action"] == "rescan"
     assert (rows["clips_unavailable"]["count"], rows["clips_unavailable"]["clip_id"]) == (2, None)
     assert rows["clip_finished"]["filename"] == "good.mp4" and rows["clip_finished"]["level"] == "info"
