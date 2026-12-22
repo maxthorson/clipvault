@@ -74,6 +74,7 @@ need repeated agreement and a missing value stays absent.
 | --- | --- | --- |
 | Valorant | Round totals beside the timer | Round score |
 | Valorant | Shooting range panel | The Range |
+| Valorant | Match summary page | Map of the finished match |
 | Overwatch | Match introduction title, scoreboard header | Map and mode |
 | Overwatch | Objective pill, capture mark, round counters, robot distances | Mode and objective |
 | Marvel Rivals | Objective banner, result heading | Map and mode |
@@ -97,6 +98,10 @@ Some values are deductions with a narrow basis:
 - A Rivals objective maps to an arena only through the phrases and sources in
   places.json. An arena named by the previous result screen and another named
   by the live objective stay candidates.
+- A mode on a Rivals loading screen outranks the queue menu before it. A mode
+  word inside a Fortnite island's name is not a mode.
+- A Valorant match summary names the map of the finished match. That result keeps
+  its own map when the next match in the clip is played elsewhere.
 - A dimension follows from the biome names, since each biome generates in one
   dimension. Without a biome line there is no dimension.
 - A death place is the last position read within six seconds before the death
@@ -104,6 +109,13 @@ Some values are deductions with a narrow basis:
 - A printed heading is not a map when it shares the view with an inventory,
   a container, a menu or a loading screen. There is no general title reader for
   unfamiliar games, because headings on objects and menus outnumbered places.
+
+Raise `places.VERSION` when these readers change. Finished clips then read their
+on-screen text again without running vision or transcription.
+
+A search treats a printed value as a strict filter when it is specific. One
+ordinary word, such as a room called Storage, filters only when the query names
+the game or holds nothing else. If such a match leaves no clip, text search runs.
 
 ## Limits
 
