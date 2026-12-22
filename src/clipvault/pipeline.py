@@ -482,6 +482,11 @@ class IndexEngine:
                         self.storage.put_artifact(clip_id, "hud", fingerprint, SYSTEM_IDENTITY,
                                                   facts, prompt_version=hud_version)
 
+                if facts.get("corrected_game"):
+                    # The HUD pass proved another game. Only the title and the HUD
+                    # rules change, so no vision checkpoint is invalidated.
+                    taxonomy_game = facts["corrected_game"]
+                    identification = dict(identification, source="HUD")
                 facts = hud.corroborate(facts, segment_evidence,
                                         self.vision_chunk_size * TIMELINE_SAMPLE_INTERVAL_SECONDS)
                 facts["game_source"] = identification["source"]

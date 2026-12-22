@@ -83,10 +83,38 @@ def visual_vote(frames):
         top = order[0]
         title = str(labels[top])
         alternative = max(scores[labels != title], default=0.)
-        if scores[top] >= .52 and scores[top] - alternative >= .085 and (
+        # A title with one reference cannot win the second place too, so a wide
+        # lead also counts.
+        if (scores[top] >= .52 and scores[top] - alternative >= .085 and (
             scores[top] >= .8 or labels[order[1]] == title
-        ):
+        )) or (scores[top] >= .48 and scores[top] - alternative >= .2):
             return title
+    return ""
+
+
+def recheck(frames, game):
+    """A better title for a clip that was identified wrongly, or "".
+
+    This runs with the HUD pass, on frames it already has, so correcting an old
+    clip needs no vision model and no new identification checkpoint. Only strong
+    evidence counts. A Valorant minimap has to match one map's geometry in two or
+    more frames. A layout vote alone can only name a clip that has no title.
+    """
+    if key(game) == "valorant" or not frames:
+        return ""
+    from PIL import Image
+    from clipvault import minimap
+    looks = []
+    try:
+        for index in range(min(6, len(frames) // 2), len(frames), 14):
+            with Image.open(frames[index]) as image:
+                looks.append({"minimap": minimap.match(image.convert("RGB").resize((1920, 1080)))})
+        if minimap.consensus(looks):
+            return "Valorant"
+        if key(game) in IGNORED | {""}:
+            return canonical(visual_vote(frames))
+    except OSError:
+        pass  # An unreadable frame corrects nothing.
     return ""
 
 
@@ -100,14 +128,19 @@ def identify(filename, recording, frames, vision, check_cancel=lambda: None):
     recorded = canonical(recording.get("game"))
     hint = canonical(game_from_filename(filename))
     layout = visual_vote(frames)
+    def agrees(title):
+        return key(title).startswith(key(layout))
     def result(title, source):
         return {"game": title, "family": family(title), "source": source, "layout": layout}
-    if recorded and recorded == hint and layout and not recorded.startswith(layout):
+    # The recorder reads the running program, and a layout vote can be wrong on
+    # menus and loading screens. Keep the title both sources give and let the
+    # HUD pass overrule it with stronger evidence. See recheck.
+    if recorded and recorded == hint and layout and not agrees(recorded):
         return result(recorded, "recorder + filename")
-    if recorded and (recorded == hint or not hint) and (not layout or recorded.startswith(layout)):
-        return result(recorded, "recorder + layout" if layout and recorded.startswith(layout) else "recorder")
-    if layout and (not hint or hint.startswith(layout)) and not recorded:
-        return result(hint or layout, "layout")
+    if recorded and (recorded == hint or not hint) and (not layout or agrees(recorded)):
+        return result(recorded, "recorder + layout" if layout else "recorder")
+    if layout and (not hint or agrees(hint)) and not recorded:
+        return result(hint or canonical(layout), "layout")
     if hint and not recorded and not layout and family(hint) != "general":
         return result(hint, "filename")
     votes = Counter()
