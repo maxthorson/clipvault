@@ -9,22 +9,28 @@ import re
 
 from clipvault import games
 
-LIMIT = 45
+# A card shows one line of 248 points. Letter widths of its 13 point bold heading.
+WIDTH = 244
+LETTERS = {c: n for n, group in enumerate((" ", "',./:Iijl·", "ft", "-r", "1svxz", "27EFJLabcdeghknopquy",
+                                          "0345689ABKPRSTVXYZ", "CDGHNOQU", "w", "Mm", "W"), 3) for c in group}
 # Rounds decide these matches, so a result banner normally closes one round.
 ROUND_GAMES = {"valorant", "counter-strike 2", "counter-strike global offensive"}
 # True of most clips, or only a menu. Never worth a title.
 NOISE = {"buy phase", "round start", "respawn", "match replay", "quick match"}
-MENUS = {"match history"}
+# Menus and lobbies print these too, so alone they do not say what was played.
+MENUS = {"match history", "competitive", "ranked", "unrated", "quick match", "quick play"}
 PLACEHOLDERS = {"loading", "lobby", "menu"}
 AWARDS = ("ace", "clutch", "team ace")
 MULTIKILLS = {"penta kill": "Pentakill", "quad kill": "Quad kill",
               "triple kill": "Triple kill", "double kill": "Double kill"}
+MEDALS = {"penta kill": 5, "quad kill": 4, "triple kill": 3, "double kill": 2}
 RESULTS = {"victory", "defeat"}
 PLANTS, DEFUSES = {"spike planted", "bomb planted"}, {"spike defused", "bomb defused"}
 
-# All in seconds. A new round needs a result screen and a buy phase before anyone
-# can fight, so events farther apart than LINK may belong to different rounds.
-LINK = 40
+# All in seconds. A result this long after the last fight still closes the same
+# round, because a new round would show its own banners. A plant lasts 45 seconds.
+LINK = 60
+FUSE = 45
 AFTERMATH = 7
 QUICK = 3
 TRADE = 2
@@ -59,6 +65,17 @@ def _owner(event):
     return "you" if event.get("scope") == "player" else ""
 
 
+def level(event):
+    """Whether a result closed a match or a round. Empty when nothing says so."""
+    if "royale" in str(event.get("title", "")).casefold():
+        return "match"
+    marks = [v.casefold() for k, v in event.items() if k not in {"scope", "area", "detail", "map"} and isinstance(v, str)]
+    if event.get("scope") == "round" or any(m == "round" or m.startswith("round ") for m in marks):
+        return "round"
+    return "match" if any(m == "match" or re.match(r"match (?:won|lost|win|loss|victory|defeat|result)\b", m)
+                          for m in marks) else ""
+
+
 def _where(events, rounds):
     """Name a place only if every key moment was recorded there."""
     areas = {e.get("area", "") for e in events}
@@ -82,7 +99,7 @@ def _fall(death, areas):
     return ""
 
 
-def _cause(death, family):
+def _cause(death):
     """What killed the player, as printed on screen."""
     text = " ".join(str(death.get("detail") or "").split()).rstrip(".!")
     text = re.sub(r"^was [a-z ]+? by ", "", text, flags=re.I)
@@ -97,22 +114,32 @@ def _cause(death, family):
         return "Killed by the " + text
     if words in CREATURES:
         return "Killed by " + _article(text)
-    # An unknown name in a shooter is another person. Leave them out of the title.
-    return "Killed by " + text if family == "sandbox" else ""
+    return ""  # Any other name may be a person. Leave them out of the title.
+
+
+def width(text):
+    return sum(LETTERS.get(c, 10) for c in text)
 
 
 def _fit(choices):
     """The first wording that fits a card, or the shortest one."""
-    return next((c for c in choices if len(c) <= LIMIT), min(choices, key=len))
+    return next((c for c in choices if width(c) <= WIDTH), min(choices, key=width))
 
 
 def _compose(leads, where, on, ending=""):
-    """Drop optional wording first. An exact place outranks the map, which the card also shows."""
-    choices = [lead + where + on + ending for lead in leads]
-    if where.startswith(" at "):
-        choices += [lead + where + ending for lead in leads]
-    choices += [lead + on + ending for lead in leads] + [leads[-1] + on, leads[-1] + ending]
-    return _fit(choices)
+    """Drop the map first, which the card also shows, then the place, then the ending."""
+    return _fit([lead + spot + shown + ending for spot in (where, "") for lead in leads for shown in (on, "")]
+                + [leads[-1] + on, leads[-1]])
+
+
+def _setting(game, facts):
+    """Context for a title without a map: the mode in play, or else the game."""
+    modes = [m for m in facts.get("modes") or [] if m.casefold() not in MENUS]
+    if len(modes) == 1 and "Matchmaking" not in (facts.get("activities") or ()):
+        if games.key(game).startswith(("overwatch", "marvel rivals")):
+            return f" in {_article(modes[0])} match"
+        return f" in {modes[0]}"
+    return f" in {game}" if game != "Unknown" else ""
 
 
 def _spans(events, rounds):
@@ -135,29 +162,43 @@ def _spans(events, rounds):
     return spans + ([current] if current else [])
 
 
-def _award(award, kills, death, on, rounds):
+def _award(award, kills, death, on, rounds, match):
     """An ace or clutch banner names the feat, not always whose it was."""
     kind, owner = award["type"], _owner(award)
+    ending = _outcome(match) if match and match["start"] >= award["start"] else ""
     if owner == "you" and kind != "team ace":
         verb = "aced" if kind == "ace" else "clutched"
+        if ending == ", match won" and match["start"] - award["start"] <= AFTERMATH * 2:
+            return 200, _fit([f"You {verb} to win the match{on}", f"You {verb} to win{on}", f"You {verb} to win the match"])
         leads = [f"You {verb}"]
         if kind == "clutch" and len(kills) > 1:
             leads.insert(0, f"You {verb} with {len(kills)} kills")
-        return 200, _compose(leads, _where([award, *kills], rounds), on)
+        return 200, _compose(leads, _where([award, *kills], rounds), on, ending)
     noun = f"{owner} {kind}" if owner in {"teammate", "enemy"} else kind
     kills = [k for k in kills if k["start"] <= award["start"]]
     if death and death["start"] <= award["start"]:
+        if not kills and noun != kind:
+            return 60, _compose([f"{noun.capitalize()} after your death"], "", on, ending)
         lead = _count(kills, "Kill", "kills") + " and a death" if kills else "Died"
     elif kills:
         lead = _count(kills, "Kill", "kills")
     elif noun == kind and kind != "team ace" and rounds:
-        return 45, f"{kind.capitalize()} round{on}"
+        return 45, _compose([f"{kind.capitalize()} round"], "", on, ending)
     else:
-        return 45, (noun if noun != kind or kind == "team ace" else _article(kind)).capitalize() + on
-    return 60 + 10 * len(kills), _compose([f"{lead}, then {_article(noun)}"], "", on)
+        lead = (noun if noun != kind or kind == "team ace" else _article(kind)).capitalize()
+        return 45, _compose([lead], "", on, ending)
+    return 60 + 10 * len(kills), _compose([f"{lead}, then {_article(noun)}"], "", on, ending)
 
 
-def _story(span, on, areas, rounds, game):
+def _outcome(result, rounds=False):
+    """How a story ended, worded only as strongly as the banner allows."""
+    won = result["type"] == "victory"
+    if scale := level(result) or ("round" if rounds else ""):
+        return f", {scale} {'won' if won else 'lost'}"
+    return f", then a {'win' if won else 'loss'}"
+
+
+def _story(span, on, areas, rounds, match):
     """Describe one round or life as (importance, title)."""
     def first(kinds):
         return next((e for e in span if e["type"] in kinds), None)
@@ -165,20 +206,22 @@ def _story(span, on, areas, rounds, game):
     kills = [e for e in span if _is(e, "kill")]
     death = next((e for e in span if _is(e, "death")), None)
     if award := next((e for kind in AWARDS for e in span if e["type"] == kind), None):
-        return _award(award, kills, death, on, rounds)
+        return _award(award, kills, death, on, rounds, match)
     result, plant, defuse = first(RESULTS), first(PLANTS), first(DEFUSES)
     won = bool(result and result["type"] == "victory")
 
     if kills or death:
         begin, last = (kills or [death])[0]["start"], (death or kills[-1])["start"]
-        planted = bool(plant and 0 < begin - plant["start"] <= LINK)
+        planted = bool(plant and 0 < begin - plant["start"] <= FUSE)
         ending = ""
-        if result and 0 <= result["start"] - last <= LINK:
-            word = "won" if won else "lost"
-            ending = f", round {word}" if rounds else f", then a {'win' if won else 'loss'}"
+        if match and last <= match["start"] + QUICK:
+            result = match
+        # Banners and kill notices of one moment are often read in either order.
+        if result and (result is match or -QUICK <= result["start"] - last <= LINK):
+            ending = _outcome(result, rounds)
         elif first({"match point"}):
             ending = ", match point"
-        elif defuse and 0 <= defuse["start"] - last <= LINK:
+        elif defuse and 0 <= defuse["start"] - last <= FUSE:
             ending = ", spike defused" if defuse["type"] == "spike defused" else ", bomb defused"
         after = " after the plant" if planted else ""
 
@@ -197,25 +240,36 @@ def _story(span, on, areas, rounds, game):
             leads = [lead + tail for tail in dict.fromkeys((after, "")) for lead in counts]
         return 20 + 12 * len(kills) + 4 * won, _compose(leads, where, on, ending)
     if death:
-        cause = _cause(death, games.family(game))
+        cause = _cause(death)
         leads = [cause] if cause else [*dict.fromkeys(("Died" + after, "Died"))]
         return 20 if cause else 14, _compose(leads, _fall(death, areas), on, ending)
     if result:
-        return _bare_result(result, won, plant, defuse, on or (f" in {game}" if game != "Unknown" else ""), rounds)
+        return _bare_result(result, won, plant, defuse, on, rounds)
     if defuse or plant:
         return 10 if defuse else 6, (defuse or plant)["title"] + on
     return (5, "Match point" + on) if first({"match point"}) else (0, "")
 
 
 def _bare_result(result, won, plant, defuse, on, rounds):
+    scale = level(result)
+    if "map" in result:
+        on = f" on {result['map']}" if result["map"] else ""
+    if scale == "match":
+        return 50, ("Match won" if won else "Match lost") + on
     if rounds and won and defuse and 0 <= result["start"] - defuse["start"] <= 4:
         return 16, "Defuse won the round" + on
     # The same words close a round, a control point or a whole match. Call it a
     # round only if the spike was in play or another buy phase follows.
-    live = any(e and 0 <= result["start"] - e["start"] <= LINK for e in (plant, defuse))
-    if rounds and (live or result.get("continues")):
+    live = any(e and 0 <= result["start"] - e["start"] <= FUSE for e in (plant, defuse))
+    if scale == "round" or rounds and (live or result.get("continues")):
         return 12, ("Round won" if won else "Round lost") + on
     return 12, ("Win" if won else "Loss") + on
+
+
+def _tally(events, on, ending=""):
+    kills, deaths = ([e for e in events if _is(e, kind)] for kind in ("kill", "death"))
+    lead = _count(kills, "Kill", "kills")
+    return _compose([lead + (f", {_count(deaths, '1 death', 'deaths')}" if deaths else "")], "", on, ending)
 
 
 def _combat(game, on, events, areas):
@@ -224,30 +278,49 @@ def _combat(game, on, events, areas):
     # A death read in the same frame as a kill follows it.
     ordered = sorted((dict(e, continues=any(0 < b - e["start"] <= 20 for b in buys)) for e in events),
                      key=lambda e: (e["start"], _is(e, "death")))
-    spans = _spans(ordered, rounds)
     kills = [e for e in ordered if _is(e, "kill")]
     deaths = [e for e in ordered if _is(e, "death")]
-    weight, title = max((_story(span, on, areas, rounds, game) for span in spans),
+    match = next((e for e in reversed(ordered) if e["type"] in RESULTS and level(e) == "match"), None)
+    if match and "royale" in match["title"].casefold() and match["type"] == "victory":
+        before = [e for e in ordered if e["start"] <= match["start"] + QUICK and _owner(e) == "you"]
+        count = max(sum(_is(e, "kill") for e in before), max((MEDALS.get(e["type"], 0) for e in before), default=0))
+        return _compose([f"Victory Royale with {count} kills", "Victory Royale"] if count > 1
+                        else ["Victory Royale"], "", on)
+    if match and "map" in match:
+        # That result closed an earlier match on another map.
+        ordered, match = [e for e in ordered if e is not match], None if kills or deaths else match
+        if match:
+            return _bare_result(match, match["type"] == "victory", None, None, on, rounds)[1]
+    if match and not any(k["start"] <= match["start"] + QUICK for k in kills):
+        # Nothing else in the clip outranks the end of the match.
+        awards = [e for e in ordered if e["type"] in AWARDS and _owner(e) == "you"]
+        if not awards and len(kills) < 3:
+            return _bare_result(match, match["type"] == "victory", None, None, on, rounds)[1]
+        match = None if not awards else match
+    spans = _spans(ordered, rounds)
+    weight, title = max((_story(span, on, areas, rounds, match) for span in spans),
                         key=lambda story: story[0], default=(0, ""))
     if weight >= 200:
         return title
     if sum(any(_is(e, "kill") for e in span) for span in spans) > 1:
         # Kills spread over several lives or rounds read better as a tally.
-        return f"{len(kills)} kills" + (f", {_count(deaths, '1 death', 'deaths')}" if deaths else "") + on
+        return _tally(ordered, on, _outcome(match) if match else "")
     if len(deaths) > 1 and weight <= 45:
         if not kills:
             return f"{len(deaths)} deaths{on}" if weight <= 20 else title
         if deaths[-1]["start"] < kills[0]["start"]:
-            return f"{_count(kills, 'Kill', 'kills')} after {len(deaths)} deaths{on}"
+            return _compose([f"{_count(kills, 'Kill', 'kills')} after {len(deaths)} deaths"], "", on,
+                            _outcome(match) if match else "")
     return title
 
 
-def _racing(events, facts):
+def _racing(game, events, facts):
     labels = [e["type"] for e in events]
     race = facts.get("race_name")
     if "first place" in labels or "finish" in labels:
-        lead = "1st place" if "first place" in labels else "Race finish"
-        return f"{lead} at {race}" if race else lead
+        first = "first place" in labels
+        lead = "1st place" if first else "Race finish"
+        return _fit([f"{lead} at {race}", f"{'Won' if first else 'Finished'} {race}", lead + " in a race"]) if race else lead
     if "personal best" in labels:
         return "New personal best"
     if "timed challenge" in labels:
@@ -260,6 +333,12 @@ def _racing(events, facts):
         return "Drift" if drifts == 1 else f"{drifts} drifts"
     if misses:
         return "Near miss" if misses == 1 else f"{misses} near misses"
+    activities = facts.get("activities") or []
+    if "Racing" in activities:
+        place = f"Racing in {facts['race_position']} place" if facts.get("race_position") else "Racing"
+        return _fit([f"{place} at {race}", f"Racing at {race}", race]) if race else place
+    if race or activities:
+        return _fit([f"{race or activities[0]} in {game}", race or activities[0]])
     return ""
 
 
@@ -271,11 +350,27 @@ def _days(facts):
 
 
 def _sandbox_death(deaths, on):
-    if cause := next(filter(None, (_cause(d, "sandbox") for d in deaths)), ""):
+    if cause := next(filter(None, (_cause(d) for d in deaths)), ""):
         return _fit([cause + on, cause])
     if len(deaths) > 1:
         return f"{len(deaths)} deaths{on}"
     return f"Died{on}" if on else "You died"
+
+
+def _medal(events, on, rounds):
+    """A multikill medal may lead only if it covers every kill in the clip."""
+    medal = next((e for kind in MULTIKILLS for e in events if e["type"] == kind), None)
+    kills = [e for e in events if _is(e, "kill")]
+    if not medal or any(e["type"] in AWARDS or level(e) == "match" for e in events) \
+            or kills and _owner(medal) in {"teammate", "enemy"}:
+        return ""
+    result = next((e for e in events if e["type"] in RESULTS and 0 <= e["start"] - medal["start"] + QUICK <= LINK), None)
+    ending = _outcome(result, rounds) if result else ""
+    if len(kills) <= MEDALS[medal["type"]]:
+        return _compose([_single([medal], "", MULTIKILLS)], "", on, ending)
+    if medal["type"] in {"quad kill", "penta kill"} and _owner(medal) == "you":
+        return _compose([f"{len(kills)} kills with a {MULTIKILLS[medal['type']].casefold()}"], "", on, ending)
+    return ""
 
 
 def _single(events, on, kinds):
@@ -294,11 +389,11 @@ def _single(events, on, kinds):
             owner = found[0].get("owner")
             phrase = MULTIKILLS[kind]
             return (f"{owner.capitalize()} {phrase.casefold()}" if owner in {"teammate", "enemy"} else phrase) + on
-        return found[0]["title"] + on
+        return _fit([found[0]["title"] + on, found[0]["title"]])
     return ""
 
 
-def _around(game, areas, name, on):
+def _around(areas, on):
     """Where an uneventful clip spends its time. A spawn says nothing about it."""
     dwell = {}
     for span in areas:
@@ -307,48 +402,49 @@ def _around(game, areas, name, on):
     ranked = sorted(dwell, key=lambda place: (-dwell[place], place))
     if not ranked:
         return ""
-    lead = "Around " if game.casefold() == "valorant" else ""
-    choices = [f"{lead}{ranked[0]}{on}", f"{lead}{ranked[0]}"]
+    choices = [f"Around {ranked[0]}{on}", f"Around {ranked[0]}"]
     if len(ranked) > 1 and dwell[ranked[1]] * 2 >= dwell[ranked[0]]:
-        choices.insert(0, f"{lead}{ranked[0]} and {ranked[1]}{on}")
+        choices.insert(0, f"Around {ranked[0]} and {ranked[1]}{on}")
     return _fit(choices)
 
 
 def clip_title(game, name, when, events, facts):
     """Say what happened, then where and how it ended, as far as evidence allows."""
     family = games.family(game)
-    on = f" on {name}" if name else ""
+    place = f" on {name}" if name else ""
+    on = place or _setting(game, facts)
     days, areas = _days(facts), facts.get("areas") or []
     title = ""
     if family == "racing":
-        title = _racing(events, facts)
+        title = _racing(game, events, facts)
     elif family == "sandbox":
         if deaths := [e for e in events if _is(e, "death")]:
             title = _sandbox_death(deaths, f" on {days}" if days else on)
     # Outside a competitive shooter a lone "ace" is usually an item or a name.
     if family not in {"shooter", "arena"}:
         events = [e for e in events if e["type"] not in AWARDS or _owner(e)]
-    awards = any(e["type"] in AWARDS for e in events)
-    title = (title
-             or _single(events, on, ("goal", "save") if awards else (*MULTIKILLS, "goal", "save"))
+    title = (title or _medal(events, on, game.casefold() in ROUND_GAMES) or _single(events, on, ("goal", "save"))
              or _combat(game, on, events, areas)
+             or _single(events, on, MULTIKILLS)
              or _single(events, on, ("assist", "objective captured", "advancement", "achievement", "overtime"))
              or _single(events, on, dict.fromkeys(e["type"] for e in events if e["type"] not in NOISE)))
     if title:
         return title
     if facts.get("objectives"):
-        return facts["objectives"][0] + on
+        return _fit([facts["objectives"][0] + place, facts["objectives"][0]])
     if days:
         return f"{game} · {days}"
     # Several modes at once are a menu, not the mode being played.
-    modes = facts.get("modes") or []
-    if len(modes) == 1 and modes[0].casefold() not in MENUS:
-        return modes[0] + on
-    if name and (title := _around(game, areas, name, on)):
-        return title
+    modes = [m for m in facts.get("modes") or [] if m.casefold() != "match history"]
+    if "Matchmaking" in (facts.get("activities") or ()) and not name:
+        return "In queue for " + (modes[0] if len(modes) == 1 else game)
+    if len(modes) == 1 and (name or modes[0].casefold() not in MENUS):
+        return _fit([modes[0] + (place or f" in {game}"), modes[0]])
+    if around := _around(areas, on):
+        return around
     if facts.get("island_code") and not name:
         return "Creative island " + facts["island_code"]
-    if areas and not name:
-        return f"{game} · {areas[0]['name']}"
+    if facts.get("progress"):
+        return _fit([facts["progress"] + place, facts["progress"]]) if name else f"{game} · {facts['progress']}"
     date = when[:19].replace("T", " ")
     return " · ".join(filter(None, [game if game != "Unknown" else "Gameplay", name or date]))

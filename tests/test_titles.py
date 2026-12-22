@@ -77,7 +77,9 @@ def test_round_wording_needs_live_round_evidence():
 def test_separate_rounds_are_not_joined():
     assert title(event("death", 5), event("buy phase", 20), event("victory", 45)) == "Died on Pearl"
     # Too long after the death to be the same round.
-    assert title(event("death", 2), event("victory", 58)) == "Died on Pearl"
+    assert title(event("death", 2), event("victory", 66)) == "Died on Pearl"
+    # A slow round still has one result, up to a minute after the last fight.
+    assert title(event("death", 8), event("defeat", 53.5)) == "Died on Pearl, round lost"
     assert title(event("spike planted", 2), event("death", 55)) == "Died on Pearl"
 
 
@@ -103,7 +105,7 @@ def test_menus_and_buy_phase_never_lead():
     ("Ender Dragon", "Killed by the Ender Dragon on Day 25"),
     ("fell from a high place", "Fell from a high place on Day 25"),
     ("Lava", "Died to lava on Day 25"),
-    ("Brass Golem", "Killed by Brass Golem on Day 25"),
+    ("Brass Golem", "Died on Day 25"),
     ("", "Died on Day 25"),
     ("x" * 60, "Died on Day 25"),
 ])
@@ -119,9 +121,9 @@ def test_racing_and_repeated_awards():
     race = dict(game="Forza Horizon 6", name="")
     assert title(event("drift", 1), event("drift", 9), event("near miss", 12), **race) == "2 drifts and a near miss"
     assert title(event("first place", 50), race_name="Sample Circuit", **race) == "1st place at Sample Circuit"
-    assert title(event("goal", 1), event("goal", 30), game="Rocket League", name="") == "2 goals"
+    assert title(event("goal", 1), event("goal", 30), game="Rocket League", name="") == "2 goals in Rocket League"
     # A combat report repeats the same assist line.
-    assert title(event("assist", 1), event("assist", 9), game="Overwatch", name="") == "Assist"
+    assert title(event("assist", 1), event("assist", 9), game="Overwatch", name="") == "Assist in Overwatch"
 
 
 def test_titles_stay_short_and_plain():
@@ -130,8 +132,78 @@ def test_titles_stay_short_and_plain():
             for ending in ((), ("victory",), ("defeat",), ("clutch",), ("ace",)):
                 text = title(event("spike planted", 5), event("kill", 10, area), event("kill", 12, area),
                              event("death", 18, area), *(event(kind, 22) for kind in ending), name=name)
-                assert len(text) <= titles.LIMIT, text
+                assert titles.width(text) <= 248, text
                 assert text[0].isalnum() and text[-1] not in ".!" and "  " not in text
+
+
+@pytest.mark.parametrize("mark", [dict(level="match"), dict(kind="match"), dict(label="match won"), dict(of="match")])
+def test_match_result_outranks_a_round_result(mark):
+    end = dict(event("victory", 40), **mark)
+    assert title(event("kill", 10), event("kill", 30), end) == "2 kills on Pearl, match won"
+    assert title(event("death", 30), end, name="Lotus") == "Match won on Lotus"
+    assert title(event("defeat", 5), event("buy phase", 12), end) == "Match won on Pearl"
+    assert title(event("kill", 28), event("clutch", 32, owner="you"), end) == "You clutched to win on Pearl"
+    lost = dict(event("defeat", 40), **{k: v.replace("won", "lost") for k, v in mark.items()})
+    assert title(event("kill", 10), event("death", 30), lost) == "Kill before dying on Pearl, match lost"
+    assert title(lost) == "Match lost on Pearl"
+
+
+def test_round_marker_and_missing_marker():
+    assert title(event("victory", 40, level="round"), name="Lotus") == "Round won on Lotus"
+    assert title(event("victory", 40), name="Lotus") == "Win on Lotus"
+    assert title(event("kill", 5), event("victory", 9), name="Lotus") == "Kill on Lotus, round won"
+
+
+def test_victory_royale_leads_even_when_read_before_the_last_kill():
+    win = dict(event("victory", 53.5), title="Victory Royale")
+    pillars = dict(game="Fortnite", name="Pillars")
+    assert title(win, event("kill", 54.5), **pillars) == "Victory Royale on Pillars"
+    assert title(event("kill", 5), event("kill", 7), event("double kill", 7), event("kill", 20), event("kill", 30),
+                 win, **pillars) == "Victory Royale with 4 kills on Pillars"
+    assert title(event("victory", 53.5), event("kill", 54.5), **pillars) == "Kill on Pillars, then a win"
+
+
+def test_multikill_medal_never_hides_more():
+    double = event("double kill", 7)
+    assert title(event("kill", 5), event("kill", 7), double) == "Double kill on Pearl"
+    assert title(event("kill", 5), event("kill", 7), double, event("kill", 30)) == "3 kills on Pearl"
+    assert title(event("kill", 5), event("kill", 7), double, event("victory", 9)) == "Double kill on Pearl, round won"
+    penta = event("penta kill", 30, owner="you")
+    assert title(*(event("kill", t) for t in (1, 20, 22, 24, 26, 28)), penta, name="Split") \
+        == "6 kills with a pentakill on Split"
+
+
+def test_a_menu_is_never_the_title():
+    queue = dict(game="Marvel Rivals", name="", activities=["Matchmaking"], when="2026-02-03T18:00:00")
+    assert title(**queue, modes=["Competitive"]) == "In queue for Competitive"
+    assert title(**queue) == "In queue for Marvel Rivals"
+    for mode in ("Competitive", "Ranked", "Unrated"):
+        assert title(game="Marvel Rivals", name="", modes=[mode], when="2026-02-03T18:00:00") \
+            == "Marvel Rivals · 2026-02-03 18:00:00"
+
+
+def test_no_bare_kill_when_the_screen_gives_context():
+    assert title(event("kill", 5), game="Fortnite", name="") == "Kill in Fortnite"
+    assert title(event("kill", 5), event("kill", 25), game="Overwatch", name="", modes=["Escort"]) == "2 kills in an Escort match"
+    assert title(event("kill", 5), game="Overwatch", name="", modes=["Competitive"]) == "Kill in Overwatch"
+
+
+def test_place_with_the_longest_stay_leads():
+    areas = [dict(name="Bluffs", start=0, end=16.5), dict(name="Station", start=17.5, end=58.5)]
+    assert title(game="Marathon", name="", areas=areas) == "Around Station in Marathon"
+    ship = [dict(name="Communications", start=0, end=20), dict(name="Lower Engine", start=21, end=35)]
+    assert title(game="Among Us", name="The Skeld", areas=ship) == "Around Communications"
+
+
+def test_result_of_an_earlier_match_keeps_its_own_map():
+    lost = event("defeat", 0, map="Pearl", level="match")
+    assert title(lost, event("buy phase", 55), name="Breeze") == "Match lost on Pearl"
+    assert title(event("defeat", 0, map=""), event("buy phase", 55), name="Breeze") == "Loss"
+    assert title(lost, event("buy phase", 55), event("kill", 58), name="Breeze") == "Kill on Breeze"
+
+
+def test_enemy_clutch_reads_plainly():
+    assert title(event("death", 8), event("clutch", 20, owner="enemy")) == "Enemy clutch after your death"
 
 
 def test_summary_keeps_an_omitted_map_and_exact_title_is_searchable(tmp_path):
