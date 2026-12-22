@@ -45,6 +45,15 @@ struct ContentView: View {
     @AppStorage("vaultAccent") private var accentName = VaultAccent.mint.rawValue
 
     private var accent: VaultAccent { VaultAccent(rawValue: accentName) ?? .mint }
+    private var pageTitle: String {
+        switch model.selectedDestination {
+        case .library: "All clips"
+        case let .folder(folderID): model.folderName(for: folderID)
+        case .search: "Search"
+        case .jobs: "Activity"
+        case .settings: "Settings"
+        }
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -63,15 +72,22 @@ struct ContentView: View {
                 }
             }
             .background(VaultSurface.page)
+            // The page stays underneath so closing a clip returns to the same spot.
+            .opacity(model.selectedClip == nil ? 1 : 0)
+            .allowsHitTesting(model.selectedClip == nil)
+            .accessibilityHidden(model.selectedClip != nil)
+            .overlay {
+                if model.selectedClip != nil {
+                    ClipDetailView(model: model, backTitle: pageTitle) { model.selectedClip = nil }
+                }
+            }
         }
         .toolbarBackground(VaultSurface.page, for: .windowToolbar)
         .environment(\.vaultAccent, accent.color)
         .tint(accent.color)
         .onChange(of: model.selectedDestination) { _, _ in
+            model.selectedClip = nil
             model.refreshClipsForSelection()
-        }
-        .sheet(item: $model.selectedClip) { _ in
-            ClipDetailView(model: model)
         }
     }
 }
