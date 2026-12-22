@@ -9,7 +9,7 @@ import subprocess
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-from clipvault import games, minimap, places, player_events, screen
+from clipvault import games, minimap, places, player_events, screen, titles
 
 VERSION = "hud-6-game-context"
 MAPS = places.MAPS
@@ -411,55 +411,7 @@ def corroborate(hud, segments, seconds_per_segment):
 
 
 def clip_title(game, name, when, events, facts):
-    labels = {e["type"] for e in events}
-    location = f" on {name}" if name else ""
-    if games.family(game) == "racing":
-        race = facts.get("race_name")
-        if "first place" in labels or "finish" in labels:
-            return ("1st place" if "first place" in labels else "Race finish") + (f" at {race}" if race else "")
-        if "personal best" in labels:
-            return "New personal best"
-        if "timed challenge" in labels:
-            return "Timed run" + (f" · {facts['target']} target" if facts.get("target") else "")
-    for key, phrase in (("ace", "Ace"), ("clutch", "Clutch"), ("team ace", "Team ace"),
-                        ("penta kill", "Pentakill"), ("quad kill", "Quad kill"),
-                        ("triple kill", "Triple kill"), ("double kill", "Double kill")):
-        if key in labels:
-            return phrase + location
-    kills = [e["start"] for e in events if e["type"] == "kill"]
-    deaths = [e["start"] for e in events if e["type"] == "death"]
-    if kills:
-        title = "Kill" if len(kills) == 1 else f"{len(kills)} kills"
-        if deaths and deaths[0] > kills[-1]:
-            title += " before going down"
-        elif "victory" in labels:
-            title += " and a win"
-        if not location and "match point" in labels:
-            return title + " · Match point"
-        return title + location
-    if deaths:
-        if games.family(game) == "sandbox":
-            return "You died" + location
-        return "Taken out" + (location or (" at match point" if "match point" in labels else ""))
-    for key in ("goal", "save", "assist", "victory", "defeat", "spike defused", "bomb defused",
-                "spike planted", "bomb planted", "objective captured", "match point", "overtime",
-                "achievement", "advancement", "drift", "near miss", "quick match", "match replay"):
-        if key in labels:
-            return next(e["title"] for e in events if e["type"] == key) + location
-    if events:
-        return events[0]["title"] + location
-    if facts.get("objectives"):
-        return facts["objectives"][0] + location
-    if facts.get("days"):
-        return "Minecraft · Day " + facts["days"][0]
-    if facts.get("modes"):
-        return " · ".join(facts["modes"]) + location
-    if facts.get("island_code") and not name:
-        return "Creative island " + facts["island_code"]
-    if facts.get("areas") and not name:
-        return f"{game} · {facts['areas'][0]['name']}"
-    date = when[:19].replace("T", " ")
-    return " · ".join(filter(None, [game if game != "Unknown" else "Gameplay", name or date]))
+    return titles.clip_title(game, name, when, events, facts)
 
 
 def describe(metadata, game, recording, hud, duration):
@@ -468,7 +420,7 @@ def describe(metadata, game, recording, hud, duration):
     if game.casefold() in MAPS:
         recorded = places.TITLES[game.casefold()].get(places.key(recorded), "")
     name = recorded or hud.get("map", "")
-    if games.family(game) in {"racing", "sports"}:
+    if games.family(game) in {"racing", "sports"} or name.casefold() in titles.PLACEHOLDERS:
         name = ""
     when = recording.get("recorded_at", "")
     events = [dict(e) for e in hud["events"] if e["source"] != "kill feed"]
@@ -481,17 +433,15 @@ def describe(metadata, game, recording, hud, duration):
         nearby = {s["name"] for s in context["areas"] if s["start"] <= e["start"] <= s["end"] + .5}
         if len(nearby) == 1:
             e["area"] = next(iter(nearby))
-    title = clip_title(game, name, when, events, hud)
-    if not name and title == "Taken out":
-        area = next((e.get("area") for e in events if e["type"] == "death"), "")
-        if area:
-            title += f" at {area}"
+    # Callouts from another map were already removed from the described areas.
+    title = clip_title(game, name, when, events, {**hud, "areas": context["areas"]})
     details = list(dict.fromkeys(e["title"] for e in events))
     labels = list(dict.fromkeys(e["type"] for e in events))
     extras = {k: hud[k] for k in ("race_name", "target") if hud.get(k)}
     locations = list(dict.fromkeys(span["name"] for span in context["areas"]))
     map_source = ("recorder" if recorded else hud.get("map_source", "")) if name else ""
-    headline = title + (" (inferred map)" if map_source in {"callouts", "minimap", "minimap + callouts", "objective"} else "")
+    headline = title + (f" · {name}" if name and name.casefold() not in title.casefold() else "")
+    headline += (" (inferred map)" if map_source in {"callouts", "minimap", "minimap + callouts", "objective"} else "")
     summary = " · ".join([headline] + [s for s in [game, context["setting"], *context["modes"]]
                                       if s and s.casefold() not in headline.casefold()])
     timed = [f"{int(e['start'])//60}:{int(e['start'])%60:02d} {e['title']}" + (f" ({e['area']})" if e.get("area") else "") for e in events

@@ -130,11 +130,14 @@ struct ClipRecord: Identifiable, Hashable {
     }
 
     /// The engine titles a clip with its capture time when it found nothing
-    /// better. The card already shows the date, so keep only the useful part.
+    /// better. The card already shows the date, so keep the time of day. It
+    /// tells several clips from one evening apart.
     var displayTitle: String {
         let short = title.replacingOccurrences(
             of: #" · \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$"#, with: "", options: .regularExpression)
-        return short.isEmpty ? title : short
+        guard short != title, !short.isEmpty else { return title }
+        guard let recordedDate else { return short }
+        return "\(short) at \(recordedDate.formatted(date: .omitted, time: .shortened))"
     }
 
     var playerKills: Int { moments.filter { $0.kind == "kill" && $0.scope == "player" }.count }
@@ -150,10 +153,13 @@ struct ClipRecord: Identifiable, Hashable {
         return order.prefix(3).map { counts[$0]! > 1 ? "\($0) ×\(counts[$0]!)" : $0 }.joined(separator: ", ")
     }
 
+    /// The game, map and date, leaving out whatever the title already says.
     var cardSubtitle: String {
         let date = recordedDate.map { $0.formatted(.dateTime.month(.abbreviated).day().year()) }
-        return [displayTitle.hasPrefix(game) ? nil : game, date ?? "Date unknown"]
-            .compactMap { $0 }.joined(separator: " · ")
+        let context = [game == "Unknown" ? "" : game, mapName].filter {
+            !$0.isEmpty && !displayTitle.localizedCaseInsensitiveContains($0)
+        }
+        return (context + [date ?? "Date unknown"]).joined(separator: " · ")
     }
 
     var preview: String {

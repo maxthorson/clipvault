@@ -29,7 +29,7 @@ def test_local_pov_needs_medal_and_new_persistent_row():
         frame.update(kills=kills, deaths=deaths, medal=medal)
     result = details("Valorant", frames, {"map": "Lotus"})
     assert [(e["type"], e["start"]) for e in result["events"]] == [("kill", 4), ("death", 6)]
-    assert result["title"] == "Kill before going down on Lotus"
+    assert result["title"] == "Traded kills on Lotus"
 
 
 @pytest.mark.parametrize("game,line,title", [
@@ -38,7 +38,7 @@ def test_local_pov_needs_medal_and_new_persistent_row():
     ("Rocket League", "GOAL +100", "Goal"),
     ("Rocket League", "EPIC SAVE +75", "Save"),
     ("Fortnite", "ELIMINATED rival", "Kill"),
-    ("Another arena", "You were killed by rival", "Taken out"),
+    ("Another arena", "You were killed by rival", "Died"),
 ])
 def test_player_awards(game, line, title):
     facts = details(game, capture(line, line))
@@ -64,7 +64,7 @@ def test_adaptive_award_and_map_require_ocr():
     assert details("New game", capture([], []), segments=[part])["events"] == []
     part.notable = ["kill|You were killed"]
     part.onscreen_text = ["You were killed"]
-    assert details("New game", capture("You were killed", "You were killed"), segments=[part])["title"] == "Taken out"
+    assert details("New game", capture("You were killed", "You were killed"), segments=[part])["title"] == "Died"
 
 
 def test_replay_and_spectating_never_credit_personal_awards():
