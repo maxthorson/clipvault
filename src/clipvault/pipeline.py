@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
-from clipvault import games, hud
+from clipvault import games, hud, places
 import json
 import shutil
 import struct
@@ -25,7 +25,7 @@ from clipvault.taxonomy import TaxonomyEngine
 
 SYSTEM_IDENTITY = ProviderIdentity("clipvault", "pipeline")
 VISION_CHUNK_SIZE = 6
-SYNTHESIS_VERSION = "synthesis-v6-titles"
+SYNTHESIS_VERSION = "synthesis-v7-context"
 
 
 class IndexingCancelled(Exception):
@@ -467,7 +467,7 @@ class IndexEngine:
                 segment_key = hashlib.sha256(json.dumps([
                     (part.onscreen_text, part.locations, part.notable) for part in segment_evidence
                 ]).encode()).hexdigest()[:16]
-                hud_version = f"{hud.VERSION}:{vision_checkpoint}:{segment_key}:{bool(hud.ocr_path())}"
+                hud_version = f"{hud.VERSION}:{places.VERSION}:{vision_checkpoint}:{segment_key}:{bool(hud.ocr_path())}"
                 if _artifact_matches(previous, fingerprint, SYSTEM_IDENTITY, hud_version):
                     facts = previous["payload"]
                 else:

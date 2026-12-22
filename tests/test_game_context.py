@@ -4,10 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from clipvault import hud, pixelfont, places, screen
+from clipvault import games, hud, pixelfont, places, screen
 from clipvault.details import sections
-from clipvault.domain import JobState
+from clipvault.domain import JobState, ProbeResult
+from clipvault.filters import filtered
 from clipvault.fingerprint import fingerprint_file
+from clipvault.media import FFmpegMedia
+from clipvault.pipeline import IndexEngine
+from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
 from clipvault.search import SearchService
 from clipvault.storage import Storage
 
@@ -297,3 +301,207 @@ def test_only_known_facts_are_stored_shown_and_found(tmp_path):
     assert found("nether clips") == {"b"} and found("the nether") == {"b"}
     assert found("racing 2nd place") == {"c"}
     assert not found("Minecraft racing")
+
+
+def library(tmp_path, *clips):
+    """A temporary library of (name, game, facts). Returns the storage and a search by name."""
+    db, names = Storage(tmp_path / "db"), {}
+    for name, game, data in clips:
+        path = tmp_path / f"{name}.mp4"
+        path.write_bytes(name.encode())
+        clip, job, _ = db.discover_clip(path, fingerprint_file(path))
+        db.complete_clip(clip, hud.describe({}, game, {}, data, 60), [])
+        db.transition_job(job, JobState.COMPLETE)
+        names[clip] = name
+    return db, lambda query: {names[row["id"]] for row in SearchService(db, None).search(query)}
+
+
+def happened(*events, **context):
+    rows = [dict(type=kind, start=start, title=kind.capitalize(), source="HUD",
+                 scope="player" if kind in {"kill", "death", "first place"} else "match", **extra) for kind, start, extra in events]
+    return dict(events=rows, map=context.pop("map", ""), ocr=True, **context)
+
+
+@pytest.mark.parametrize("game", ["Fortnite", "Valorant", "Overwatch", "Marvel Rivals", "Minecraft", "Sample Game"])
+def test_another_players_name_never_leaves_the_raw_facts(tmp_path, game):
+    name = "Zorblax Quill"
+    data = happened(("death", 9, dict(detail=name, victim=name, killer=[name], note=dict(by=name))),
+                    ("kill", 20, dict(detail="was slain by " + name, label=name)), ("victory", 30, dict(detail=name)))
+    data.update(raw=dict(v=1, lines=["eliminated by " + name], at=[[0]], signals={}),
+                observations=[dict(label="death", time=9, detail=name)])
+    db, found = library(tmp_path, ("a", game, data))
+    clip = db.list_clips()[0]
+    shown = json.dumps([hud.describe({}, game, {}, data, 60), db.list_clips(), db.get_clip_detail(clip["id"]),
+                        db.indexed_facts()], default=str).casefold()
+    assert "zorblax" not in shown and "quill" not in shown
+    assert not found("zorblax") and not found("killed by quill")
+
+
+def test_printed_killers_stay_searchable(tmp_path):
+    def slain(by):
+        return happened(("death", 9, dict(detail=by)))
+    _, found = library(tmp_path, ("a", "Valorant", slain("Harbor")), ("b", "Overwatch", slain("WIDOWMAKER")),
+                       ("c", "Minecraft", slain("was slain by Wither Skeleton")))
+    assert found("killed by harbor") == {"a"} and found("killed by widowmaker") == {"b"}
+    assert found("killed by a wither skeleton") == {"c"}
+
+
+def test_loading_screen_mode_beats_the_queue_menu():
+    queue = ["button: QUICK MATCH", "button: CANCEL MATCH"]
+    loading = ["QUICK MATCH - CONVERGENCE"]
+    info = facts("Marvel Rivals", seen(queue, queue, queue, (loading, {"text": loading}), (loading, {"text": loading})))
+    assert info["modes"] == ["Convergence"]
+    result = ["result: KLYNTAR-SYMBIOTIC SURFACE", "result: DOMINATION", "result: 00:07:03"]
+    after = [(result, {})] * 8 + [(loading, {"text": loading})] * 2
+    assert facts("Marvel Rivals", seen(*after))["modes"] == ["Domination"]
+
+
+def test_island_name_is_not_a_mode():
+    pill = (["pill: @ PILLARS 7786-0958-2481"], {"text": ["Reload"]})
+    info = facts("Fortnite", seen(*[(pill[0], dict(pill[1])) for _ in range(5)]))
+    assert info["island_code"] and info["modes"] == []
+
+
+def test_misread_site_letters():
+    rows = [([], {"callout": text}) for text in ("4 Root", "4 Root", "6 Hall", "8 Hall", "9 Hall")]
+    assert {a["name"] for a in facts("Valorant", seen(*rows))["areas"]} == {"A Root", "B Hall"}
+
+
+def test_summary_map_belongs_to_the_finished_match():
+    page = ["MATCH SUMMARY", "MAP - PEARL 1 DEFEAT 5"]
+    rows = [([], {"text": list(page)}) for _ in range(20)] + [([], {})] * 60
+    rows += [([], {"text": ["BREEZE"], "callout": "A Shop", "minimap": "Breeze"}) for _ in range(20)]
+    info = hud.analyze(seen(*rows), "Valorant", None)
+    assert info["map"] == "Breeze" and info["summary_maps"][0]["name"] == "Pearl"
+    info["events"] = happened(("defeat", 0, {}), ("buy phase", 45, {}))["events"]
+    stored = described("Valorant", info)
+    assert stored["title"] == "Match lost on Pearl" and stored["map_name"] == "Breeze"
+    del info["summary_maps"]
+    assert "Breeze" not in described("Valorant", info)["title"]
+
+
+def test_score_drops_the_empty_board_of_the_next_match():
+    rows = [([], {"score": total}) for total in [(13, 11)] * 5 + [(0, 0)] * 5]
+    assert facts("Valorant", seen(*rows))["scores"] == ["13–11"]
+
+
+def test_victory_royale_banner_names_the_win():
+    raw = dict(v=1, lines=["#1", "VICTORY ROYALE"], at=[[]] * 107 + [[0, 1]] * 4, signals={})
+    data = happened(("victory", 53.5, {}), ("kill", 54.5, {}), map="Pillars", raw=raw)
+    stored = described("Fortnite", data)
+    assert stored["title"] == "Victory Royale on Pillars" and stored["events"][0]["title"] == "Victory Royale"
+
+
+def test_natural_searches(tmp_path):
+    def spans(*names):
+        return [dict(name=name, start=5 * i, end=5 * i + 4) for i, name in enumerate(names)]
+    _, found = library(
+        tmp_path,
+        ("loss", "Valorant", happened(("death", 20, {}), ("defeat", 30, {}), map="Pearl", scores=["6–10"])),
+        ("old", "Valorant", happened(("defeat", 1, {}), map="Breeze", areas=spans("A Shop"),
+                                     summary_maps=[dict(name="Pearl", start=0, end=5)])),
+        ("goliath", "Forza Horizon 6", happened(race_name="The Goliath", car="1970 Porsche #3 917 LH Forza Edition")),
+        ("won", "Forza Horizon 6", happened(("first place", 50, {}), activities=["Racing"], race_position="1st")),
+        ("drive", "Forza Horizon 6", happened()),
+        ("rounds", "Fortnite", happened(map="Pillars", progress="Round 12 to 14")),
+        ("ship", "Among Us", happened(map="The Skeld", areas=spans("Storage", "Weapons"))),
+        ("grave", "Minecraft", happened(("death", 9, {}), death_places=["236, 59, 98"], dimension="The End")),
+        ("rivals", "Marvel Rivals", happened(map="Symbiotic Surface", modes=["Convergence"])))
+    for query in ("6-10", "score 6-10", "valorant score 6-10", "round score 6-10", "lost 6-10", "6–10", "score 6 - 10"):
+        assert found(query) == {"loss"}, query
+    assert found("defeat on Breeze") == set() and found("loss on Pearl") == {"loss", "old"}
+    for query in ("goliath", "the goliath", "forza goliath", "porsche", "1970 porsche", "porsche 917"):
+        assert found(query) == {"goliath"}, query
+    for query in ("race", "races", "forza race"):
+        assert found(query) == {"goliath", "won"}, query
+    assert found("racing") == {"goliath", "won", "drive"} and found("won a race") == {"won"}
+    assert not found("Minecraft racing")
+    for query in ("round 12", "round 13", "fortnite round 14"):
+        assert found(query) == {"rounds"}, query
+    for query in ("236, 59, 98", "236 59 98", "died at 236, 59, 98"):
+        assert found(query) == {"grave"}, query
+    assert found("among us storage") == {"ship"} and found("storage") == {"ship"}
+    assert found("minecraft the end") == {"grave"}
+    assert found("convergence") == {"rivals"} and found("convergence mode") == {"rivals"}
+
+
+def test_room_words_do_not_take_over_a_sentence(tmp_path):
+    ship = happened(map="The Skeld", areas=[dict(name="Weapons", start=1, end=9)])
+    db, _ = library(tmp_path, ("ship", "Among Us", ship), ("other", "Sample Game", happened()))
+    assert filtered(db, "weapons on the ground", 5) is None and filtered(db, "funny part at the end", 5) is None
+    assert [row["match_title"] for row in filtered(db, "weapons", 5)] == ["Weapons"]
+
+
+def test_match_results_and_real_races_come_first(tmp_path):
+    def won(name, **extra):
+        return (name, "Valorant", happened(("victory", 30, extra), map="Lotus"))
+    db, found = library(tmp_path, won("match", level="match"), won("round", level="round"), won("plain"),
+                        ("race", "Forza Horizon 6", happened(race_name="Sample Circuit")), ("drive", "Forza Horizon 6", happened()))
+    order = lambda query: [row["filename"] for row in filtered(db, query, 9)]
+    assert order("wins")[0] == "match.mp4" and len(order("wins")) == 3
+    assert found("match won") == {"match", "plain"} and found("round won") == {"round", "plain"}
+    assert order("racing") == ["race.mp4", "drive.mp4"]
+
+
+def test_searches_read_like_speech(tmp_path):
+    _, found = library(
+        tmp_path,
+        ("lost", "Valorant", happened(("death", 20, {}), ("defeat", 30, {}), map="Pearl")),
+        ("won", "Valorant", happened(("victory", 30, dict(result="match")), map="Lotus")),
+        ("box", "Fortnite", happened(("kill", 9, {}), map="Sample Box Fights")))
+    assert found("games I lost") == {"lost"} and found("all my wins") == {"won"}
+    assert found("killed by a player") == {"lost"} and found("box fight kills") == {"box"}
+
+
+def test_result_markers_reach_the_title():
+    match = happened(("defeat", 5, dict(result="match")), map="Lotus")
+    match["events"][0]["title"] = "Match defeat"
+    assert described("Valorant", match)["title"] == "Match lost on Lotus"
+    # A round banner always belongs to the match being played.
+    opening = happened(("defeat", 1, dict(result="round")), ("buy phase", 30, {}), map="Lotus",
+                       areas=[dict(name="A Root", start=31, end=40)])
+    stored = described("Valorant", opening)
+    assert stored["title"] == "Round lost on Lotus" and "map" not in stored["events"][0]
+    assert "level" not in stored["events"][1]
+
+
+def test_a_result_read_on_screen_reaches_the_title():
+    def title(*words):
+        rows = [([], {"text": [word]}) for word in ("", *(w for w in words for _ in range(4)), "")]
+        stored = described("Valorant", dict(facts("Valorant", seen(*rows)), map="Lotus"))
+        return stored["title"], [e["level"] for e in stored["events"]]
+    assert title("WON") == ("Round won on Lotus", ["round"])
+    assert title("LOST", "DEFEAT") == ("Match lost on Lotus", ["round", "match"])
+    assert title("VICTORY") == ("Match won on Lotus", ["match"])
+
+
+@pytest.mark.parametrize("game,lines,cause", [
+    ("Fortnite", ["you eliminated zorblax", "killed by"], ["Zorblax"]),
+    ("Overwatch", ["you eliminated zorblax", "killed by"], ["Zorblax"]),
+    ("Marvel Rivals", ["DEFEATED BY Zorblax", "killed by"], ["Zorblax"]),
+    ("Valorant", ["CLUTCH", "Killed by Zorblax"], ["Zorblax"])])
+def test_names_read_by_the_event_rules_stay_private(game, lines, cause):
+    sample = dict(text=lines, cause=cause, award=dict(names=["zorblax"], rows=[["enemy", "zorblax"]], watching="zorblax"))
+    info = facts(game, seen(*[([], {"text": [""]})] * 4, *[([], dict(sample)) for _ in range(6)]))
+    assert info["events"] and "zorblax" not in json.dumps(hud.describe({}, game, {}, info, 60)).casefold()
+
+
+def test_new_readers_refresh_a_finished_clip_without_its_models(tmp_path, monkeypatch):
+    db, path, calls = Storage(tmp_path / "data"), tmp_path / "Valorant__2026-01-04__10-20-30.mp4", []
+    path.write_bytes(b"clip")
+    clip, job, _ = db.discover_clip(path, fingerprint_file(path))
+    replies = dict(probe=lambda *a: ProbeResult(3, 1, {"game": "VALORANT"}), extract_frames=lambda *a: [path] * 12,
+                   extract_audio=lambda *a: [path], extract_thumbnail=lambda *a: a[2])
+    for name, reply in replies.items():
+        monkeypatch.setattr(FFmpegMedia, name, reply)
+    monkeypatch.setattr(games, "visual_vote", lambda paths: "Valorant")
+    monkeypatch.setattr(hud, "ocr_path", lambda: "tesseract")
+    monkeypatch.setattr(hud, "scan", lambda *a, **k: calls.append("scan") or happened(map="Lotus", observations=[]))
+    models = FakeVisionProvider(), FakeTranscriptionProvider()
+    for model, name in zip(models, ("analyze", "transcribe")):
+        monkeypatch.setattr(model, name, lambda *a, name=name, real=getattr(model, name): calls.append(name) or real(*a))
+    for version, expected in (("old", {"scan", "analyze", "transcribe"}), ("new", {"scan"}), ("new", set())):
+        monkeypatch.setattr(places, "VERSION", version)
+        assert IndexEngine(db, FFmpegMedia(), *models, FakeEmbeddingProvider()).run_job(job)["state"] == "complete"
+        assert set(calls) == expected
+        calls.clear()

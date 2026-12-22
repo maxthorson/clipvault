@@ -33,12 +33,12 @@ def test_local_pov_needs_medal_and_new_persistent_row():
 
 
 @pytest.mark.parametrize("game,line,title", [
-    ("League of Legends", "You have slain an enemy", "Kill"),
-    ("Minecraft", "You died!", "You died"),
-    ("Rocket League", "GOAL +100", "Goal"),
-    ("Rocket League", "EPIC SAVE +75", "Save"),
-    ("Fortnite", "ELIMINATED rival", "Kill"),
-    ("Another arena", "You were killed by rival", "Died"),
+    ("League of Legends", "You have slain an enemy", "Kill in League of Legends"),
+    ("Minecraft", "You died!", "Died in Minecraft"),
+    ("Rocket League", "GOAL +100", "Goal in Rocket League"),
+    ("Rocket League", "EPIC SAVE +75", "Save in Rocket League"),
+    ("Fortnite", "ELIMINATED rival", "Kill in Fortnite"),
+    ("Another arena", "You were killed by rival", "Died in Another arena"),
 ])
 def test_player_awards(game, line, title):
     facts = details(game, capture("", line, line))
@@ -49,7 +49,7 @@ def test_player_awards(game, line, title):
 def test_race_specifics_and_no_map_or_feed():
     row = ["Finished 1°", "Yahikoyama Cross Country", "ACE", "Map: Incorrect"]
     facts = details("Forza Horizon 6", capture(row, row), {"map": "Bad map"})
-    assert facts["title"] == "1st place at Yahikoyama Cross Country"
+    assert facts["title"] == "Won Yahikoyama Cross Country"
     assert facts["map_name"] == ""
     assert [e["type"] for e in facts["events"]] == ["first place"]
     assert details("Forza", capture("", ""))["title"] == "Forza"
@@ -64,7 +64,7 @@ def test_adaptive_award_and_map_require_ocr():
     assert details("New game", capture([], []), segments=[part])["events"] == []
     part.notable = ["kill|You were killed"]
     part.onscreen_text = ["You were killed"]
-    assert details("New game", capture("", "You were killed", "You were killed"), segments=[part])["title"] == "Died"
+    assert details("New game", capture("", "You were killed", "You were killed"), segments=[part])["title"] == "Died in New game"
 
 
 def test_replay_and_spectating_never_credit_personal_awards():

@@ -615,6 +615,39 @@ def clip_title(game, name, when, events, facts):
     return titles.clip_title(game, name, when, events, facts)
 
 
+# An event may say in different fields whether it closed a round or a match.
+MARKS = {"match", "round", "you", "teammate", "enemy", "player"}
+EVENT = {"type", "start", "end", "title", "source", "scope"}
+
+
+def _public(event, game):
+    """Copy an event without free text, which can be another player's name."""
+    copy = {k: v for k, v in event.items() if k in EVENT or not isinstance(v, (str, list, dict, tuple))
+            or isinstance(v, str) and v.casefold() in MARKS}
+    if detail := places.killer(game, event.get("detail")):
+        copy["detail"] = detail
+    return copy
+
+
+def _royale(hud, event):
+    """The banner's own words, kept in the stored samples, beside a Fortnite win."""
+    raw = hud.get("raw") or {}
+    banner = {i for i, line in enumerate(raw.get("lines", ())) if normalize(line) == "victory royale"}
+    return any(banner & set(lines) for i, lines in enumerate(raw.get("at", ())) if abs(i/2 - event["start"]) <= 3)
+
+
+def _result_map(hud, event, name):
+    """The map a result belongs to. A summary screen still shows the previous match."""
+    if event.get("level") == "round":
+        return name
+    for span in hud.get("summary_maps", ()):
+        if span["start"] - 3 <= event["start"] <= span["end"] + 3:
+            return span["name"]
+    places_seen = [s["start"] for s in hud.get("areas", ())]
+    later = [e["start"] for e in hud["events"] if e["type"] == "buy phase" and e["start"] - event["start"] > 20]
+    return "" if later and places_seen and min(places_seen) > event["start"] + 5 else name
+
+
 def describe(metadata, game, recording, hud, duration):
     """Only structured facts are displayed. Keep the verbatim transcript separately."""
     recorded = recording.get("map", "")
@@ -624,9 +657,22 @@ def describe(metadata, game, recording, hud, duration):
     if games.family(game) in {"racing", "sports"} or name.casefold() in titles.PLACEHOLDERS:
         name = ""
     when = recording.get("recorded_at", "")
-    events = [dict(e) for e in hud["events"] if e["source"] != "kill feed"]
-    for event in events:
+    events = []
+    for source in hud["events"]:
+        if source["source"] == "kill feed":
+            continue
+        event = _public(source, game)
         event.update(end=min(duration, event["start"] + 2), kind=event["type"])
+        if event["type"] in titles.RESULTS:
+            if level := titles.level(source):
+                event["level"] = level
+            if game.casefold() == "fortnite" and event["type"] == "victory" and _royale(hud, event):
+                event.update(title="Victory Royale", level="match")
+            if (played := _result_map(hud, event, name)) != name:
+                event["map"] = played
+                if played:  # Only the summary of a finished match names it.
+                    event["level"] = "match"
+        events.append(event)
     context = places.describe(game, name, hud)
     if hud.get("island_code"):
         context["island_code"] = hud["island_code"]
@@ -643,16 +689,22 @@ def describe(metadata, game, recording, hud, duration):
     map_source = ("recorder" if recorded else hud.get("map_source", "")) if name else ""
     headline = title + (f" · {name}" if name and name.casefold() not in title.casefold() else "")
     headline += (" (inferred map)" if map_source in {"callouts", "minimap", "minimap + callouts", "objective"} else "")
-    summary = " · ".join([headline] + [s for s in [game, context["setting"], *context["modes"]]
-                                      if s and s.casefold() not in headline.casefold()])
-    timed = [f"{int(e['start'])//60}:{int(e['start'])%60:02d} {e['title']}" + (f" ({e['area']})" if e.get("area") else "") for e in events
-             if e["type"] not in {"buy phase", "round start", "quick match"}]
+    printed = [game, context["setting"], *context["modes"], *context.get("activities", []), hud.get("race_name"),
+               context.get("car"), context.get("progress")]
+    summary = " · ".join([headline] + [s for s in printed if s and s.casefold() not in headline.casefold()])
+    timed = []
+    for e in events:
+        if e["type"] not in {"buy phase", "round start", "quick match"}:
+            notes = ", ".join(filter(None, (e.get("detail"), e.get("area"), e.get("map"))))
+            timed.append(f"{int(e['start'])//60}:{int(e['start'])%60:02d} {e['title']}" + (f" ({notes})" if notes else ""))
     if context.get("objectives") and context["objectives"][0] not in title:
         summary += " · " + context["objectives"][0]
     if context.get("island_code"):
         summary += " · Island " + context["island_code"]
     if timed:
         summary += "\n" + "  ·  ".join(timed[:10])
+    if context.get("death_places"):
+        summary += "\nDied at " + "; ".join(context["death_places"]) + "."
     if locations:
         summary += "\nLocations shown include " + ", ".join(locations[:8]) + "."
     metadata.update(game=game, summary=summary, tags=", ".join(labels),
