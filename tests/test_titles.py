@@ -237,3 +237,15 @@ def test_a_long_game_name_drops_the_time_before_the_day():
     assert title(game="PEAK", name="", when=when) == "PEAK · 2026-02-08 00:06:15"
     assert title(game="Planet Coaster 2", name="", when=when) == "Planet Coaster 2 · 2026-02-08 00:06"
     assert title(game="Sledding Game Demo", name="", when=when) == "Sledding Game Demo · 2026-02-08"
+
+
+def test_a_match_result_on_screen_reaches_the_title():
+    def clip(*lines):
+        samples = [{"time": i/2, "text": [lines[i // 4]] if i // 4 < len(lines) and lines[i // 4] else []} for i in range(40)]
+        facts = hud.analyze(samples, "Valorant")
+        return hud.describe({}, "Valorant", {}, hud.corroborate(facts, [], 3), 20)["highlights"]
+
+    match, rounds = clip("", "", "VICTORY"), clip("", "", "WON")
+    assert [(e["result"], e["level"], e["title"]) for e in match["events"]] == [("match", "match", "Match victory")]
+    assert [(e["result"], e["level"], e["title"]) for e in rounds["events"]] == [("round", "round", "Round won")]
+    assert match["title"] == "Match won in Valorant" and rounds["title"] == "Round won in Valorant"
