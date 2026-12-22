@@ -53,6 +53,12 @@ def _upright(image):
                            Image.Resampling.BICUBIC, fillcolor=255)
 
 
+def _lettered(image, minimum, low=.006, high=.5):
+    """Whether a crop can hold white lettering. It saves an OCR process."""
+    import numpy as np
+    return low < (np.asarray(image).min(axis=2) > minimum).mean() < high
+
+
 def _padded(image):
     from PIL import ImageOps
     return ImageOps.expand(image, 24, 255)
@@ -74,25 +80,52 @@ def _feed_colors(row):
     return red, teal, gold
 
 
-def valorant(image):
-    """Read local portrait trim, not team membership. Pair kills with a medal."""
+def _run(flags, gap=6):
+    """Length of the longest nearly unbroken run of set columns."""
     import numpy as np
-    panel = np.asarray(image.crop((1300, 90, 1910, 290)), dtype=np.int16)
-    kill_rows = death_rows = 0
-    for i in range(5):
+    x = np.flatnonzero(flags)
+    if not len(x):
+        return 0
+    runs = np.split(x, np.flatnonzero(np.diff(x) > gap) + 1)
+    return max((int(r[-1]-r[0]+1) for r in runs if len(r) > .6*(r[-1]-r[0]+1)), default=0)
+
+
+def valorant(image):
+    """Local rows of the kill feed as [index, seam, sure], and the kill medal.
+
+    The game draws a yellow outline around the local player's side of a row. The
+    seam between the two colors depends on the victim's name, so it tells rows
+    apart. A small outlined portrait before a row is only an assist.
+    """
+    import numpy as np
+    panel = np.asarray(image.crop((1300, 90, 1910, 330)), dtype=np.int16)
+    low = panel[:, :, :2].min(axis=2)
+    level = low - panel[:, :, 2]
+    warm = (low > 120) & (abs(panel[:, :, 0] - panel[:, :, 1]) < 48)
+    found = {"kills": [], "deaths": []}
+    for i in range(6):
         y = 6 + 39*i
-        row = panel[y:y+33]
-        red, teal, gold = _feed_colors(row)
-        if min(red.sum(), teal.sum()) < 400 or (row.min(axis=2) > 210).sum() < 180:
+        red, teal, gold = (mask.sum(axis=0) for mask in _feed_colors(panel[y:y+33]))
+        if min(red.sum(), teal.sum()) < 400:
             continue
-        if gold[:, 593:605].sum(axis=0).max() >= 24 and gold[:, 593:605].sum() >= 105:
-            death_rows += 1
-        elif red[:, 510:550].mean() > .3 and gold[:, :380].sum(axis=0).max() >= 24:
-            kill_rows += 1
-    # Suppress the medal of a different player while spectating.
+        side = np.where(np.maximum(red, teal) < 9, 0, np.where(teal > red, 1, -1))[:604]
+        for field, sign in (("kills", 1), ("deaths", -1)):
+            total = sign * side.cumsum()  # weigh 100 columns before the seam and all after it
+            seam = int((2*total[100:] - total[:-100]).argmax()) + 100
+            if (not 150 < seam < 560 or (side[max(seam-80, 0):seam-4] == sign).mean() < .6
+                    or (side[seam+12:seam+60] == -sign).mean() < .6 or (side[seam+12:] == sign).mean() > .3):
+                continue
+            # Both edges have to be yellower than the scenery just outside them.
+            edges = [(warm[a:b] & (level[a:b] > np.maximum(level[out]+12, 4))).any(axis=0)
+                     for a, b, out in ((y-1, y+3, y-4), (y+30, y+35, min(y+37, 239)))]
+            part = slice(0, seam) if sign > 0 else slice(seam, 606)
+            outline, trim = _run((edges[0] & edges[1])[part]), gold[part].max()
+            sure = outline >= 36 or (outline >= 10 and trim >= 22)
+            if sure or trim >= 24:
+                found[field].append([i, seam, int(sure)])
     patch = np.asarray(image.crop((875, 774, 1045, 944))).min(axis=2).ravel() > 188
-    medal = bool(kill_rows and any(patch[ring].mean() >= .16 for ring in _rings()))
-    return {"kills": kill_rows, "deaths": death_rows, "medal": medal}
+    medal = bool(found["kills"] and any(patch[ring].mean() >= .16 for ring in _rings()))
+    return {**found, "medal": medal}
 
 
 def _lettering(page):
@@ -207,27 +240,76 @@ def owner(samples, start, end):
     if len(sides) != 1:
         return ""
     side = sides.pop()
-    if side == "you" and any(s.get("deaths") for s in samples if start - 6 <= s["time"] <= start + .5):
+    if side == "you" and any(row[2] for s in samples if start - 6 <= s["time"] <= start + .5
+                             for row in _rows(s.get("deaths") or [])):
         return ""
     return side
 
 
+def _rows(value):
+    """Rows as [index, seam, sure]. Artifacts before hud-7 only kept a count."""
+    return [[i, 0, 1] for i in range(value)] if isinstance(value, int) else value
+
+
+def feed_rows(samples, field):
+    """Follow each local row. It only moves up, and new rows land below it."""
+    tracks = []
+    for i, sample in enumerate(samples):
+        used = []
+        for index, seam, sure in sorted(_rows(sample.get(field) or [])):
+            known = [k for k in tracks if k["at"] >= index and not any(k is u for u in used)
+                     and abs(k["seam"]-seam) <= 6 and i-k["last"] <= (6 if seam else 2)]
+            track = min(known, key=lambda k: k["at"], default=None)
+            if track is None:
+                track = dict(first=i, seen=0)
+                tracks.append(track)
+            used.append(track)
+            track.update(at=index, seam=seam, last=i, seen=track["seen"]+sure)
+    for track in tracks:
+        # A medal can come late, but once another row lands it belongs to that one.
+        end = min([track["first"]+5, *(k["first"] for k in tracks if k["first"] > track["first"])])
+        track["medal"] = any(s.get("medal") for s in samples[track["first"]:end])
+    return [k for k in tracks if k["seen"]]
+
+
+def unproven(samples):
+    """Onsets of lasting kill rows that no medal confirms."""
+    return [row["first"] for row in feed_rows(samples, "kills")
+            if row["first"] and row["seen"] >= 3 and not row["medal"]]
+
+
 def transitions(samples):
-    """Require persistence and an onset. A row already visible at cut-in isn't new."""
+    """Require persistence and an onset. A row already visible at cut-in isn't new.
+
+    A kill also needs the player's medal. Weapon skins redraw it, so a row that
+    stays up without one counts unless a teammate is being watched.
+    """
     events = []
-    for i in range(1, len(samples) - 1):
-        sample = samples[i]
-        for field, label in (("deaths", "death"), ("kills", "kill")):
-            n = sample.get(field, 0)
-            if not n or samples[i+1].get(field, 0) < n:
+    for field, label in (("deaths", "death"), ("kills", "kill")):
+        for row in feed_rows(samples, field):
+            first, near = row["first"], samples[row["first"]:row["first"]+5]
+            if not first or row["seen"] < 2:
                 continue
-            if max(s.get(field, 0) for s in samples[max(i-2, 0):i]) >= n:
+            if field == "kills" and not row["medal"] and (
+                    row["seen"] < 3 or any(s.get("watching") for s in near)):
                 continue
-            if field == "kills" and not any(s.get("medal") for s in samples[i:i+3]):
-                continue
-            events.append(dict(type=label, start=sample["time"], title=label.capitalize(),
+            events.append(dict(type=label, start=samples[first]["time"], title=label.capitalize(),
                                scope="player", source="personal award" if label == "kill" else "local victim marker"))
-    return events
+    return sorted(events, key=lambda e: e["start"])
+
+
+def flawless(samples):
+    """FLAWLESS names no winner. Only the score beside it can, by one point."""
+    times = [s["time"] for s in samples if any(re.fullmatch(r"\W*FLAWLESS\W*", line) for line in s["text"])]
+    for start in [t for i, t in enumerate(times) if not i or t-times[i-1] > 10]:
+        def score(begin, end):
+            seen = Counter(tuple(s["score"]) for s in samples if s.get("score") and begin <= s["time"] <= end)
+            ranked = seen.most_common(2)
+            settled = ranked and ranked[0][1] >= 2 and (len(ranked) == 1 or ranked[0][1] > 3*ranked[1][1])
+            return ranked[0][0] if settled else None
+        before, after = score(start-20, start-4), score(start, start+8)
+        if before and after and sorted(b-a for a, b in zip(before, after)) == [0, 1]:
+            yield start, "victory" if after[0] > before[0] else "defeat"
 
 
 def fortnite_medal(image):
@@ -242,6 +324,83 @@ def fortnite_medal(image):
                 and (patch[35:, 48:184].mean(axis=2) < 105).mean() > .42)
 
 
+def fortnite_health(image):
+    """The solo health bar: "alive", "empty", or nothing when it isn't drawn."""
+    import numpy as np
+    a = np.asarray(image.crop((20, 950, 410, 1000)), dtype=np.int16)
+    if a[24:36, 28:32].min() < 150:  # the upright of the white cross
+        return ""
+    r, g, b = a[18:42, 52:376].transpose(2, 0, 1)
+    if ((g > 150) & (g-b > 70) & (g-r > 60))[:, :12].mean() > .8:
+        return "alive"
+    # An empty bar darkens and reddens the scenery. Compare the gap above it.
+    red = (a[:, 52:376, 0] - a[:, 52:376, 1]).astype(float)
+    step = red[18:21].mean(axis=0) - red[11:14].mean(axis=0) > 6
+    dark = (r < 135) & (g < 75) & (r >= g)
+    return "empty" if dark.mean() > .88 and step.mean() > .75 and red[18:42].mean() > 7 else ""
+
+
+def fortnite_feed(image):
+    """Feed lines that start with the local player, in green, and hold a red
+    victim. Each is [line, left and right edge of the victim's name]."""
+    import numpy as np
+    a = np.asarray(image.crop((20, 560, 620, 800)), dtype=np.int16)
+    r, g, b = a.transpose(2, 0, 1)
+    green = (g > 135) & (g-r > 72) & (g-b > 16) & (b-r > 20)
+    red = (r > 150) & (r-g > 80) & (r-b > 75) & (abs(g-b) < 45)
+    y = np.flatnonzero(green[:, :110].sum(axis=1) > 3)
+    found = []
+    for part in np.split(y, np.flatnonzero(np.diff(y) > 3) + 1) if len(y) else []:
+        top, end = int(part[0]), int(part[-1]) + 1
+        x = np.flatnonzero(green[top:end].sum(axis=0) > 1)
+        name = np.flatnonzero(red[top:end].sum(axis=0) > 1)
+        if not 5 <= end-top <= 24 or not 4 <= x[0] <= 12 or len(x) < 40:
+            continue
+        after = [p for p in np.split(name, np.flatnonzero(np.diff(name) > 9) + 1)
+                 if len(p) > 20 and p[0] > np.median(x) + 40] if len(name) else []
+        if after:
+            found.append([top, int(after[0][0]), int(after[0][-1])])
+    return found
+
+
+def _notice(image, read):
+    """The line under the crosshair, a white verb and a colored name.
+
+    KNOCKED DOWN with a yellow name comes first on some islands. Bright scenery
+    defeats OCR of the whole line, so read only the verb, up to the column where
+    white lettering turns into color.
+    """
+    import numpy as np
+    from PIL import Image
+    crop = image.crop((740, 656, 1300, 692))
+    a = np.asarray(crop, dtype=np.int16)
+    r, g, b = a.transpose(2, 0, 1)
+    light = a.min(axis=2) > 200
+    white = (light.sum(axis=0) > 4).astype(int)
+    for verb, width, mask in (("eliminated", 150, (r > 150) & (r-g > 90) & (r-b > 70)),
+                              ("knocked down", 200, (r > 170) & (g > 130) & (r-b > 90) & (g-b > 60))):
+        step = np.concatenate([[0], ((mask.sum(axis=0) > 3)-white).cumsum()])
+        turn = step[120:] - 2*step[60:-60] + step[:-120]
+        cut = int(turn.argmax()) + 60
+        # Lettering fills part of its line. Solid scenery fills all or none.
+        if (turn.max() < 50 or cut < width-30 or not .12 < light[:, cut-120:cut].mean() < .55
+                or not .12 < mask[:, cut:cut+60].mean() < .85):
+            continue
+        left = max(cut-width, 0)
+        for level in (215, 235):
+            page = ink(crop.crop((left, 0, cut, 36)), level, ((cut-left)*3, 108))
+            text = re.sub(r"[^a-z]", "", " ".join(read(_upright(_padded(page)), 7)).casefold())
+            word = verb.replace(" ", "")
+            if max(alike(word, text[i:i+len(word)]) for i in range(max(1, len(text)-len(word)+1))) < .8:
+                continue
+            if verb == "knocked down":
+                return "you knocked down"
+            page = Image.fromarray(np.where(mask, 0, 255).astype("uint8")[:, cut-6:])
+            page = page.resize((page.width*3, 108), Image.Resampling.LANCZOS)
+            return " ".join(["you eliminated", *re.findall(r"\w{3,}", " ".join(read(_upright(_padded(page)), 7)))[:1]])
+    return ""
+
+
 def fortnite(image, read):
     """The player's own notices sit in fixed places, away from the kill feed."""
     from PIL import Image
@@ -249,30 +408,114 @@ def fortnite(image, read):
     if fortnite_medal(image):
         lines.append("you eliminated")
     # Headings above the medal nameplate. The nameplate itself is another player.
-    heading = _upright(ink(image.crop((850, 725, 1170, 832)), 180, (960, 321)))
-    for line in read(heading, 6):
+    heading = image.crop((850, 725, 1170, 832))
+    for line in read(_upright(ink(heading, 180, (960, 321))), 6) if _lettered(heading, 180) else ():
         text = " ".join(re.findall(r"[a-z]+", line.casefold()))
         for phrase in ("double elim", "triple elim", "quad elim", "enemy team wiped", "elimination"):
             if alike(text, phrase) >= .8:
                 lines.append("you eliminated" if phrase == "elimination" else phrase)
-    # "ELIMINATED name" under the crosshair, white then red.
-    notice = image.crop((740, 648, 1300, 702))
-    white = " ".join(read(ink(notice, 185, (1680, 162)), 7))
-    word = re.sub(r"[^a-z]", "", white.casefold())
-    if 8 <= len(word) <= 13 and alike(word, "eliminated") >= .74:
-        import numpy as np
-        a = np.asarray(notice, dtype=np.int16)
-        r, g, b = a.transpose(2, 0, 1)
-        red = np.flatnonzero(((r > 150) & (r-g > 90) & (r-b > 70)).sum(axis=0) > 3)
-        letters = np.flatnonzero((a.min(axis=2) > 185).sum(axis=0) > 6)
-        if len(red) > 25 and len(letters) and np.median(red) > np.median(letters) + 40:
-            lines.append("you eliminated")
+    if notice := _notice(image, read):
+        lines.append(notice)
     # The slanted royale banner. Require both of its words in the same frame.
     banner = image.crop((580, 80, 1340, 360)).rotate(-6, Image.Resampling.BICUBIC)
-    words = re.findall(r"[a-z]{4,9}", " ".join(read(_upright(ink(banner, 195, (608, 224))), 6)).casefold())
+    page = read(_upright(ink(banner, 195, (608, 224))), 6) if _lettered(banner, 195, .02) else ()
+    words = re.findall(r"[a-z]{4,9}", " ".join(page).casefold())
     if any(alike(w, "victory") >= .6 for w in words) and any(alike(w, "royale") >= .6 for w in words):
         lines.append("victory royale")
     return lines
+
+
+def fortnite_deaths(samples):
+    """Times at which the bar is empty after the player was seen alive.
+
+    Many islands respawn at once without naming the killer.
+    """
+    down, alive, falling = set(), None, False
+    for i, sample in enumerate(samples):
+        t, health = sample["time"], sample.get("health")
+        if health == "alive":
+            alive, falling = t, False
+        elif health == "empty" and alive is not None and (falling or t-alive <= 1.5):
+            around = [s.get("health") for s in samples[i-1:i+2]]
+            if falling or around != ["alive", "empty", "alive"]:
+                # The bar can be hidden for seconds before the player is back.
+                down |= {t, t+.5} | {s["time"] for s in samples[:i] if falling and s["time"] >= max(down)}
+                falling = True
+    return down
+
+
+def fortnite_kills(samples):
+    """One event per victim. Notices last about three seconds and can overlap."""
+    tracks, knocks = [], []
+    for sample in samples:
+        t = sample["time"]
+        names = set()
+        for line in sample["text"]:
+            line = " ".join(re.sub(r"[^\w' -]", " ", line.casefold()).split())
+            if line == "you knocked down":
+                knocks.append(t)
+            elif match := re.fullmatch(r"you (?:killed|eliminated)(?: (\S.*))?|"
+                                       r"eliminated (?!(?:[b8e]y?|sy|bv)\b)([\w-]{2,24})", line):
+                names.add(match[1] or match[2] or "")
+        # A medal without a name belongs to the victim named beside it.
+        for name in sorted(names - {""}) or sorted(names):
+            near = [k for k in tracks if t-k["last"] <= 2]
+            track = next((k for k in reversed(near) if not name or not k["names"]
+                          or max(alike(name, n) for n in k["names"]) >= .5), None)
+            if track is None:
+                track = dict(first=t, names=[], times=set())
+                tracks.append(track)
+            track["names"] += [name] if name else []
+            track["times"].add(t)
+            track["last"] = t
+    lines = _feed_lines(samples)
+    starts, onsets, before = [], [k["first"] for k in lines], None
+    for track in tracks:
+        first = track["first"]
+        if len(track["times"]) < 2 or first == samples[0]["time"]:
+            continue
+        # A misread name looks like another victim, but adds no line to the feed.
+        if before and first-before["last"] <= 2 and any(
+                s.get("feed") for s in samples if first <= s["time"] <= track["last"]) and sum(
+                starts[-1]-1 <= t <= track["last"] for t in onsets) < 2:
+            before["last"] = track["last"]
+            continue
+        before = track
+        # The knockdown decided this fight. It counts only once it is confirmed.
+        run = [t for t in knocks if 0 < first-t <= 6]
+        while run and any(b-a > 1 for a, b in zip(run, run[1:])):
+            run.pop(0)
+        if run and first-run[-1] <= 3 and run[0] > samples[0]["time"]:
+            first = run[0]
+        # The feed line lands with the kill, also when the notice is unreadable.
+        landed = [t for t in onsets if first-1.5 <= t < first and all(abs(t-k) > .5 for k in starts)]
+        starts.append(landed[-1] if landed else first)
+    # One swing can defeat two players, but the notice names one of them.
+    # Its two lines land together, and stay up together.
+    for first in sorted(set(onsets)):
+        landed = [k["times"] for k in lines if first <= k["first"] <= first+.5]
+        count = max(sum(t in times for times in landed) for t in set.union(*landed))
+        close = [t for t in starts if first-1.5 <= t <= first+1.5]
+        if close and not any(0 < t-first <= 6 for t in starts if t not in close):
+            starts += [close[0]] * (count-len(close))
+    return [dict(type="kill", start=t, title="Kill", scope="player", source="personal award") for t in sorted(starts)]
+
+
+def _feed_lines(samples):
+    """The player's own feed lines, with when each landed and was seen."""
+    tracks = []
+    for sample in samples:
+        used = []
+        for top, _, right in sample.get("feed") or []:
+            track = next((k for k in tracks if abs(k["right"]-right) <= 6 and top <= k["top"]+4
+                          and sample["time"]-k["last"] <= 3 and k not in used), None)
+            if track is None:
+                track = dict(first=sample["time"], right=right, times=set())
+                tracks.append(track)
+            used.append(track)
+            track["times"].add(sample["time"])
+            track.update(top=top, last=sample["time"])
+    return [k for k in tracks if len(k["times"]) >= 2 and k["first"] > samples[0]["time"]]
 
 
 def panel_name(image, box, read):
@@ -285,50 +528,79 @@ def panel_name(image, box, read):
 
 
 def fortnite_killer(image, read):
-    header = " ".join(read(image.crop((820, 395, 1100, 455)).resize((840, 180)), 7))
-    if alike(re.sub(r"[^a-z]", "", header.casefold()), "eliminatedby") < .8:
+    import numpy as np
+    from PIL import Image
+    crop = image.crop((820, 395, 1100, 455))
+    r, g, b = np.asarray(crop, dtype=np.int16).transpose(2, 0, 1)
+    # Only the header's own red. The scenery moves behind it for seconds.
+    red = (r > 150) & (r-g > 90) & (r-b > 70)
+    if not 2000 < red.sum() < 8000:
+        return None
+    page = Image.fromarray(np.where(red, 0, 255).astype("uint8")).resize((840, 180), Image.Resampling.LANCZOS)
+    if alike(re.sub(r"[^a-z]", "", " ".join(read(page, 7)).casefold()), "eliminatedby") < .66:
         return None
     return panel_name(image, (885, 468, 1300, 520), read)
 
 
+def _credit_boxes(mask, gap):
+    """Centered solid boxes of notice height. A gap ends a row at the scenery."""
+    import numpy as np
+    spans, y = [], 0
+    for row in mask:
+        x = np.flatnonzero(row)
+        parts = np.split(x, np.flatnonzero(np.diff(x) > gap) + 1) if len(x) else []
+        part = next((p for p in parts if p[0] < 260 < p[-1]), None)
+        solid = part is not None and part[-1]-part[0] >= 70 and len(part) > .25*(part[-1]-part[0]+1)
+        spans.append((int(part[0]), int(part[-1])) if solid else None)
+    while y < len(spans):
+        end = y
+        while spans[y] and end+1 < len(spans) and spans[end+1] and max(
+                abs(p-q) for p, q in zip(spans[end+1], spans[y])) <= 4:
+            end += 1
+        if spans[y] and 24 <= end-y+1 <= 38 and abs(sum(spans[y])/2 - 260) < 45:
+            yield (*spans[y], y, end)
+        y = end + 1
+
+
 def overwatch(image, read):
-    """Red notices below the crosshair are the player's own credits."""
+    """Red notices below the crosshair are the player's own credits.
+
+    A white one names the player's killer, seconds before the kill cam does.
+    """
     import numpy as np
     a = np.asarray(image.crop((700, 740, 1220, 840)), dtype=np.int16)
     r, g, b = a.transpose(2, 0, 1)
-    spans = []
-    for row in (r > 150) & (r-g > 75) & (r-b > 45) & (g < 150):
-        x = np.flatnonzero(row)
-        solid = len(x) and x[-1]-x[0] >= 70 and row[x[0]:x[-1]+1].mean() > .25
-        spans.append((int(x[0]), int(x[-1])) if solid else None)
-    lines, y = [], 0
-    while y < len(spans):
-        if spans[y] is None:
-            y += 1
+    red = (r > 150) & (r-g > 75) & (r-b > 45) & (g < 150)
+    # Orange ground is as red as the box, but holds far less blue than green.
+    boxes = list(_credit_boxes(red & (b > g-25), 40))
+    boxes += [box for box in _credit_boxes(red, 520) if all(box[2] > o[3] or box[3] < o[2] for o in boxes)]
+    lines = []
+    for left, right, y, end in sorted(boxes, key=lambda box: box[2]):
+        box = image.crop((732+left, 742+y, 700+right, 739+end))
+        text = " ".join(read(_padded(ink(box, 165, (box.width*4, box.height*4))), 7))
+        words = re.findall(r"\w+", text)
+        if words and alike(words[0].casefold(), "assist") >= .8:
+            lines.append("you assisted " + " ".join(words[1:]))
+        elif words and any(len(w) >= 3 for w in words):
+            lines.append("you eliminated " + " ".join(words))
+    light = (a.min(axis=2) > 205) & (a.max(axis=2)-a.min(axis=2) < 40)
+    for left, right, y, end in _credit_boxes(light, 40):
+        if right-left < 200:
             continue
-        end = y
-        while end+1 < len(spans) and spans[end+1] and max(
-                abs(p-q) for p, q in zip(spans[end+1], spans[y])) <= 4:
-            end += 1
-        left, right = spans[y]
-        # One crisp centered box, not red scenery.
-        if 24 <= end-y+1 <= 38 and abs((left+right)/2 - 260) < 45:
-            box = image.crop((732+left, 742+y, 700+right, 739+end))
-            text = " ".join(read(_padded(ink(box, 165, (box.width*4, box.height*4))), 7))
-            words = re.findall(r"\w+", text)
-            if words and alike(words[0].casefold(), "assist") >= .8:
-                lines.append("you assisted " + " ".join(words[1:]))
-            elif words and any(len(w) >= 3 for w in words):
-                lines.append("you eliminated " + " ".join(words))
-        y = end + 1
+        box = image.crop((735+left, 742+y, 698+right, 739+end)).convert("L")
+        text = " ".join(read(_padded(box.resize((box.width*4, box.height*4))), 7))
+        if alike(re.sub(r"[^a-z]", "", text.casefold())[:20], "youwereeliminatedby") >= .8:
+            lines.append("you died")
     return lines
 
 
 def credits(samples):
     """One event per name, since notices for different players overlap."""
-    tracks = []
+    tracks, replay = [], -1
     for sample in samples:
         if "killed by" in sample["text"]:
+            replay = sample["time"] + 2
+        if sample["time"] <= replay:
             continue  # The kill cam shows the other player's notices.
         for line in sample["text"]:
             match = re.fullmatch(r"you (eliminated|assisted) (\S.*)", line)
@@ -342,7 +614,8 @@ def credits(samples):
                 tracks.append(track)
             track["seen"] += track.get("last") != sample["time"]
             track["last"] = sample["time"]
-    kept = [k for k in tracks if k["seen"] >= 2]
+    # A notice already up in the first frame is from before the clip.
+    kept = [k for k in tracks if k["seen"] >= 2 and k["first"] > samples[0]["time"]]
     return [dict(type=k["label"], start=k["first"], title=k["label"].capitalize(), scope="player",
                  source="personal award") for k in kept
             if k["label"] == "kill" or not any(o["label"] == "kill" and abs(o["first"]-k["first"]) <= 3
@@ -356,6 +629,49 @@ def overwatch_killer(image, read):
         return None
     # The label is orange and the name is white.
     return panel_name(image, (180, 30, 700, 80), read)
+
+
+def rivals_feed(image):
+    """Knockouts by the local player, as the left edge of each such feed row.
+
+    Only the player's own rows are white. A knockout has the dark blue ally name
+    first and the red enemy name after it. The other order is the player's death.
+    """
+    import numpy as np
+    a = np.asarray(image.crop((1400, 20, 1880, 200)), dtype=np.int16)
+    r, b, low = a[:, :, 0], a[:, :, 2], a.min(axis=2)
+    light = (low > 140) & (a.max(axis=2)-low < 55)
+    found = []
+    for y in range(18, 150, 38):
+        edges = [light[y+k:y+k+3].mean(axis=0) > .6 for k in (1, 20)]
+        x = np.flatnonzero(edges[0] & edges[1])
+        parts = [p for p in np.split(x, np.flatnonzero(np.diff(x) > 40) + 1) if len(p) > 170]
+        if not parts or max(light[y-5:y-2].mean(), light[y+27:y+30].mean()) > .25:
+            continue
+        left, right = int(parts[-1][0]), int(parts[-1][-1])
+        ink = low[y+4:y+20, left:right] < 125
+        tint = (b-r)[y+4:y+20, left:right]
+        ally, enemy = (np.nonzero(ink & part)[1] for part in (tint > 15, tint < -40))
+        if min(len(ally), len(enemy)) > 60 and np.median(ally) + 60 < np.median(enemy):
+            found.append(left)
+    return found
+
+
+def rivals_kills(samples):
+    """A row's left edge depends on the victim's name, so it tells rows apart."""
+    tracks = []
+    for sample in samples:
+        used = []
+        for left in sample.get("feed") or []:
+            track = next((k for k in tracks if abs(k["left"]-left) <= 5
+                          and sample["time"]-k["last"] <= 2 and k not in used), None)
+            if track is None:
+                track = dict(first=sample["time"], left=left, seen=0)
+                tracks.append(track)
+            used.append(track)
+            track.update(last=sample["time"], seen=track["seen"]+1)
+    return [dict(type="kill", start=k["first"], title="Kill", scope="player", source="personal award")
+            for k in tracks if k["seen"] >= 2 and k["first"] > samples[0]["time"]]
 
 
 def rivals_killer(image, read):
@@ -396,12 +712,17 @@ def minecraft_death(lines):
 
 def cause(samples, start, end):
     """A killer or cause that repeats across frames and outweighs other readings."""
-    votes, frames = Counter(), Counter()
+    votes = Counter()
     for sample in samples:
         if sample.get("cause") and start <= sample["time"] <= end:
             votes.update(sample["cause"])
-            frames.update(set(sample["cause"]))
     if not votes:
         return ""
-    name, count = votes.most_common(1)[0]
-    return name if frames[name] >= 2 and count * 2 > votes.total() else ""
+    # One name is often read in several spellings. Count those together.
+    groups = []
+    for name, _ in votes.most_common():
+        group = next((g for g in groups if alike(g[0].casefold(), name.casefold()) >= .8), None)
+        group.append(name) if group else groups.append([name])
+    group = max(groups, key=lambda g: sum(votes[n] for n in g))
+    seen = sum(bool(set(group) & set(s.get("cause") or ())) for s in samples if start <= s["time"] <= end)
+    return group[0] if seen >= 2 and sum(votes[n] for n in group) * 2 > votes.total() else ""
