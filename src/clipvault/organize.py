@@ -46,14 +46,15 @@ def game_icon(game):
 def match_won(event, game):
     """Whether an event says the match was won, and not only one of its rounds.
 
-    A "result" field settles it. Otherwise any descriptive field may name the
+    A "result" or "level" field settles it. Otherwise any descriptive field may name the
     level. A bare "victory" in a game played in rounds is ambiguous, because
     older facts used it for rounds.
     """
     if event.get("owner") == "enemy":
         return False
-    if event.get("result") in {"match", "round"}:
-        return event["result"] == "match" and "victory" in {event.get("type"), event.get("kind")}
+    stated = event.get("result") or event.get("level")
+    if stated in ("match", "round"):
+        return stated == "match" and "victory" in {event.get("type"), event.get("kind")}
     return _won(games.key(game), event.get("scope", "player") == "player",
                 *(str(event.get(k) or "") for k in ("type", "kind", "scope", "label", "title", "result")))
 
