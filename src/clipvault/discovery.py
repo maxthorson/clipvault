@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,8 @@ from clipvault.storage import Storage
 
 SKIP_DIRECTORIES = {"thumbs", "thumbnail", "thumbnails", ".recycle", "$recycle.bin", "system volume information"}
 SUPPORTED_VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".m4v", ".mkv", ".webm", ".flv", ".ts"})
+# These can be read while they are still being written, so half a clip looks whole.
+STREAMED = frozenset({".mkv", ".webm", ".flv", ".ts"})
 STEAM_PIECES = frozenset({".mpd", ".m4s"})
 
 
@@ -107,8 +110,19 @@ class DiscoveryService:
         timestamp: float, include_existing: bool,
     ) -> list[int]:
         discovered_jobs = []
+        growing = unread = 0
         for path in paths:
-            stat = path.stat()
+            try:
+                stat = path.stat()
+            except OSError:
+                if include_existing:
+                    raise
+                unread += 1
+                continue
+            if (not include_existing and path.suffix.lower() in STREAMED
+                    and 0 <= time.time() - stat.st_mtime < self.stable_seconds):
+                growing += 1
+                continue
             previous = self._observations.get(path)
             if previous is None or previous.size != stat.st_size or previous.mtime != stat.st_mtime:
                 self._observations[path] = Observation(stat.st_size, stat.st_mtime, timestamp)
@@ -117,10 +131,22 @@ class DiscoveryService:
             observation = self._observations[path]
             if not assume_stable and timestamp - observation.unchanged_since < self.stable_seconds:
                 continue
-            fingerprint = fingerprint_file(path)
-            _, job_id, created = self.storage.discover_clip(
-                path, fingerprint, requeue_unavailable=True
-            )
+            try:
+                fingerprint = fingerprint_file(path)
+                _, job_id, created = self.storage.discover_clip(
+                    path, fingerprint, requeue_unavailable=True
+                )
+            except (OSError, sqlite3.IntegrityError):
+                if include_existing:
+                    raise
+                unread += 1  # One bad file must not hide the others.
+                continue
             if created or include_existing:
                 discovered_jobs.append(job_id)
+        if growing:
+            self.notices.append(("1 recording is" if growing == 1 else f"{growing} recordings are")
+                                + " still being saved. Scan again in a minute.")
+        if unread:
+            self.notices.append(("1 file" if unread == 1 else f"{unread} files")
+                                + " could not be read. Check the drive, then scan again.")
         return discovered_jobs
