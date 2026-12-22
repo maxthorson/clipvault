@@ -114,6 +114,17 @@ def test_overwatch_control_push_and_final_map():
     info = facts("Overwatch", seen(*vote, *won))
     assert info["map"] == "Watchpoint: Gibraltar" and info["modes"] == ["Escort"]
     assert facts("Overwatch", seen(*vote))["map"] == ""
+    # The scoreboard may stay open for a single frame.
+    info = facts("Overwatch", seen(["header: Q/& HYBRID | NEON JUNCTION"], []))
+    assert info["map"] == "Neon Junction" and info["modes"] == ["Hybrid"]
+    assert facts("Overwatch", seen(["header: HYBRID | NEON JUNC"], []))["map"] == ""
+    assert facts("Overwatch", seen(["header: NEON JUNCTION"], []))["map"] == ""
+
+
+def test_kill_cam_task_is_not_a_second_objective():
+    rows = [(["STOP THE PAYLOAD"], {"text": ["stop the payload"]})] * 8
+    rows += [(["ESCORT THE PAYLOAD"], {"text": ["escort the payload"]})] * 4
+    assert facts("Overwatch", seen(*rows))["objectives"] == ["Stop the payload"]
 
 
 def test_overwatch_marks_are_told_apart():
@@ -158,6 +169,13 @@ def test_fortnite_islands_and_rounds():
     info = facts("Fortnite", seen(pill, pill, pill))
     assert info["island_code"] == "4274-1432-8830" and info["map"] == "Brainrot Boxfights"
     assert info["progress"] == "Round 2"
+    rounds = [[f"round: ROUND {n}/100"] for n in ("08", "08", "08", "09", "09", "09", "09", "69", "69", "69")]
+    assert facts("Fortnite", seen(*rounds))["progress"] == "Round 8 to 9"
+    # Similar digits are one code. Two unlike codes stay unknown.
+    unsure = [["pill: @ PILLARS 7786-0958-2481"], ["pill: @ PILLARS 7786-0968-2431"]] * 4
+    assert facts("Fortnite", seen(*unsure))["island_code"] == "7786-0958-2481"
+    other = [["pill: @ RVB 2898-7886-8847"], ["pill: @ RVB 2111-7286-5847"]] * 4
+    assert facts("Fortnite", seen(*other))["island_code"] == ""
     hidden = ["pill: Q HIVESPECYATINGS-2481"]
     assert facts("Fortnite", seen(hidden, hidden, hidden))["map"] == "Pillars"
     ready = ["pill: somebody 1840-0571-5702 version 14", "ready: a -", "ready: FULL PIECE 185 - ITALIAN",
@@ -172,6 +190,11 @@ def test_fortnite_battle_royale_place():
     assert info["modes"] == ["Battle Royale"] and info["areas"][0]["name"] == "Calamari Canyon"
     noise = ["place: KNOCKED", "place: SOMEONE NEW"]
     assert facts("Fortnite", seen(noise, noise, noise))["areas"] == []
+    # One heading names the label, which then counts wherever it is read.
+    inn = [["place: LANDMARK", "place: 2 PAWS INN"], ["place: & PAWS INN"], ["place: NOT AN INN"]]
+    assert [a["name"] for a in facts("Fortnite", seen(*inn))["areas"]] == ["Paws Inn"]
+    typo = [["place: ENTERED", f"place: & CALAMARI CAN{c}ON"] for c in "YVVVYY"]
+    assert {a["name"] for a in facts("Fortnite", seen(*typo))["areas"]} == {"Calamari Canyon"}
 
 
 def test_forza_activity_position_and_event():
@@ -192,6 +215,8 @@ def test_forza_activity_position_and_event():
 def test_named_areas_of_marathon_and_among_us():
     info = facts("Marathon", seen(*[["place: ; BLUFFS"]] * 5, ["place: XQZKW"]))
     assert [a["name"] for a in info["areas"]] == ["Bluffs"]
+    cut = [["place: STATION"]] * 6 + [["place: TATION"]] * 4 + [["place: STAIION"]] * 4 + [["place: HOUR RS"]] * 4
+    assert {a["name"] for a in facts("Marathon", seen(*cut))["areas"]} == {"Station"}
     info = facts("Among Us", seen(*[["place: Lower Engine"]] * 4))
     assert info["map"] == "The Skeld" and info["areas"][0]["name"] == "Lower Engine"
     assert facts("Among Us", seen(*[["place: Storage"]] * 4))["map"] == ""
