@@ -215,9 +215,13 @@ class IndexEngine:
             known_game = game_from_filename(job["filename"])
             frames = None
             if isinstance(self.media, FFmpegMedia):
-                version = f"{games.VERSION}:{source.name}:{self.media.frame_width}"
+                suffix = f":{source.name}:{self.media.frame_width}"
+                version = games.VERSION + suffix
                 cached_game = self.storage.get_artifact(clip_id, "game-identification")
-                if _artifact_matches(cached_game, fingerprint, self.vision.identity, version):
+                earlier = any(_artifact_matches(cached_game, fingerprint, self.vision.identity, older + suffix)
+                              for older in games.COMPATIBLE)
+                if (_artifact_matches(cached_game, fingerprint, self.vision.identity, version)
+                        or (earlier and games.settled(cached_game["payload"]))):
                     identification = cached_game["payload"]
                 else:
                     self._check_cancel()
@@ -226,7 +230,8 @@ class IndexEngine:
                     self._check_cancel()
                     self._transition_job(job_id, JobState.ANALYZING_VISION)
                     identification = games.identify(source.name, probe.recording, frames,
-                                                    self.vision, self._check_cancel)
+                                                    self.vision, self._check_cancel,
+                                                    previous=cached_game["payload"] if earlier else None)
                     self.storage.put_artifact(clip_id, "game-identification", fingerprint,
                                               self.vision.identity, identification, prompt_version=version)
                 known_game = identification["game"]
