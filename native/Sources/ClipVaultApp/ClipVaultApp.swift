@@ -71,6 +71,7 @@ struct ContentView: View {
                 case .settings: SettingsView(model: model)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(VaultSurface.page)
             // The page stays underneath so closing a clip returns to the same spot.
             .opacity(model.selectedClip == nil ? 1 : 0)
@@ -167,63 +168,7 @@ struct VaultSidebar: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
 
-            VStack(alignment: .leading, spacing: 10) {
-                if model.isIndexing {
-                    if let progress = model.indexProgress {
-                        ProgressView(value: progress)
-                            .progressViewStyle(.linear)
-                    } else {
-                        ProgressView()
-                            .progressViewStyle(.linear)
-                    }
-                    Text(model.indexingDetail.isEmpty ? "Updating the local index…" : model.indexingDetail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .accessibilityLabel("Indexing status: \(model.indexingDetail)")
-                    Button("Stop after current segment", action: model.cancelIndexing)
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                } else {
-                    if !model.batchNotice.isEmpty {
-                        Text(model.batchNotice).font(.caption).lineLimit(3).help(model.batchNotice)
-                    }
-                    Menu {
-                        Button("Entire library", systemImage: "rectangle.stack.badge.play") {
-                            model.scanAndIndex()
-                        }
-                        .disabled(model.clipsFolder.isEmpty)
-                        .keyboardShortcut("r", modifiers: .command)
-                        Button("Selected clips…", systemImage: "film.stack") {
-                            model.chooseAndIndexClips()
-                        }
-                    } label: {
-                        HStack {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                            Text("Scan")
-                            Spacer()
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(model.isGameRunning)
-
-                    HStack {
-                        Text(model.lastScanLabel)
-                        Spacer()
-                        Text("\(model.indexedClipCount) \(model.indexedClipCount == 1 ? "clip" : "clips")")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .padding(14)
-            .overlay(alignment: .top) { Divider() }
+            ScanControl(model: model)
         }
         .sheet(isPresented: $showingNewFolder) {
             NewFolderSheet { name in model.createFolder(named: name) }
