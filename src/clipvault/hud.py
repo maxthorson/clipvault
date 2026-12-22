@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from clipvault import games, minimap, places, player_events
 
-VERSION = "hud-4-places"
+VERSION = "hud-5-round-results"
 MAPS = places.MAPS
 # Only literal announcement lines, never arbitrary substring hits.
 BANNERS = {
@@ -129,6 +129,9 @@ def _observe(frame, game):
         lines.extend(_read(white((770, 730, 1150, 780)), 7))
         location = white((65, 15, 290, 33)).resize((675, 54))
         lines.extend(_read(white((736, 128, 1184, 190)).resize((896, 124)), 7))
+        # The large center banner is taller than the shared crops, which cut
+        # its letters in half. Read its main line alone, without the subtitle.
+        lines.extend(_read(white((800, 150, 1120, 260)).resize((640, 220)), 7))
         return lines, player_events.valorant(image), location
     if game == "fortnite":
         if _fortnite_elimination(image):
@@ -344,6 +347,35 @@ def _resolve(events):
     return result
 
 
+ROUND_RESULTS = {
+    "won": ("victory", r"(?:enemy|round) team eliminat(?:ed|ion)"),
+    "lost": ("defeat", r"team eliminated"),
+}
+
+
+def _round_results(segments):
+    """Vision readings of the Valorant result banner that support themselves.
+
+    One bare word can be a misread. Require the banner's own subtitle or the
+    same outcome in the next group of frames, and never a contradictory reading.
+    """
+    readings = [{normalize(line) for text in part.onscreen_text for line in text.splitlines()}
+                for part in segments]
+    index = 0
+    while index < len(readings):
+        words = readings[index] & ROUND_RESULTS.keys()
+        following = readings[index + 1] if index + 1 < len(readings) else set()
+        if len(words) == 1:
+            word = next(iter(words))
+            label, subtitle = ROUND_RESULTS[word]
+            if following & {word, label} or any(re.fullmatch(subtitle, line) for line in readings[index]):
+                yield index, label
+                # The banner stays up across groups. Report it once.
+                while index + 1 < len(readings) and word in readings[index + 1]:
+                    index += 1
+        index += 1
+
+
 def corroborate(hud, segments, seconds_per_segment):
     """A short flash counts only if both readers agree on the same announcement."""
     events = [dict(e) for e in hud["events"]]
@@ -354,6 +386,12 @@ def corroborate(hud, segments, seconds_per_segment):
             if label in labels and start <= t < start + seconds_per_segment:
                 if not any(e["type"] == label and abs(e["start"]-t) < 8 for e in events):
                     events.append(_event(label, t, scope, "HUD + vision"))
+    if hud.get("game") == "valorant":
+        for index, label in _round_results(segments):
+            start = index * seconds_per_segment
+            # Direct HUD text wins, including when it shows the other result.
+            if not any(e["type"] in {"victory", "defeat"} and abs(e["start"]-start) < 12 for e in events):
+                events.append(_event(label, start, "match", "vision"))
     for label in ("buy phase", "match replay", "quick match"):
         if label == "buy phase" and games.family(hud.get("game", "")) != "shooter":
             continue
