@@ -35,6 +35,10 @@ def default_data_dir() -> Path:
     return legacy if legacy.exists() and not canonical.exists() else canonical
 
 
+# Stopping is for the whole scan, so the clip it interrupted is still wanted.
+PENDING = (JobState.QUEUED, JobState.CANCELLED, JobState.FAILED_RETRYABLE)
+
+
 class Backend:
     _provider_keys = ("vision", "transcription", "embedding")
 
@@ -357,11 +361,11 @@ class Backend:
         return {"paused": paused}
 
     def process_queue(self, _: dict[str, Any]) -> dict[str, Any]:
-        jobs = self.storage.list_jobs([JobState.QUEUED, JobState.FAILED_RETRYABLE])
+        jobs = self.storage.list_jobs(PENDING)
         return self._process_job_ids([int(job["id"]) for job in jobs])
 
     def start_initial_index_async(self, _: dict[str, Any]) -> dict[str, Any]:
-        jobs = self.storage.list_jobs([JobState.QUEUED, JobState.FAILED_RETRYABLE])
+        jobs = self.storage.list_jobs(PENDING)
         return self._start_async_batch([int(job["id"]) for job in jobs])
 
     def process_jobs(self, params: dict[str, Any]) -> dict[str, Any]:

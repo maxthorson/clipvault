@@ -200,6 +200,10 @@ def test_async_batch_can_cancel_after_durable_vision_segment(tmp_path: Path):
     assert storage.get_job(job_id)["state"] == JobState.CANCELLED.value
     assert storage.get_artifact(clip_id, "vision-segment-000001") is not None
 
+    # The next scan picks the stopped clip up again.
+    result = backend.dispatch("processQueueNow", {})
+    assert [job["state"] for job in result["jobs"]] == [JobState.COMPLETE.value]
+
 
 def test_export_clip_copies_source_without_modifying_it(tmp_path: Path):
     storage = Storage(tmp_path / "data")
