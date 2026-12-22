@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     @Published var searchNotice = ""
     @Published var searched = false
     @Published var batchNotice = "" { didSet { batchNeedsAttention = false } }
+    private var scanNotice = ""
     private var searchRequest = 0
     private var libraryRequest = 0
     @Published var status = "Starting Clipvault…"
@@ -399,7 +400,7 @@ final class AppModel: ObservableObject {
             } else {
                 status = "Indexing finished"
             }
-            batchNotice = status == "Indexing finished" ? "" : status
+            batchNotice = notice(status == "Indexing finished" ? "" : status)
             batchNeedsAttention = failed > 0
             refresh()
             refreshModelRuntimeStatus()
@@ -422,6 +423,7 @@ final class AppModel: ObservableObject {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
+        panel.message = "Choose the folder your clips are in. Subfolders such as one per game are included."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         clipsFolder = url.path
         backend.send(method: "updateSettings", params: ["clipsFolder": url.path]) { [weak self] result in
@@ -449,6 +451,7 @@ final class AppModel: ObservableObject {
         guard !clipsFolder.isEmpty else { status = "Choose a clips folder first"; return }
         guard !isGameRunning else { status = "Indexing waits until the game closes"; return }
         batchNotice = ""
+        scanNotice = ""
         isIndexing = true
         scan = ScanProgress()
         indexProgress = nil
@@ -461,6 +464,7 @@ final class AppModel: ObservableObject {
             }
             if case let .success(value as [String: Any]) = result {
                 self?.lastScanAt = value["scannedAt"] as? String ?? self?.lastScanAt ?? ""
+                self?.scanNotice = (value["notices"] as? [String] ?? []).joined(separator: " ")
             }
             self?.status = "Indexing…"
             self?.indexingDetail = "Preparing local analysis…"
@@ -490,11 +494,9 @@ final class AppModel: ObservableObject {
         if Bundle.main.object(forInfoDictionaryKey: "ClipvaultPresentation") as? Bool == true {
             panel.directoryURL = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Import")
         }
-        panel.message = "Choose the clips you want to index. Your original files stay in place."
+        panel.message = "Choose clips from any recorder (MP4, MOV, MKV, WebM, FLV or TS). Your original files stay in place."
         panel.prompt = "Scan Selected"
-        panel.allowedContentTypes = ["mp4", "mov", "m4v"].compactMap {
-            UTType(filenameExtension: $0)
-        }
+        panel.allowedContentTypes = PlaybackSource.fileTypes
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
@@ -502,6 +504,7 @@ final class AppModel: ObservableObject {
 
         let paths = panel.urls.map(\.path)
         batchNotice = ""
+        scanNotice = ""
         isIndexing = true
         scan = ScanProgress()
         indexProgress = nil
@@ -592,12 +595,31 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// A file the player can open. The engine copies formats macOS cannot read.
+    func playbackURL(for clip: ClipRecord) async throws -> URL {
+        try await withCheckedThrowingContinuation { answer in
+            backend.send(method: "getPlayback", params: ["clipId": clip.id]) { result in
+                answer.resume(with: result.flatMap { value in
+                    guard let path = (value as? [String: Any])?["path"] as? String else {
+                        return .failure(BackendClientError.malformedResponse)
+                    }
+                    return .success(URL(fileURLWithPath: path))
+                })
+            }
+        }
+    }
+
+    /// The outcome, followed by anything the scan had to leave out.
+    private func notice(_ outcome: String) -> String {
+        [outcome, scanNotice].filter { !$0.isEmpty }.joined(separator: ". ")
+    }
+
     private func finishIndexing(status: String) {
         isIndexing = false
         indexProgress = nil
         indexingDetail = ""
         self.status = status
-        batchNotice = status
+        batchNotice = notice(status)
         refresh()
     }
 

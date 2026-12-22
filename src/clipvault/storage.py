@@ -27,6 +27,13 @@ class _ClosingConnection(sqlite3.Connection):
             self.close()
 
 
+# A clip in one of these is being worked on right now, or was when the engine stopped.
+RUNNING_STATES = (
+    JobState.PROBING, JobState.EXTRACTING_FRAMES, JobState.ANALYZING_VISION, JobState.EXTRACTING_AUDIO,
+    JobState.TRANSCRIBING, JobState.SYNTHESIZING, JobState.EMBEDDING,
+)
+
+
 class Storage:
     def __init__(self, data_dir: Path):
         self.data_dir = data_dir.expanduser().resolve()
@@ -268,16 +275,7 @@ class Storage:
             """)]
 
     def recover_interrupted_jobs(self) -> int:
-        interrupted = (
-            JobState.PROBING,
-            JobState.EXTRACTING_FRAMES,
-            JobState.ANALYZING_VISION,
-            JobState.EXTRACTING_AUDIO,
-            JobState.TRANSCRIBING,
-            JobState.SYNTHESIZING,
-            JobState.EMBEDDING,
-        )
-        values = [state.value for state in interrupted]
+        values = [state.value for state in RUNNING_STATES]
         placeholders = ",".join("?" for _ in values)
         with self.connect() as connection:
             self.recovered = [dict(row) for row in connection.execute(
@@ -324,6 +322,29 @@ class Storage:
                 "SELECT id,filepath,mtime,availability FROM clips WHERE fingerprint=?", (fingerprint,)
             ).fetchone()
             created = row is None
+            there = connection.execute(
+                """SELECT c.id,j.state FROM clips c LEFT JOIN jobs j ON j.clip_id=c.id
+                WHERE c.filepath=? AND c.fingerprint!=?""", (resolved, fingerprint)).fetchone()
+            replaced = False
+            if there and row is None:
+                # The file grew or was saved again. The clip keeps its folders, and old
+                # results no longer match its fingerprint, so it is analyzed again.
+                if there["state"] in RUNNING_STATES:
+                    return there["id"], self._job_id(connection, there["id"]), False
+                clip_id, created, replaced = there["id"], False, True
+                connection.execute(
+                    """UPDATE clips SET fingerprint=?,size=?,mtime=?,availability='available',
+                    updated_at=CURRENT_TIMESTAMP WHERE id=?""",
+                    (fingerprint, stat.st_size, stat.st_mtime, clip_id))
+                connection.execute(
+                    """UPDATE jobs SET state=?,error_code='',error_message='',
+                    updated_at=CURRENT_TIMESTAMP WHERE clip_id=?""", (JobState.QUEUED.value, clip_id))
+                (self.data_dir / "thumbnails" / f"{clip_id}.jpg").unlink(missing_ok=True)
+            elif there:
+                # Another known clip took this name. Its old owner is found again by
+                # fingerprint if it turns up elsewhere.
+                connection.execute("UPDATE clips SET filepath=? WHERE id=?",
+                                   (f"{resolved}#replaced-{there['id']}", there["id"]))
             if row:
                 clip_id = row["id"]
                 # Polling a stable folder should not move old clips ahead of a fresh import.
@@ -333,7 +354,7 @@ class Storage:
                         "UPDATE clips SET filepath=?,filename=?,size=?,mtime=?,availability='available',updated_at=CURRENT_TIMESTAMP WHERE id=?",
                         (resolved, path.name, stat.st_size, stat.st_mtime, clip_id),
                     )
-            else:
+            elif not replaced:
                 cursor = connection.execute(
                     "INSERT INTO clips(fingerprint,filepath,filename,size,mtime) VALUES(?,?,?,?,?)",
                     (fingerprint, resolved, path.name, stat.st_size, stat.st_mtime),
@@ -358,7 +379,11 @@ class Storage:
                     (clip_id, JobState.QUEUED.value, PIPELINE_VERSION),
                 )
                 job_id = int(cursor.lastrowid)
-        return clip_id, job_id, created or revived
+        return clip_id, job_id, created or revived or replaced
+
+    @staticmethod
+    def _job_id(connection, clip_id):
+        return int(connection.execute("SELECT id FROM jobs WHERE clip_id=?", (clip_id,)).fetchone()["id"])
 
     def get_job(self, job_id: int) -> dict[str, Any] | None:
         with self.connect() as connection:

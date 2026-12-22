@@ -833,7 +833,7 @@ struct SettingsView: View {
                 if model.setupNeedsAttention {
                     SettingsSection(
                         title: "Finish setup",
-                        subtitle: "Two local steps make Clipvault ready to index any supported folder."
+                        subtitle: "Two local steps make Clipvault ready to index clips from any recorder."
                     ) {
                         Label(
                             model.clipsFolder.isEmpty

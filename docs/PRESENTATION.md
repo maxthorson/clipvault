@@ -10,6 +10,9 @@ The original filename appears in the title tooltip and stays intact on export.
 All available audio channels play by default. The player can mute them separately.
 Export copies the original streams, including private chat and microphone audio.
 
+Clips from Medal, NVIDIA, OBS, Steam, Game Bar, AMD, Outplayed, Discord and others
+work too. See [recorder support](RECORDERS.md) for folders, formats and limits.
+
 ## Details and search
 
 Open a clip and select Details beside Transcript. Click a location or recorder

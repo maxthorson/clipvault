@@ -284,15 +284,16 @@ struct ClipDetailView: View {
         playerLoadTask = Task { @MainActor in
             let item: AVPlayerItem
             do {
-                item = try await LayeredAudioPlayerItem.make(for: url)
+                item = try await PlaybackSource.item(for: clip, model: model)
                 guard !Task.isCancelled else { return }
+                mutedTracks = PlaybackSource.initiallyMuted(clip.audioTracks)
                 audioIDs = item.audioMix?.inputParameters.map { $0.trackID } ?? []
                 if !clip.audioTracks.isEmpty && audioIDs.count != clip.audioTracks.count {
                     audioWarning = "Playback track count differs from the recording. Recheck the source file."
                 }
             } catch {
                 guard !Task.isCancelled else { return }
-                audioWarning = "Multitrack mix unavailable. Playing the default source audio."
+                audioWarning = PlaybackSource.message(for: error)
                 item = AVPlayerItem(url: url)
             }
             guard !Task.isCancelled else { return }

@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
-from clipvault import activity, games, hud
+from clipvault import activity, games, hud, recorders
 import json
 import shutil
 import struct
 from pathlib import Path
 from typing import Any, Callable
 
-from clipvault.domain import ClipEvidence, JobState, ProbeResult, ProviderIdentity
+from clipvault.domain import ClipEvidence, JobState, ProbeResult, ProviderIdentity, Transcript
 from clipvault.media import FFmpegMedia, TIMELINE_SAMPLE_INTERVAL_SECONDS
 from clipvault.providers.base import EmbeddingProvider, TranscriptionProvider, VisionProvider
 from clipvault.storage import Storage
@@ -26,6 +26,7 @@ from clipvault.taxonomy import TaxonomyEngine
 SYSTEM_IDENTITY = ProviderIdentity("clipvault", "pipeline")
 VISION_CHUNK_SIZE = 6
 SYNTHESIS_VERSION = "synthesis-v6-titles"
+PROBE_VERSION = "media-v3:"
 
 
 class IndexingCancelled(Exception):
@@ -201,7 +202,12 @@ class IndexEngine:
             run.enter("probing")
             self._check_cancel()
             probe_artifact = self.storage.get_artifact(clip_id, "probe")
-            if _artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, "media-v2:" + source.name):
+            # Recorder support changed how other apps' files are read. SteelSeries
+            # files read the same, so their older results stand.
+            if (_artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, PROBE_VERSION + source.name)
+                    or (_artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, "media-v2:" + source.name)
+                        and probe_artifact["payload"]["recording"].get("media", {}).get("recorder")
+                        == "SteelSeries Moments")):
                 probe_payload = probe_artifact["payload"]
                 probe = ProbeResult(
                     duration=float(probe_payload["duration"]),
@@ -214,7 +220,7 @@ class IndexEngine:
                 self.storage.put_artifact(
                     clip_id, "probe", fingerprint, SYSTEM_IDENTITY,
                     {"duration": probe.duration, "audio_streams": probe.audio_streams,
-                     "recording": probe.recording}, prompt_version="media-v2:" + source.name,
+                     "recording": probe.recording}, prompt_version=PROBE_VERSION + source.name,
                 )
 
             thumbnail = self.storage.data_dir / "thumbnails" / f"{clip_id}.jpg"
@@ -223,7 +229,7 @@ class IndexEngine:
             if isinstance(self.media, FFmpegMedia):
                 run.enter("game")
                 suffix = f":{source.name}:{self.media.frame_width}"
-                version = games.VERSION + suffix
+                version = games.VERSION + suffix + games.label_key(source.name, probe.recording)
                 cached_game = self.storage.get_artifact(clip_id, "game-identification")
                 earlier = any(_artifact_matches(cached_game, fingerprint, self.vision.identity, older + suffix)
                               for older in games.COMPATIBLE)
@@ -367,8 +373,14 @@ class IndexEngine:
                     raise RuntimeError("Not all audio tracks could be extracted")
                 self._transition_job(job_id, JobState.TRANSCRIBING)
                 transcripts = []
-                for path in audio_paths:
+                names = probe.recording.get("tracks", [])
+                separate = {"Game", "Mic", "Chat", "Desktop"} & set(names)
+                for index, path in enumerate(audio_paths):
                     self._check_cancel()
+                    # A mix repeats the separate tracks, so its lines would appear twice.
+                    if separate and index < len(names) and names[index] == recorders.MIX:
+                        transcripts.append(Transcript(""))
+                        continue
                     transcripts.append(self.transcription.transcribe(path, "en"))
                 transcript_segments = _transcript_segments(transcripts)
                 seen: set[str] = set()
