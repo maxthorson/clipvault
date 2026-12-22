@@ -1,9 +1,10 @@
 """Clips from other recorders. Every file and name here is invented and made locally."""
 import hashlib
 import json
+import os
 import shutil
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -49,9 +50,15 @@ def read(path, tags=None, *streams):
     ("Replay_2026.04.07-10.11_01.mp4", "AMD Adrenalin", "", "2026-04-07T10:11:00"),
     ("Radeon ReLive/unknown/2026.04.07-10.11.mp4", "AMD Adrenalin", "", "2026-04-07T10:11:00"),
     ("Outplayed/Made Up/Made Up_4-7-2026_10-11-12-3/Made Up 04-07-2026_10-11-12-345.mp4", "Outplayed", "Made Up", "2026-04-07T10:11:12"),
-    ("Made Up 04-07-2026 0-11-12-345_1.mp4", "Overwolf app", "Made Up", "2026-04-07T00:11:12"),
+    ("Outplayed/2026/Highlights/Minecraft/Minecraft_4-7-2026_10-11-12-3/a.mp4", "Outplayed", "Minecraft", ""),
+    ("Medal/Clips/Made Up/Best plays/a.mp4", "Medal", "Made Up", ""),
+    ("Medal/Clips/New folder (2)/a.mp4", "Medal", "", ""),
+    ("NVIDIA/2026-04/a.mp4", "NVIDIA App / ShadowPlay", "", ""),
+    ("MedalTVRust20260407101112-trim-2.mp4", "Medal", "Rust", "2026-04-07T10:11:12"),
+    ("MedalTVRust2026-04-07_10-11-12_edited.mp4", "Medal", "Rust", "2026-04-07T10:11:12"),
+    ("Google Chrome 2026.04.07 - 10.11.12.02.DVR.mp4", "NVIDIA App / ShadowPlay", "", "2026-04-07T10:11:12"),
     ("Insights Capture/Made Up 04-07-2026_10-11-12-345.mp4", "Insights Capture", "Made Up", "2026-04-07T10:11:12"),
-    ("Made-Up_2_01234567-89ab-4cde-8f01-23456789abcd.mp4", "Discord Clips", "Made Up 2", ""),
+    ("Discord Clips/Made-Up_2_01234567-89ab-4cde-8f01-23456789abcd.mp4", "Discord Clips", "Made Up 2", ""),
     ("Made-Up__2026-04-07__10-11-12.mp4", "SteelSeries Moments", "Made Up", "2026-04-07T10:11:12"),
     ("CREATE/Video Clips/Made Up/Made Up_20260407101112.webm", "PlayStation 5", "Made Up", "2026-04-07T10:11:12"),
     ("bandicam 2026-04-07 10-11-12-345.mp4", "Bandicam", "", "2026-04-07T10:11:12"),
@@ -73,14 +80,49 @@ def test_ordinary_files_are_read_as_before():
 def test_discord_id_holds_the_time():
     moment = datetime(2026, 4, 7, 10, 11, 12, tzinfo=timezone.utc)
     clip_id = (int(moment.timestamp() * 1000) - 1_420_070_400_000) << 22
-    info, game, _ = read(f"Made_Up_{clip_id}.mp4")
+    info, game, _ = read(f"Discord Clips/Made_Up_{clip_id}.mp4")
     assert datetime.fromisoformat(info["recorded_at"]) == moment
     assert (game, info["date_source"]) == ("Made Up", "clip ID")
-    assert read(f"Screen_1_{clip_id}.mp4")[1] == ""
+    assert read(f"Discord Clips/Screen_1_{clip_id}.mp4")[1] == ""
+    later = (int((datetime.now(timezone.utc) + timedelta(days=3)).timestamp() * 1000) - 1_420_070_400_000) << 22
+    assert read(f"Discord Clips/Made_Up_{later}.mp4")[0]["recorded_at"] == ""
+
+
+def test_a_number_alone_is_not_a_discord_clip():
+    """Videos saved from social sites have the same shape."""
+    for tail in ("1234567890123456789", "01234567-89ab-4cde-8f01-23456789abcd"):
+        info, game, source = read(f"/Volumes/Share/some_account_{tail}.mp4")
+        assert info["media"]["recorder"] == "" and info["recorded_at"] == ""
+        assert game == "Some Account" and not source.get("detected")
+
+
+def test_dates_in_the_future_are_not_believed():
+    soon = datetime.now() + timedelta(days=3)
+    for name in (f"Made Up {soon:%Y.%m.%d - %H.%M.%S}.02.DVR.mp4", f"{soon:%Y-%m-%d %H-%M-%S}.mkv",
+                 f"MedalTVRust{soon:%Y%m%d%H%M%S}.mp4", f"holiday {soon:%Y-%m-%d %H-%M-%S}.mp4"):
+        assert read(name)[0]["recorded_at"] == "", name
+
+
+def test_names_shared_by_many_apps_do_not_pick_one():
+    info, game, source = read("Made Up 04-17-2026_10-11-12-345.mp4")
+    assert (info["media"]["recorder"], game, info["recorded_at"]) == ("", "Made Up", "2026-04-17T10:11:12")
+    assert not source.get("detected")
+    # The shape is AMD's, but without its folder or "replay" the first part could be anything.
+    assert not read("notes_2026.04.07-10.11.mp4")[2].get("detected")
+    assert read("Radeon ReLive/Made Up/Made Up_2026.04.07-10.11.mp4")[2]["detected"]
+
+
+def test_only_a_known_title_is_trusted_from_a_folder():
+    assert read("Medal/Clips/Minecraft/a.mp4")[2]["detected"]
+    assert not read("Medal/Clips/Family Stuff/a.mp4")[2].get("detected")
+    assert read("Medal/Clips/Made Up/MedalTVMadeUp20260407101112.mp4")[2]["detected"]
 
 
 def test_ambiguous_date_needs_a_witness(tmp_path):
     clip = tmp_path / "Made Up 3_4_2026 1_11_12 PM.mp4"
+    clip.write_bytes(b"copied")
+    copied = datetime(2026, 4, 3, 14).timestamp()
+    os.utime(clip, (copied, copied))  # A copy's own date says nothing about the recording.
     assert read(clip)[0]["recorded_at"] == ""
     assert read(clip, {"creation_time": "2026-04-03T12:00:00Z"})[0]["recorded_at"] == "2026-04-03T13:11:12"
     assert read(clip, {"creation_time": "2026-03-04T12:00:00Z"})[0]["recorded_at"] == "2026-03-04T13:11:12"
@@ -109,8 +151,7 @@ def test_tracks_are_named_only_with_evidence():
     assert info["tracks"] == ["Track 1", "Track 2", "Desktop", "Mic"]
     assert (info["media"]["recorder"], info["media"]["source"]["evidence"]) == ("OBS Studio", "file tags")
     overwolf = "Outplayed/Made Up/Made Up 04-07-2026_10-11-12-345.mp4"
-    assert read(overwolf, None, *[audio()] * 3)[0]["tracks"] == ["Mix", "Desktop", "Mic"]
-    assert read(overwolf, None, *[audio()] * 2)[0]["tracks"] == ["Track 1", "Track 2"]
+    assert read(overwolf, None, *[audio()] * 3)[0]["tracks"] == ["Track 1", "Track 2", "Track 3"]
     # NVIDIA's order is only likely, and Insights Capture's is a guess.
     assert read("Made Up 2026.04.07 - 10.11.12.02.DVR.mp4", None, audio(), audio())[0]["tracks"] == ["Track 1", "Track 2"]
     assert read("Insights Capture/a.mp4", None, *[audio()] * 3)[0]["tracks"] == ["Track 1", "Track 2", "Track 3"]
@@ -138,10 +179,12 @@ def test_recorder_game_stands_unless_the_picture_disagrees(monkeypatch):
         found = games.identify(Path(path).name, read(path)[0], list(range(30)), Eyes(*seen))
         return found["game"], found["source"]
 
-    detected = "Made_Up_01234567-89ab-4cde-8f01-23456789abcd.mp4"
+    detected = "Discord Clips/Made_Up_01234567-89ab-4cde-8f01-23456789abcd.mp4"
     assert identify(detected) == ("Made Up", "filename")
     assert identify(detected, "Other Game", "Other Game") == ("Other Game", "vision")
-    assert identify("Medal/Clips/Made Up/x.mp4") == ("Made Up", "folder")
+    assert identify("Medal/Clips/Minecraft/x.mp4") == ("Minecraft", "folder")
+    assert identify("Medal/Clips/Made Up/x.mp4") == ("Unknown", "unresolved")
+    assert identify("Medal/Clips/Made Up/x.mp4", "Made Up")[0] == "Made Up"
     # A window title could be a web page, so it needs support.
     assert identify("Captures/Bank Statement 2026-04-07 10-11-12.mp4") == ("Unknown", "unresolved")
     assert identify("Captures/Replay 2026-04-07 10-11-12.mp4")[0] == "Unknown"
@@ -156,18 +199,21 @@ def test_scan_skips_copies_and_reports_steam_pieces(tmp_path):
         "Medal/Clips/Rust/MedalTVRust20260407101112.mp4": b"1", "Medal/Clips/Rust/MedalTVRust20260407101112_Mic.mp4": b"2",
         "Medal/Clips/Rust/MedalTVRust20260407101113_Mic.mp4": b"3", "Medal/Editor/draft.mp4": b"4",
         "Outplayed/temp-capture/part.mp4": b"5", "2026-04-07 10-11-12.mkv": b"6", "2026-04-07 10-11-12.mp4": b"7",
-        "2026-04-07 11-11-12.mkv": b"8", "._2026-04-07 11-11-12.mkv": b"9", "stream.ts": transport, "code.ts": b"const a = 1" * 40,
+        "2026-04-07 11-11-12.mkv": b"8", "2026-04-07 12-11-12.mkv": b"whole recording", "2026-04-07 12-11-12.mp4": b"",
+        "._2026-04-07 11-11-12.mkv": b"9", "stream.ts": transport, "code.ts": b"const a = 1" * 40,
         "old.avi": b"10", "Radeon ReLive/out.mp4": b"11", "gamerecordings/clips/clip_7_20260407_101112/video/bg_7_20260407_101000/session.mpd": b"",
         "gamerecordings/clips/clip_7_20260407_101112/video/bg_7_20260407_101000/chunk-stream0-00001.m4s": b"",
     }
     for name, content in files.items():
         (library / name).parent.mkdir(parents=True, exist_ok=True)
         (library / name).write_bytes(content)
+        os.utime(library / name, (1_775_000_000,) * 2)
     backend = Backend(Storage(tmp_path / "data"), fake_provider_factory)
     result = backend.dispatch("scanLibrary", {"folder": str(library), "assumeStable": True})
     assert {job["filename"] for job in backend.storage.list_jobs()} == {
         "MedalTVRust20260407101112.mp4", "MedalTVRust20260407101113_Mic.mp4", "2026-04-07 10-11-12.mp4",
-        "2026-04-07 11-11-12.mkv", "stream.ts"}
+        "2026-04-07 11-11-12.mkv", "stream.ts",
+        "2026-04-07 12-11-12.mkv", "2026-04-07 12-11-12.mp4"}  # An empty copy does not hide the recording.
     [notice] = result["notices"]
     assert "1 Steam recording was" in notice and "Export Video File" in notice
 
@@ -178,6 +224,82 @@ def test_scan_skips_copies_and_reports_steam_pieces(tmp_path):
         backend.discovery.scan_files([rust / "MedalTVRust20260407101112_Mic.mp4"])
     with pytest.raises(ValueError, match="Export Video File"):
         backend.discovery.scan_files([next(library.rglob("session.mpd"))])
+
+
+def test_a_recording_that_grew_is_indexed_again(tmp_path):
+    library = tmp_path / "library"
+    library.mkdir()
+    storage = Storage(tmp_path / "data")
+    service = DiscoveryService(storage)
+    live, done = library / "2026-04-07 10-11-12.mkv", library / "2026-04-07 11-11-12.mp4"
+    live.write_bytes(b"first part")
+    done.write_bytes(b"finished")
+    assert len(service.scan(library, assume_stable=True)) == 1  # Only the finished one.
+    assert "1 recording is still being saved" in service.notices[0]
+
+    os.utime(live, (1_775_000_000,) * 2)
+    [job] = service.scan(library, assume_stable=True)
+    clip = storage.get_job(job)["clip_id"]
+    folder = storage.create_folder("Keep")["id"]
+    storage.assign_clip_to_folder(clip, folder)
+    storage.transition_job(job, JobState.COMPLETE)
+    thumbnail = storage.data_dir / "thumbnails" / f"{clip}.jpg"
+    thumbnail.write_bytes(b"old picture")
+
+    live.write_bytes(b"first part and the rest")
+    os.utime(live, (1_775_000_100,) * 2)
+    assert service.scan(library, assume_stable=True) == [job]
+    after = storage.get_job(job)
+    assert (after["state"], after["clip_id"]) == ("queued", clip) and not thumbnail.exists()
+    assert [f["clip_count"] for f in storage.list_folders() if f["id"] == folder] == [1]
+    assert service.scan(library, assume_stable=True) == [] and service.notices == []
+
+
+def test_a_clip_being_analyzed_is_left_alone(tmp_path):
+    storage, clip = Storage(tmp_path / "data"), tmp_path / "a.mp4"
+    clip.write_bytes(b"one")
+    service = DiscoveryService(storage)
+    [job] = service.scan(tmp_path, assume_stable=True)
+    storage.transition_job(job, JobState.PROBING)
+    clip.write_bytes(b"two!")
+    assert service.scan(tmp_path, assume_stable=True) == []
+    assert storage.get_job(job)["state"] == "probing"
+    storage.transition_job(job, JobState.COMPLETE)
+    assert service.scan(tmp_path, assume_stable=True) == [job]
+
+
+def test_swapped_names_keep_their_clips(tmp_path):
+    storage, a, b = Storage(tmp_path / "data"), tmp_path / "a.mp4", tmp_path / "b.mp4"
+    a.write_bytes(b"one")
+    b.write_bytes(b"two!")
+    service = DiscoveryService(storage)
+    service.scan(tmp_path, assume_stable=True)
+    before = {row["fingerprint"]: row["clip_id"] for row in map(storage.get_job, (1, 2))}
+    a.rename(tmp_path / "c.mp4")
+    b.rename(a)
+    (tmp_path / "c.mp4").rename(b)
+    assert service.scan(tmp_path, assume_stable=True) == []
+    rows = [storage.get_job(job) for job in (1, 2)]
+    assert {row["fingerprint"]: row["clip_id"] for row in rows} == before
+    assert {Path(row["filepath"]).read_bytes() for row in rows} == {b"one", b"two!"}
+    assert sorted(Path(row["filepath"]).name for row in rows) == ["a.mp4", "b.mp4"]
+
+
+def test_one_unreadable_file_does_not_stop_a_scan(tmp_path, monkeypatch):
+    from clipvault import discovery
+    for name in ("a.mp4", "b.mp4", "c.mp4"):
+        (tmp_path / name).write_bytes(name.encode())
+
+    def fingerprint(path):
+        if path.name == "b.mp4":
+            raise OSError("bad sector")
+        return path.name
+    monkeypatch.setattr(discovery, "fingerprint_file", fingerprint)
+    service = DiscoveryService(Storage(tmp_path / "data"))
+    assert len(service.scan(tmp_path, assume_stable=True)) == 2
+    assert "1 file could not be read" in service.notices[0]
+    with pytest.raises(OSError):
+        service.scan_files([tmp_path / "b.mp4"], assume_stable=True)
 
 
 # Real files, made here with FFmpeg.
@@ -208,6 +330,7 @@ def make(path, *, video="libx264", sound="aac", names=("",), handler="", extra=(
         command += ["-vf", filters]
     command += ["-c:v", video, "-c:a", sound, *extra, str(path)]
     subprocess.run(command, check=True, capture_output=True)
+    os.utime(path, (1_775_000_000,) * 2)  # A scan waits for recordings saved a moment ago.
     return path
 
 
@@ -228,7 +351,7 @@ APPS = {
     "AMD Adrenalin": ("Radeon ReLive/Minecraft/Minecraft_replay_2026.04.07-10.11.mp4",
                       dict(video="libx265", extra=HEVC10, filters=PQ), "Minecraft", ["Track 1"], False),
     "Outplayed": ("Overwolf/Outplayed/Minecraft/Minecraft 04-07-2026_10-11-12-345.mp4",
-                  dict(names=("", "", "")), "Minecraft", ["Mix", "Desktop", "Mic"], False),
+                  dict(names=("", "", "")), "Minecraft", ["Track 1", "Track 2", "Track 3"], False),
     "SteelSeries Moments": ("Minecraft__2026-04-07__10-11-12.mp4",
                             dict(names=("Game", "Mic", "Chat")), "Minecraft", ["Game", "Mic", "Chat"], False),
     "Discord Clips": ("Discord Clips/Minecraft_01234567-89ab-4cde-8f01-23456789abcd.mp4", {}, "Minecraft", ["Track 1"], False),

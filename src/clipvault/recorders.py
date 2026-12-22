@@ -35,48 +35,51 @@ class Name:
     pattern: str
     marks: str = ""
     common: bool = False     # Several apps write this name, so a known folder decides.
+    weak: bool = False       # Other files are named like this, so the game needs support.
 
 
 @dataclass(frozen=True)
 class Recorder:
     name: str
     names: tuple[Name, ...] = ()
-    folder: str = ""         # Pattern for the folders above the clip. Its game group is optional.
+    folder: str = ""         # Pattern for the app's own folder. Folders below it may name the game.
     needs_folder: bool = False   # The name alone is too common to identify the app.
+    needs_name: bool = False     # So is the folder alone.
     detects_game: bool = True    # The app names the running game, not a window or a scene.
     joined: bool = False         # Game names are written without spaces.
-    tracks: tuple[str, ...] = ()  # The documented order for a file with this many tracks.
 
 
-OVERWOLF_TRACKS = (MIX, "Desktop", "Mic")
+_AMD_TIME = rf"{_DOTTED}-(?P<H>\d\d)\.(?P<M>\d\d)(?:\.(?P<S>\d\d))?(?:_\d+)?"
+_OVERWOLF_CLOCK = r"[ _](?P<H>\d{1,2})-(?P<M>\d{1,2})-(?P<S>\d{1,2})-\d{1,3}(?:_\d+)?"
+_OVERWOLF = Name(rf"(?P<game>.+?)[ _]{_MONTH}-{_DAY}-(?P<y>20\d\d){_OVERWOLF_CLOCK}")
+_UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 RECORDERS = (
     Recorder("Medal", (
-        Name(rf"(?:uncapped_|\d{{10}}-)?medaltv(?P<game>.*?){_PACKED}(?:\d{{3}})?(?:-tr-edit)?", SAVED),
-    ), r"medal/(?:clips/)?(?:(?P<game>[^/]+)/)?", joined=True),
+        Name(rf"(?:uncapped_|\d{{10}}-)?medaltv(?P<game>.*?){_PACKED}(?:\d{{3}})?(?:[-_].*)?", SAVED),
+        Name(rf"medaltv(?P<game>.*?){_DASHED}[ _]{_clock('-')}(?:[-_].*)?", SAVED),
+    ), r"medal/(?:clips/)?", joined=True),
     Recorder("NVIDIA App / ShadowPlay", (
         Name(rf"(?P<game>.+?) {_DOTTED} - {_clock('[.]')}\.\d{{1,3}}(?:\.(?P<event>[^.]+))?\.DVR", SAVED),
         Name(rf"(?P<game>.+?) {_DOTTED} - {_clock('[.]')}\.\d{{1,3}}\.(?P<event>[^.]+)", SAVED),
         Name(rf"(?P<game>.+?) {_DOTTED} - {_clock('[.]')}\.\d{{1,3}}", STARTED),
-    ), r"nvidia/(?:(?P<game>[^/]+)/)?"),
+    ), r"nvidia/"),
     Recorder("AMD Adrenalin", (
-        Name(rf"(?:(?P<game>.+?)_)??(?:(?:replay|record)_)?{_DOTTED}-(?P<H>\d\d)\.(?P<M>\d\d)(?:\.(?P<S>\d\d))?(?:_\d+)?"),
-    ), r"radeon relive/(?:(?P<game>[^/]+)/)?"),
+        Name(rf"(?:(?P<game>.+?)_)?(?:replay|record)_{_AMD_TIME}"),
+        Name(rf"(?:(?P<game>.+)_)?{_AMD_TIME}", weak=True),
+    ), r"radeon relive/"),
     Recorder("Steam", (
         Name(rf"(?P<game>.+?) - {_DASHED} {_clock('-', r'\d{1,2}')} (?P<half>[AP]M)"),
         Name(r"clip_(?P<ms>\d(?:,\d{3}){4})"),
         Name(r"(?:clip|bg|fg)_\d+_(?P<y>20\d\d)(?P<m>\d\d)(?P<d>\d\d)_(?P<H>\d\d)(?P<M>\d\d)(?P<S>\d\d)"),
     )),
-    Recorder("Outplayed", folder=r"outplayed/(?:(?P<game>[^/]+)/)?", tracks=OVERWOLF_TRACKS),
-    Recorder("Insights Capture", folder=r"insights capture/"),
-    Recorder("Overwolf app", (
-        Name(rf"(?P<game>.+?)[ _]{_MONTH}-{_DAY}-(?P<y>20\d\d)[ _]"
-             r"(?P<H>\d{1,2})-(?P<M>\d{1,2})-(?P<S>\d{1,2})-\d{1,3}(?:_\d+)?", common=True),
-    ), tracks=OVERWOLF_TRACKS),
+    Recorder("Outplayed", (_OVERWOLF,), r"outplayed/", needs_folder=True),
+    Recorder("Insights Capture", (_OVERWOLF,), r"insights capture/", needs_folder=True),
+    # Downloads from social sites end in the same kind of number.
     Recorder("Discord Clips", (
         Name(r"(?P<game>.+)_(?P<id>\d{18,19})"),
-        Name(r"(?P<game>.+)_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"),
-    ), r"discord clips/"),
+        Name(rf"(?P<game>.+)_{_UUID}"),
+    ), r"discord clips/", needs_folder=True),
     Recorder("SteelSeries Moments", (
         Name(rf"(?P<game>.+?)__{_DASHED}__?{_clock('-')}(?:__.*)?"),
     ), detects_game=False),
@@ -88,18 +91,20 @@ RECORDERS = (
     # The usual name is a window title and a date, which many apps write.
     Recorder("Xbox Game Bar", (
         Name(rf"(?P<game>.+?) {_DASHED} {_clock('-')}"),
-    ), r"captures/", needs_folder=True, detects_game=False),
+    ), r"captures/", needs_folder=True, needs_name=True, detects_game=False),
     # The PC's own date format. Which number is the day depends on its region.
     Recorder("Xbox Game Bar", (
         Name(r"(?P<game>.+?) (?P<a>\d{1,2})_(?P<b>\d{1,2})_(?P<c>\d{4}|\d\d) "
              r"(?P<H>\d{1,2})_(?P<M>\d\d)_(?P<S>\d\d)(?: (?P<half>[AP]M))?"),
     ), detects_game=False),
-    Recorder("PlayStation 5", folder=r"create/video clips/(?:(?P<game>[^/]+)/)?"),
+    Recorder("PlayStation 5", folder=r"create/video clips/"),
     # Readable names that do not say which app wrote them.
     Recorder("", (
         Name(rf"(?P<game>.+)_{_PACKED}", common=True),
         Name(rf"Replay_{_DASHED}_{_clock('-')}", SAVED, common=True),
         Name(rf"(?P<game>\(\d+, ?\d+\) .+?) {_DASHED} {_clock('-')}", common=True),
+        Name(rf"(?P<game>.+?)[ _](?P<a>\d{{1,2}})-(?P<b>\d{{1,2}})-(?P<c>20\d\d){_OVERWOLF_CLOCK}", common=True),
+        Name(rf"(?P<game>.+)_(?:\d{{18,19}}|{_UUID})", common=True),
     ), detects_game=False),
 )
 
@@ -108,7 +113,16 @@ _WORKING_FOLDERS = re.compile(
     r"/outplayed/(?:.+/)?(?:temp-capture|tmp)/|/medal/(?:thumbnails|editor)/", re.I)
 _SOUND_ONLY = re.compile(r"(medaltv.+)_(?:game|mic|desktop|voice)", re.I)
 _REMUXED = {".mkv", ".flv", ".ts"}
-_NOT_GAMES = {"desktop", "replay", "unknown", "base profile", "other", "clips", "edits"}
+_NOT_GAMES = set("""desktop|replay|replays|unknown|base profile|other|others|clip|clips|my clips|shared clips
+    |edit|edits|edited|capture|captures|highlight|highlights|recording|recordings|video|videos|my videos|movies
+    |export|exports|exported|misc|miscellaneous|download|downloads|new folder|untitled folder|folder|archive|backup
+    |old|new|best|best plays|favorites|favourites|funny|media|screenshots|screen recording|screen recordings|temp|tmp
+    |google chrome|chrome|microsoft edge|edge|mozilla firefox|firefox|opera|opera gx|brave|safari|vivaldi
+    |zoom|zoom meetings|zoom workplace|microsoft teams|teams|skype|slack|discord|spotify|obs studio|obs|vlc media player
+    |file explorer|windows explorer|explorer""".replace("\n    ", "").split("|"))
+_MONTH_NAME = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+_DATE_FOLDER = re.compile(rf"[\d .,-]+|(?:\d{{1,2}} )?{_MONTH_NAME}(?: \d{{1,2}})?,? \d{{4}}|\d{{4}} {_MONTH_NAME}", re.I)
+_SESSION = re.compile(r"[ _]\d{1,2}-\d{1,2}-20\d\d[ _]\d{1,2}-\d{1,2}-\d{1,2}(?:-\d+)?$")
 
 
 @dataclass
@@ -125,12 +139,11 @@ class Found:
     microphone: str = ""     # A separate sound file beside the clip.
     recorded: datetime | None = None
     recorded_evidence: str = ""
-    tracks: tuple[str, ...] = ()
 
     def summary(self) -> dict:
         """The parts worth keeping. The name, time and tracks are stored elsewhere."""
         kept = asdict(self)
-        for key in ("recorder", "recorded", "recorded_evidence", "tracks"):
+        for key in ("recorder", "recorded", "recorded_evidence"):
             del kept[key]
         return {key: value for key, value in kept.items() if value or key == "game"}
 
@@ -172,32 +185,52 @@ def _separate(name):
 def _game(text):
     """A game name as written, or nothing for a placeholder."""
     name = " ".join(re.sub(r"^\(\d+, ?\d+\)", "", text or "").replace("_", " ").split())
-    if (games.key(name) in _NOT_GAMES or re.fullmatch(r"screen \d+|\d+|[0-9a-f]{32,64}", name, re.I)):
+    plain = re.sub(r" ?(?:\(\d+\)|\d+)$", "", name)  # "New folder (2)"
+    if (games.key(name) in _NOT_GAMES or games.key(plain) in _NOT_GAMES
+            or _DATE_FOLDER.fullmatch(name) or re.fullmatch(r"screen \d+|[0-9a-f]{32,64}", name, re.I)):
         return ""
     return name
 
 
-def _witness(path, tags):
-    """A rough local time from the file, only used to choose between readings."""
+def _folder_game(below):
+    """The game among the folders inside a recorder's own folder, and whether it is a known title.
+
+    The apps make one folder per game. People add their own around and inside them.
+    """
+    names = [name for part in below.split("/") if (name := _game(_SESSION.sub("", part)))]
+    known = _known_titles() if names else {}
+    title = next((name for name in reversed(names) if _squash(name) in known), "")
+    return (title, True) if title else (names[0] if names else "", False)
+
+
+def _witness(tags):
+    """The time the recorder stamped, only used to choose between readings.
+
+    The file's modified time is not used. Copying or saving again changes it.
+    """
     try:
         made = datetime.fromisoformat(tags.get("creation_time", ""))
         return made.astimezone().replace(tzinfo=None) if made.tzinfo else made
     except (TypeError, ValueError, OverflowError):
-        pass
-    try:
-        return datetime.fromtimestamp(path.stat().st_mtime)
-    except (OSError, ValueError, OverflowError):
         return None
+
+
+def possible(moment):
+    """A clip cannot come from the future. A day is left for clocks and time zones."""
+    try:
+        return moment.astimezone() < datetime.now(timezone.utc) + timedelta(days=1)
+    except (ValueError, OverflowError, OSError):
+        return False
 
 
 def _utc(milliseconds):
     return datetime.fromtimestamp(milliseconds / 1000, timezone.utc).astimezone()
 
 
-def _recorded(part, path, tags):
+def _recorded(part, tags):
     if part.get("id"):  # Discord IDs count milliseconds from the start of 2015.
         made = _utc((int(part["id"]) >> 22) + 1_420_070_400_000)
-        return made if 2023 <= made.year <= datetime.now().year + 1 else None
+        return made if made.year >= 2023 else None
     if part.get("ms"):
         return _utc(int(part["ms"].replace(",", "")))
     if not part.get("H"):
@@ -219,7 +252,7 @@ def _recorded(part, path, tags):
         except ValueError:
             continue
     if len(readings) > 1:
-        near = _witness(path, tags)
+        near = _witness(tags)
         readings = {r for r in readings if near and abs(r - near) < timedelta(days=1.5)}
     return readings.pop() if len(readings) == 1 else None
 
@@ -257,7 +290,7 @@ def identify(path: Path, data: dict) -> Found | None:
         home = folder = None
     row, form, match = _by_name(_plain(path.stem), [
         r for r in RECORDERS if (r.name == OBS if signed else not r.needs_folder or r is home)])
-    if home and home.needs_folder and row is not home:
+    if home and home.needs_name and row is not home:
         home = folder = None  # Many folders are called Captures.
     if signed:
         owner, evidence = next(r for r in RECORDERS if r.name == OBS), "file tags"
@@ -268,12 +301,13 @@ def identify(path: Path, data: dict) -> Found | None:
     if owner is None:
         return None
 
-    found = Found(owner.name, evidence, tracks=owner.tracks)
+    found = Found(owner.name, evidence)
     parts = match.groupdict() if match else {}
     if match:
         found.marks = form.marks if owner is row else ""
         found.event = parts.get("event") or ""
-        found.recorded = _recorded(parts, path, tags)
+        made = _recorded(parts, tags)
+        found.recorded = made if made and possible(made) else None
         found.recorded_evidence = "clip ID" if "id" in parts else "filename"
         found.game = _game(parts.get("game"))
         if found.game and owner.joined:
@@ -282,11 +316,13 @@ def identify(path: Path, data: dict) -> Found | None:
         found.game = written
     if found.game:
         found.game_evidence = "filename"
-        found.detected = bool(match and owner.detects_game)
-    kept = _game(folder.groupdict().get("game")) if home and owner is home else ""
+        found.detected = bool(match and owner.detects_game and (owner is home or not form.weak))
+    kept, known = _folder_game(_above(path)[folder.end():]) if home and owner is home else ("", False)
     if kept and (not found.game or _squash(kept) == _squash(found.game)):
+        # A folder can be anyone's. Alone, only a title Clipvault knows is enough.
+        found.detected = owner.detects_game and (known or bool(found.game))
         found.game_evidence = found.game_evidence or "folder"
-        found.game, found.detected, found.guessed = kept, owner.detects_game, False
+        found.game, found.guessed = kept, False
     if owner.name == "AMD Adrenalin" and path.with_suffix(".m4a").is_file():
         found.microphone = path.with_suffix(".m4a").name
     return found
@@ -311,10 +347,19 @@ def skipped(path: Path) -> bool:
         return True
     if "/radeon relive/" in above.casefold() and path.stem.casefold() == "out":
         return True
-    if path.suffix.casefold() in _REMUXED and any(
-            path.with_suffix(suffix).is_file() for suffix in (".mp4", ".mov")):
+    if path.suffix.casefold() in _REMUXED and _remuxed(path):
         return True  # OBS can leave the recording beside the MP4 it made from it.
     return sound_only(path)
+
+
+def _remuxed(path):
+    """Whether a finished MP4 or MOV copy sits beside this recording. It is about the same size."""
+    def size(file):
+        try:
+            return file.stat().st_size
+        except OSError:
+            return 0
+    return max(size(path.with_suffix(suffix)) for suffix in (".mp4", ".mov")) > size(path) / 2
 
 
 def sound_only(path: Path) -> bool:

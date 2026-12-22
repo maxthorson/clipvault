@@ -46,6 +46,8 @@ def recording_info(path: Path, data: dict) -> dict:
                     continue
                 value = match[1].replace(".", "-") + "T" + re.sub("[-.]", ":", match[2])
             dt = datetime.fromisoformat(value)
+            if key == "filename" and not recorders.possible(dt):
+                continue
             if key == "container" and dt.tzinfo:
                 dt = dt.astimezone()
             recorded, source = dt.isoformat(timespec="seconds"), key
@@ -66,8 +68,6 @@ def recording_info(path: Path, data: dict) -> dict:
         role = next((r for v in labels if isinstance(v, str)
                      and (r := _role(v) or ("" if meta else recorders.role(v)))), "")
         tracks.append(role or f"Track {i+1}")
-    if found and len(tracks) == len(found.tracks) and all(t.startswith("Track ") for t in tracks):
-        tracks = list(found.tracks)
     def clean(value):
         return value.strip()[:85] if isinstance(value, str) else ""
     return dict(game=clean(meta.get("last_game_name") or tags.get("game")),

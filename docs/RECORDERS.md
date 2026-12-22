@@ -26,14 +26,14 @@ Clipvault leaves the originals where they are and never changes them.
 | App | Usual folder | What Clipvault reads | Unverified |
 | --- | --- | --- | --- |
 | SteelSeries Moments | `Videos\SteelSeries Moments` | Everything it did before, from the embedded tags. Without tags, the game and time in the name | |
-| Medal | `Medal\Clips\<Game>` | Game, time, named tracks. Skips the Editor and Thumbnails folders, and sound-only files beside their clip | Track names. Spaces in unfamiliar game names are guessed if the folder does not supply them |
+| Medal | `Medal\Clips\<Game>` | Game, time, named tracks, including trimmed copies. Skips the Editor and Thumbnails folders, and sound-only files beside their clip | Track names. Spaces in unfamiliar game names are guessed if the folder does not supply them |
 | NVIDIA App, ShadowPlay | `Videos\NVIDIA\<Game>` | Game, time, highlight name | Two tracks are probably game then microphone. They stay "Track 1" and "Track 2" |
 | OBS Studio | `Videos`, or `Movies` on a Mac | Time, named tracks, files signed by OBS. It does not write the game | Other apps can use the same date-only names |
 | Steam | Any folder you export to | Game and time from an exported MP4 | Export names on PCs with a 24-hour clock |
 | Xbox Game Bar | `Videos\Captures` | Time. The window title is a hint that the picture must support | Names in the PC's regional date format |
 | AMD Adrenalin | `Videos\Radeon ReLive\<Game>` | Game, time to the minute. Mentions a separate microphone file | Names that include seconds |
-| Outplayed | `Videos\Overwolf\Outplayed\<Game>` | Game, time, three-track layout. Skips unfinished captures | Whether it can save three tracks |
-| Discord Clips | `Videos\Discord Clips` | Game, and the time in older numeric names. Newer names have no time, so the file's own date is used | Track count and codec |
+| Outplayed | `Videos\Overwolf\Outplayed\<Game>` | Game and time. Skips unfinished captures | Track order, so tracks stay "Track 1", "Track 2" and so on |
+| Discord Clips | `Videos\Discord Clips` | Game, and the time in older numeric names. Newer names have no time, so the file's own date is used. Needs the folder, since videos saved from social sites are named the same way | Track count and codec |
 | Insights Capture | `Videos\Insights Capture` | Game and time in the older Overwolf name | Names from its newer standalone app |
 
 PlayStation 5 exports and Bandicam names are recognized too. A file that matches
@@ -45,17 +45,21 @@ nothing is read as it always was.
 never games. NVIDIA, Medal, AMD, Steam, Outplayed, Discord and PlayStation name the
 game that was running, so that name stands unless the picture clearly disagrees. A
 Game Bar window title could be a web page, so it needs support from the picture.
+Browsers, meeting apps and folders such as "Highlights", "New folder" or "2026-04"
+are never games. A folder that is the only evidence must be a title Clipvault knows.
+Otherwise it is a hint that the picture must support.
 
 ### Times
 
 Replay clips are usually named when they are saved, so the name marks the end.
 Recordings are named when they start. Details says which one applies when it is
-known. A date such as 3/4 is only used if the file's own date settles which
-number is the month.
+known. A date such as 3/4 is only used if the time inside the file settles which
+number is the month. The file's modified date does not count, because copying changes
+it. A time more than a day ahead is ignored.
 
 ### Audio tracks
 
-A track gets a role only from its own name or from a documented layout. Some apps
+A track gets a role only from its own name. Some apps
 save a ready-made mix beside the separate tracks. It is not transcribed twice, and
 it starts muted in the player so the sound is not doubled.
 
@@ -93,6 +97,13 @@ Video File** and add the MP4. Clipvault does not join the pieces itself: users
 report that FFmpeg can read only the first part of some lists, which would lose
 footage without saying so.
 
+### Recordings still being saved
+
+MKV, WebM, FLV and TS files can be read before they are finished. A folder scan waits
+until one has been still for 30 seconds and says how many it left for later. If a file
+changes after it was indexed, the next scan analyzes it again. It keeps its folders.
+An MKV beside an MP4 of the same name is skipped only when the MP4 is about as large.
+
 ## Clips indexed before this support
 
 Existing results stay valid and nothing is processed again by itself. To refresh an
@@ -108,4 +119,4 @@ older clip from another recorder, import it again:
 Add one row to `RECORDERS` with its name pattern and folder, then one invented name
 to `test_names_and_folders` in `tests/test_recorders.py`. Mark a name `common` when
 other apps write it too, and set `detects_game=False` when it holds a window title.
-Give `tracks` only for a documented order.
+Set `needs_folder=True` when files from elsewhere are named the same way.
