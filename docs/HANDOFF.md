@@ -106,8 +106,10 @@ can remove them. The packaged configuration omits those optional dependencies.
 - [Game context](GAME_CONTEXT.md) documents the sources and rebuild procedures.
   The 16-map Valorant callout classifier uses simulated observations. Minimap
   matching uses geometric checks on numeric descriptors. The separate
-  `game_layouts.npz` holds 84 development references. Regenerating those
-  vectors requires local evaluation frames. The repository ships usable features.
+  `game_layouts.npz` holds linear weights and a threshold per game. Rebuilding
+  it requires local frames with checked games. The repository ships usable weights.
+  After a `games.VERSION` bump, list a version in `COMPATIBLE` only if its agreed
+  results still stand. Cached vision survives unless the game name changes.
   Changing evidence rules or reference data requires reviewing checkpoint
   versions and testing reimport of an older clip.
 

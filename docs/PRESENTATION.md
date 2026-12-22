@@ -41,8 +41,8 @@ files and export names are unchanged.
 
 ## How titles and moments work
 
-The game identifier compares sampled HUD layouts against 84 visual references
-from the development split and checks capture information. Ambiguous or generic
+The game identifier scores the parts of the picture that hold still, which is
+mostly the HUD, and checks capture information. Ambiguous or generic
 captures can use the local vision model across frame groups. When the game
 is unclear the engine can abstain. It selects prompts and HUD readers based on
 the game, with shared English announcements for unfamiliar games.
