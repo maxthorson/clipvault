@@ -152,8 +152,9 @@ final class AppModel: ObservableObject {
         let request = libraryRequest
         let params: [String: Any]
         switch selectedDestination {
-        case let .folder(folderID): params = ["folderId": folderID]
-        case .library: params = [:]
+        // The engine returns 100 clips unless a limit is given.
+        case let .folder(folderID): params = ["folderId": folderID, "limit": 100_000]
+        case .library: params = ["limit": 100_000]
         case .search:
             if searched { search() }
             return

@@ -83,7 +83,8 @@ struct ClipRecord: Identifiable, Hashable {
         transcript = value["transcript"] as? String ?? ""
         transcriptSegments = (value["transcript_segments"] as? [[String: Any]] ?? [])
             .compactMap(TranscriptSegment.init)
-        moments = (value["moments"] as? [[String: Any]] ?? [])
+        // Lists carry raw events. Only the detail response renames them.
+        moments = (value["moments"] as? [[String: Any]] ?? value["events"] as? [[String: Any]] ?? [])
             .compactMap(ClipMoment.init)
         notable = (value["notable"] as? String ?? "")
             .split(separator: "|")
@@ -114,6 +115,45 @@ struct ClipRecord: Identifiable, Hashable {
         } else {
             matchLabel = ""
         }
+    }
+
+    private static let recorderDate: DateFormatter = {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return format
+    }()
+
+    /// Wall-clock time where the clip was recorded, ignoring any UTC offset.
+    var recordedDate: Date? {
+        Self.recorderDate.date(from: recordedAt.prefix(19).replacingOccurrences(of: " ", with: "T"))
+    }
+
+    /// The engine titles a clip with its capture time when it found nothing
+    /// better. The card already shows the date, so keep only the useful part.
+    var displayTitle: String {
+        let short = title.replacingOccurrences(
+            of: #" · \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$"#, with: "", options: .regularExpression)
+        return short.isEmpty ? title : short
+    }
+
+    var playerKills: Int { moments.filter { $0.kind == "kill" && $0.scope == "player" }.count }
+
+    /// What happened, in order, with repeats counted.
+    var momentSummary: String {
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        for moment in moments where moment.kind != "buy phase" {
+            if counts[moment.title] == nil { order.append(moment.title) }
+            counts[moment.title, default: 0] += 1
+        }
+        return order.prefix(3).map { counts[$0]! > 1 ? "\($0) ×\(counts[$0]!)" : $0 }.joined(separator: ", ")
+    }
+
+    var cardSubtitle: String {
+        let date = recordedDate.map { $0.formatted(.dateTime.month(.abbreviated).day().year()) }
+        return [displayTitle.hasPrefix(game) ? nil : game, date ?? "Date unknown"]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     var preview: String {

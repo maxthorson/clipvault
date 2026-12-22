@@ -14,7 +14,7 @@ struct ClipvaultApplication: App {
         .defaultSize(width: 1220, height: 780)
         .windowToolbarStyle(.unifiedCompact)
 
-        MenuBarExtra("Clipvault", systemImage: model.isGameRunning ? "gamecontroller.fill" : "film.stack") {
+        MenuBarExtra {
             Label(model.status, systemImage: model.isGameRunning ? "pause.circle" : "checkmark.circle")
             Divider()
             Button("Refresh Library") { model.refresh() }
@@ -30,6 +30,12 @@ struct ClipvaultApplication: App {
                 model.shutdown()
                 NSApplication.shared.terminate(nil)
             }
+        } label: {
+            if model.isGameRunning {
+                Image(systemName: "gamecontroller.fill").accessibilityLabel("Clipvault, game running")
+            } else {
+                Image(nsImage: VaultMark.menuBarImage).accessibilityLabel("Clipvault")
+            }
         }
     }
 }
@@ -44,6 +50,7 @@ struct ContentView: View {
         NavigationSplitView {
             VaultSidebar(model: model)
                 .navigationSplitViewColumnWidth(min: 206, ideal: 220, max: 250)
+                .background(VaultSurface.raised)
         } detail: {
             Group {
                 switch model.selectedDestination {
@@ -55,8 +62,9 @@ struct ContentView: View {
                 case .settings: SettingsView(model: model)
                 }
             }
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(VaultSurface.page)
         }
+        .toolbarBackground(VaultSurface.page, for: .windowToolbar)
         .environment(\.vaultAccent, accent.color)
         .tint(accent.color)
         .onChange(of: model.selectedDestination) { _, _ in
@@ -77,16 +85,9 @@ struct VaultSidebar: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                VaultMark()
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Clipvault")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .tracking(0.2)
-                    Text("LOCAL MEDIA INDEX")
-                        .font(.system(size: 8, weight: .medium, design: .monospaced))
-                        .tracking(0.8)
-                        .foregroundStyle(.secondary)
-                }
+                VaultMark(working: model.isIndexing)
+                Text("Clipvault")
+                    .font(.vaultHeading(.title3))
                 Spacer()
             }
             .padding(.horizontal, 16)
@@ -328,15 +329,29 @@ struct LibraryView: View {
     @ObservedObject var model: AppModel
     let title: String
     let folderID: Int?
-    @State private var selectedGame = "All clips"
+    @State private var selectedGame: String?
 
-    private let columns = [GridItem(.adaptive(minimum: 260, maximum: 360), spacing: 18)]
-    private var games: [String] {
-        ["All clips"] + Set(model.clips.map(\.game)).sorted()
+    private let columns = [GridItem(.adaptive(minimum: 248), spacing: 20, alignment: .top)]
+    /// Most recorded first, so the usual games never need scrolling.
+    private var games: [(name: String, count: Int)] {
+        Dictionary(grouping: model.clips, by: \.game)
+            .map { (name: $0.key, count: $0.value.count) }
+            .sorted { ($1.count, $0.name) < ($0.count, $1.name) }
     }
     private var visibleClips: [ClipRecord] {
-        selectedGame == "All clips" ? model.clips : model.clips.filter { $0.game == selectedGame }
+        guard let selectedGame else { return model.clips }
+        return model.clips.filter { $0.game == selectedGame }
     }
+    /// The clip with the most of your own kills, when one stands out.
+    private var featured: ClipRecord? {
+        guard visibleClips.count > 6 else { return nil }
+        let best = visibleClips.max { ($0.playerKills, $0.recordedAt) < ($1.playerKills, $1.recordedAt) }
+        return best.flatMap { $0.playerKills > 1 ? $0 : nil }
+    }
+    private var months: [ClipMonth] { ClipMonth.group(visibleClips) }
+
+    // No animation. Cross-fading a whole grid leaves ghosts of the old cards.
+    private func select(_ game: String?) { selectedGame = game }
 
     var body: some View {
         ScrollView {
@@ -344,7 +359,7 @@ struct LibraryView: View {
                 HStack(spacing: 16) {
                     VaultSectionHeader(
                         title: title,
-                        detail: "\(model.clips.count) \(model.clips.count == 1 ? "clip" : "clips")"
+                        detail: "\(visibleClips.count) \(visibleClips.count == 1 ? "clip" : "clips")"
                     )
                     if folderID == nil {
                         Button(action: model.chooseAndIndexClips) {
@@ -359,16 +374,8 @@ struct LibraryView: View {
 
                 if model.isIndexing { IndexBanner(model: model) }
 
-                if !model.clips.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(games, id: \.self) { game in
-                                FilterPill(title: game, selected: selectedGame == game) {
-                                    withAnimation(.easeOut(duration: 0.16)) { selectedGame = game }
-                                }
-                            }
-                        }
-                    }
+                if games.count > 1 {
+                    GameFilterBar(games: games, total: model.clips.count, selected: selectedGame, select: select)
                 }
 
                 if visibleClips.isEmpty && !model.isIndexing {
@@ -379,18 +386,36 @@ struct LibraryView: View {
                     )
                         .frame(maxWidth: .infinity, minHeight: 420)
                 } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
-                        ForEach(visibleClips) { clip in
-                            ClipCard(
-                                clip: clip,
-                                folders: model.folders,
-                                currentFolderID: folderID,
-                                open: { model.open(clip) },
-                                addToFolder: { model.assign(clip, to: $0) },
-                                removeFromCurrentFolder: folderID.map { id in
-                                    { model.remove(clip, fromFolderID: id) }
+                    if let featured {
+                        FeaturedClip(clip: featured, heading: selectedGame.map { "Most kills in \($0)" } ?? "Most kills") {
+                            model.open(featured)
+                        }
+                    }
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 28) {
+                        ForEach(months) { month in
+                            Section {
+                                ForEach(month.clips) { clip in
+                                    ClipCard(
+                                        clip: clip,
+                                        folders: model.folders,
+                                        currentFolderID: folderID,
+                                        open: { model.open(clip) },
+                                        addToFolder: { model.assign(clip, to: $0) },
+                                        removeFromCurrentFolder: folderID.map { id in
+                                            { model.remove(clip, fromFolderID: id) }
+                                        }
+                                    )
                                 }
-                            )
+                            } header: {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(month.title).font(.vaultHeading(.title2))
+                                    Text("\(month.clips.count)")
+                                        .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                    Spacer()
+                                }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(.isHeader)
+                            }
                         }
                     }
                 }
@@ -412,6 +437,124 @@ struct LibraryView: View {
     }
 }
 
+struct ClipMonth: Identifiable {
+    let id: String
+    let title: String
+    let clips: [ClipRecord]
+
+    /// Newest month first. Clips without a capture time go last.
+    static func group(_ clips: [ClipRecord]) -> [ClipMonth] {
+        Dictionary(grouping: clips) { $0.recordedDate == nil ? "" : String($0.recordedAt.prefix(7)) }
+            .sorted { $0.key > $1.key }
+            .map { key, clips in
+                let sorted = clips.sorted { ($0.recordedAt, $0.id) > ($1.recordedAt, $1.id) }
+                let title = sorted.first?.recordedDate?.formatted(.dateTime.month(.wide).year())
+                return ClipMonth(id: key, title: title ?? "Date unknown", clips: sorted)
+            }
+    }
+}
+
+struct GameFilterBar: View {
+    let games: [(name: String, count: Int)]
+    let total: Int
+    let selected: String?
+    let select: (String?) -> Void
+
+    var body: some View {
+        // Show as many whole games as fit. The rest stay one click away.
+        ViewThatFits(in: .horizontal) {
+            ForEach([8, 6, 5, 4, 3, 2, 1], id: \.self) { row($0) }
+        }
+    }
+
+    private func row(_ limit: Int) -> some View {
+        let shown = games.prefix(limit)
+        let hidden = games.dropFirst(limit)
+        let hiddenChoice = hidden.first { $0.name == selected }
+        return HStack(spacing: 8) {
+            FilterPill(title: "All", count: total, selected: selected == nil) { select(nil) }
+            ForEach(shown, id: \.name) { game in
+                FilterPill(title: game.name, count: game.count, selected: selected == game.name) {
+                    select(game.name)
+                }
+            }
+            if !hidden.isEmpty {
+                Menu {
+                    ForEach(hidden, id: \.name) { game in
+                        Button("\(game.name) (\(game.count))") { select(game.name) }
+                    }
+                } label: {
+                    FilterPillLabel(title: hiddenChoice?.name ?? "More games", count: hiddenChoice?.count,
+                                    selected: hiddenChoice != nil, menu: true)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+        }
+    }
+}
+
+struct FeaturedClip: View {
+    let clip: ClipRecord
+    let heading: String
+    let open: () -> Void
+    @Environment(\.vaultAccent) private var accent
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize = 42
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .top, spacing: 24) {
+                    ClipThumbnail(path: clip.thumbnailPath)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .frame(minWidth: 340, maxWidth: 520)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(heading).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                        Text(clip.displayTitle)
+                            .font(.system(size: titleSize, weight: .bold).width(.expanded))
+                            .lineLimit(3)
+                            .minimumScaleFactor(0.7)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(clip.cardSubtitle).font(.callout).foregroundStyle(.secondary)
+                        Spacer(minLength: 12)
+                        Label("Watch", systemImage: "play.fill")
+                            .font(.headline)
+                            .padding(.horizontal, 16)
+                            .frame(height: 34)
+                            .foregroundStyle(.black.opacity(0.85))
+                            .background(accent, in: Capsule())
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                VStack(spacing: 6) {
+                    MomentStrip(moments: clip.moments, duration: clip.duration, barWidth: 5, gap: 5)
+                        .frame(height: 44)
+                    HStack {
+                        Text("0:00")
+                        Spacer()
+                        Text(clip.momentSummary)
+                        Spacer()
+                        Text(clip.durationLabel)
+                    }
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(20)
+            .background(VaultSurface.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(VaultMetrics.hairline) }
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(VaultCardButtonStyle())
+        .accessibilityLabel("\(heading): \(clip.displayTitle), \(clip.cardSubtitle), \(clip.momentSummary)")
+        .accessibilityHint("Opens playback, moments, and transcript")
+    }
+}
+
 struct ClipCard: View {
     let clip: ClipRecord
     let folders: [FolderRecord]
@@ -419,142 +562,148 @@ struct ClipCard: View {
     let open: () -> Void
     let addToFolder: (FolderRecord) -> Void
     let removeFromCurrentFolder: (() -> Void)?
-    @Environment(\.vaultAccent) private var accent
+    @State private var hovering = false
+
+    private var moments: String { clip.momentSummary }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ClipThumbnail(path: clip.thumbnailPath)
-                        .overlay(alignment: .bottomTrailing) {
-                            Text(clip.durationLabel)
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 4)
-                                .background(.black.opacity(0.74), in: Capsule())
-                                .foregroundStyle(.white)
-                                .padding(10)
-                        }
-
-                    VStack(alignment: .leading, spacing: 9) {
-                        HStack(spacing: 7) {
-                            Rectangle().fill(accent).frame(width: 14, height: 2)
-                            Text(clip.game.uppercased())
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .tracking(0.9)
-                                .foregroundStyle(accent)
-                            Spacer()
-                            if !clip.matchLabel.isEmpty {
-                                Text(clip.matchLabel).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                            }
-                        }
-
-                        Text(clip.title)
-                            .help(clip.filename)
-                            .font(.system(size: 15, weight: .semibold))
-                            .lineLimit(2)
-                            .truncationMode(.tail)
-
-                        Text(clip.hudAvailable == nil ? clip.preview : clip.captureLabel)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .frame(minHeight: 18, alignment: .topLeading)
-
-                        if clip.hudAvailable != nil || !clip.tags.isEmpty {
-                            Text(clip.hudAvailable == nil ? clip.tags.prefix(3).joined(separator: "  ·  ") :
-                                 (clip.notable.isEmpty ? "No verified moments" : clip.notable.prefix(3).joined(separator: "  ·  ")))
-                                .font(.system(size: 10, design: .rounded))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        }
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 10) {
+                ClipThumbnail(path: clip.thumbnailPath)
+                    .overlay(alignment: .bottomTrailing) {
+                        Text(clip.durationLabel)
+                            .font(.caption.weight(.medium).monospacedDigit())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.black.opacity(0.74), in: RoundedRectangle(cornerRadius: 5))
+                            .foregroundStyle(.white)
+                            .padding(8)
                     }
-                    .padding(14)
+                    .clipShape(RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius, style: .continuous)
+                            .stroke(hovering ? Color.primary.opacity(0.35) : VaultMetrics.hairline)
+                    }
+
+                MomentStrip(moments: clip.moments, duration: clip.duration)
+                    .frame(height: 20)
+                    .padding(.horizontal, 2)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(clip.displayTitle).font(.headline).lineLimit(1).help(clip.filename)
+                    Text(clip.cardSubtitle)
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    if !clip.matchLabel.isEmpty {
+                        Label(clip.matchLabel, systemImage: "magnifyingglass")
+                            .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    } else if !moments.isEmpty {
+                        Text(moments).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius, style: .continuous))
+                .padding(.horizontal, 2)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(clip.game), \(clip.mapLabel), \(clip.title), \(clip.matchLabel)")
-            .accessibilityHint("Opens playback, moments, and transcript")
-
-            Menu {
-                if folders.isEmpty {
-                    Button("Create a folder first") { }.disabled(true)
-                } else {
-                    ForEach(folders.filter { $0.id != currentFolderID }) { folder in
-                        Button(folder.name) { addToFolder(folder) }
-                    }
-                }
-                if let removeFromCurrentFolder {
-                    Divider()
-                    Button("Remove from this folder", role: .destructive) {
-                        removeFromCurrentFolder()
-                    }
-                }
-            } label: {
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(VaultCardButtonStyle())
+        .accessibilityLabel([clip.displayTitle, clip.cardSubtitle, moments, clip.matchLabel]
+            .filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityHint("Opens playback, moments, and transcript")
+        .overlay(alignment: .topTrailing) {
+            Menu { folderActions } label: {
                 Image(systemName: "folder.badge.plus")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(.black.opacity(0.68), in: Circle())
+                    .frame(width: 30, height: 30)
+                    .background(.black.opacity(0.74), in: Circle())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
             .fixedSize()
-            .padding(10)
-            .accessibilityLabel("Organize \(clip.title) into a folder")
+            .padding(8)
+            .opacity(hovering ? 1 : 0)
+            .help("Add to folder")
+            .accessibilityLabel("Organize \(clip.displayTitle) into a folder")
         }
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.72))
-        .clipShape(RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius, style: .continuous)
-                .stroke(VaultMetrics.hairline, lineWidth: 1)
-        }
+        .contextMenu { folderActions }
+        .onHover { hovering = $0 }
     }
 
+    @ViewBuilder private var folderActions: some View {
+        if folders.isEmpty {
+            Button("Create a folder first") { }.disabled(true)
+        } else {
+            Section("Add to folder") {
+                ForEach(folders.filter { $0.id != currentFolderID }) { folder in
+                    Button(folder.name) { addToFolder(folder) }
+                }
+            }
+        }
+        if let removeFromCurrentFolder {
+            Divider()
+            Button("Remove from this folder", role: .destructive, action: removeFromCurrentFolder)
+        }
+    }
 }
 
 struct ClipThumbnail: View {
     let path: String
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(Color.primary.opacity(0.055))
-            if !path.isEmpty, let image = NSImage(contentsOfFile: path) {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                VStack(spacing: 8) {
+        // The frame sets the size and the image fills it. Letting the image
+        // set the size makes cards wider than their column.
+        Rectangle()
+            .fill(Color.primary.opacity(0.055))
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
+                if !path.isEmpty, let image = NSImage(contentsOfFile: path) {
+                    Image(nsImage: image).resizable().scaledToFill()
+                } else {
                     Image(systemName: "play.rectangle")
-                        .font(.system(size: 26, weight: .light))
-                    Text("PREVIEW")
-                        .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                        .tracking(1.1)
+                        .font(.largeTitle.weight(.light))
+                        .foregroundStyle(.tertiary)
                 }
-                .foregroundStyle(.tertiary)
             }
+            .clipped()
+    }
+}
+
+struct FilterPillLabel: View {
+    let title: String
+    var count: Int?
+    let selected: Bool
+    var menu = false
+    @Environment(\.vaultAccent) private var accent
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).fontWeight(.medium)
+            if let count {
+                Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+            }
+            if menu { Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipped()
+        .font(.callout)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 12)
+        .frame(height: 28)
+        .background(selected ? accent.opacity(0.22) : VaultMetrics.subtleFill, in: Capsule())
+        .contentShape(Capsule())
     }
 }
 
 struct FilterPill: View {
     let title: String
+    var count: Int?
     let selected: Bool
     let action: () -> Void
-    @Environment(\.vaultAccent) private var accent
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(selected ? accent.opacity(0.16) : VaultMetrics.subtleFill, in: Capsule())
-                .overlay { Capsule().stroke(selected ? accent.opacity(0.5) : VaultMetrics.hairline) }
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { FilterPillLabel(title: title, count: count, selected: selected) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(count.map { "\(title), \($0) clips" } ?? title)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -607,7 +756,7 @@ struct LibraryEmptyState: View {
 struct SearchView: View {
     @ObservedObject var model: AppModel
     @FocusState private var searchFocused: Bool
-    private let columns = [GridItem(.adaptive(minimum: 260, maximum: 360), spacing: 18)]
+    private let columns = [GridItem(.adaptive(minimum: 248), spacing: 20, alignment: .top)]
 
     var body: some View {
         ScrollView {
@@ -671,7 +820,7 @@ struct SearchView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 340)
                 } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
                         ForEach(model.searchResults) { clip in
                             ClipCard(
                                 clip: clip,

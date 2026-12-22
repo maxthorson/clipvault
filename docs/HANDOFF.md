@@ -91,6 +91,14 @@ can remove them. The packaged configuration omits those optional dependencies.
   onset, persistence and a medal for kills. Check spectator views, events already
   visible at cut-in and teammate awards. Fortnite has separate elimination cues.
   Unfamiliar games have a narrower set of supported announcements.
+- The mark is drawn in code by `VaultMark.swift`. After changing it run
+  `bash tools/build_app_icon.sh` to redraw `native/Resources/Clipvault.icns`.
+- Valorant round results come from a dedicated banner crop. If OCR misses it,
+  the vision reading counts only with the banner's subtitle or the same outcome
+  in the next frame group. These are match events, never personal ones. After a
+  HUD version bump, reindex with the source drive connected. Score a library
+  backup with `python tools/score_events.py path/to/clipvault.sqlite3`, which
+  reads development clips only. Reviews omit some visible kills and deaths.
 - A timed place is visible text or other HUD evidence. It may refer to a replay,
   spectator or objective. Search proximity does not establish the player's
   exact position. Do not force an ambiguous map. Test racing, sandbox and sports
