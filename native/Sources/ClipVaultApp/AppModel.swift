@@ -40,6 +40,14 @@ final class AppModel: ObservableObject {
     @Published var loadedModelCount = 0
     @Published var modelRuntimeMessage = ""
     @Published var isChangingModelRuntime = false
+    @Published private(set) var logs: [LogEntry] = []
+    @Published private(set) var logCounts: [String: Int] = [:]
+    @Published private(set) var moreLogs = false
+    /// Errors and warnings that arrived since the Logs page was last open.
+    @Published private(set) var newProblems = 0
+    @Published private(set) var folderNotice = ""
+    @Published private(set) var createdFolders: [FolderRecord] = []
+    @Published private(set) var isGeneratingFolders = false
 
     private let backend = BackendClient()
     private let gameMonitor = GameActivityMonitor()
@@ -50,6 +58,7 @@ final class AppModel: ObservableObject {
         backend.onTermination = { [weak self] code in
             self?.isIndexing = false
             self?.status = "Backend stopped (\(code))"
+            if code != 0 { self?.logEngineStop(code) }
         }
         backend.onEvent = { [weak self] event, payload in
             guard let self else { return }
@@ -57,6 +66,7 @@ final class AppModel: ObservableObject {
             if event == "batchChanged" { self.receiveBatchChange(payload) }
             if event == "modelDownloadProgress" { self.receiveModelProgress(payload) }
             if event == "indexProgress" { self.receiveIndexProgress(payload) }
+            if event == "logAdded", let entry = LogEntry(payload) { self.receive(entry) }
             if event == "sourceAvailability" { self.receiveSourceAvailability(payload) }
         }
         gameMonitor.onActivityChanged = { [weak self] active in
@@ -161,6 +171,7 @@ final class AppModel: ObservableObject {
             return
         case .jobs: refreshJobs(); return
         case .settings: return
+        case .logs: loadLogs(); return
         }
         backend.send(method: "listClips", params: params) { [weak self] result in
             guard self?.libraryRequest == request else { return }
@@ -582,31 +593,192 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
-    func createFolder(named name: String) {
-        backend.send(method: "createFolder", params: ["name": name]) { [weak self] result in
+    func createFolder(named name: String, icon: String = "folder", color: String = "") {
+        backend.send(method: "createFolder", params: ["name": name, "icon": icon, "color": color]) { [weak self] result in
             switch result {
             case let .success(value as [String: Any]):
                 guard let folder = FolderRecord(value) else { return }
+                self?.folderNotice = ""
                 self?.folders.append(folder)
                 self?.selectedDestination = .folder(folder.id)
                 self?.refreshClipsForSelection()
+            case let .failure(error): self?.reportFolderError(error)
+            default: break
+            }
+        }
+    }
+
+    func update(_ folder: FolderRecord, name: String? = nil, icon: String, color: String) {
+        var params: [String: Any] = ["folderId": folder.id, "icon": icon, "color": color]
+        if let name, name != folder.name { params["name"] = name }
+        backend.send(method: "updateFolder", params: params) { [weak self] result in
+            switch result {
+            case let .success(value as [String: Any]):
+                guard let updated = FolderRecord(value) else { return }
+                self?.folderNotice = ""
+                self?.folders = self?.folders.map { $0.id == updated.id ? updated : $0 } ?? []
+            case let .failure(error): self?.reportFolderError(error)
+            default: break
+            }
+        }
+    }
+
+    /// The sidebar shows this next to the folders, where the mistake was made.
+    private func reportFolderError(_ error: Error) {
+        createdFolders = []
+        folderNotice = plainMessage(error)
+        status = folderNotice
+    }
+
+    private func plainMessage(_ error: Error) -> String {
+        if case let BackendClientError.backend(_, message) = error { return message.prefix(1).uppercased() + message.dropFirst() }
+        return error.localizedDescription
+    }
+
+    func generateFolders() {
+        guard !isGeneratingFolders else { return }
+        isGeneratingFolders = true
+        backend.send(method: "generateFolders") { [weak self] result in
+            guard let self else { return }
+            self.isGeneratingFolders = false
+            switch result {
+            case let .success(value as [String: Any]):
+                self.createdFolders = (value["created"] as? [[String: Any]] ?? []).compactMap(FolderRecord.init)
+                self.folders = (value["folders"] as? [[String: Any]] ?? []).compactMap(FolderRecord.init)
+                let count = self.createdFolders.count
+                let hasAny = self.folders.contains { $0.kind == "auto" }
+                self.folderNotice = count > 0 ? "Added \(count) \(count == 1 ? "folder" : "folders")."
+                    : hasAny ? "Your folders are up to date." : "Index a few more clips first."
+            case let .failure(error): self.reportFolderError(error)
+            default: break
+            }
+        }
+    }
+
+    func undoGeneratedFolders() {
+        let ids = createdFolders.map(\.id)
+        createdFolders = []
+        backend.send(method: "removeAutoFolders", params: ["folderIds": ids]) { [weak self] result in
+            guard let self else { return }
+            if case let .failure(error) = result { self.reportFolderError(error); return }
+            self.folderNotice = ""
+            if case let .folder(id) = self.selectedDestination, ids.contains(id) { self.selectedDestination = .library }
+            self.refreshFolders()
+        }
+    }
+
+    /// The star answers the click at once and goes back only if saving failed.
+    func toggleFavorite(_ clip: ClipRecord) {
+        let on = !clip.favorite
+        mark(clip.id, favorite: on)
+        backend.send(method: "setFavorite", params: ["clipId": clip.id, "favorite": on]) { [weak self] result in
+            guard let self else { return }
+            if case let .failure(error) = result {
+                self.mark(clip.id, favorite: !on)
+                self.status = self.plainMessage(error)
+                return
+            }
+            self.refreshFolders()
+            if case let .folder(id) = self.selectedDestination, self.folders.first(where: { $0.id == id })?.isFavorites == true {
+                self.refreshClipsForSelection()
+            }
+        }
+    }
+
+    private func mark(_ id: Int, favorite: Bool) {
+        if let index = clips.firstIndex(where: { $0.id == id }) { clips[index].favorite = favorite }
+        if let index = searchResults.firstIndex(where: { $0.id == id }) { searchResults[index].favorite = favorite }
+        if selectedClip?.id == id { selectedClip?.favorite = favorite }
+    }
+
+    func loadActivity(for job: JobRecord, receive: @escaping (JobActivity) -> Void) {
+        backend.send(method: "getJobActivity", params: ["jobId": job.id]) { result in
+            if case let .success(value as [String: Any]) = result { receive(JobActivity(value)) }
+        }
+    }
+
+    private static let logPage = 300
+
+    func loadLogs(older: Bool = false) {
+        newProblems = 0
+        var params: [String: Any] = ["limit": Self.logPage]
+        if older, let last = logs.last { params["before"] = last.id }
+        backend.send(method: "listLogs", params: params) { [weak self] result in
+            guard let self, case let .success(value as [String: Any]) = result else { return }
+            let page = (value["entries"] as? [[String: Any]] ?? []).compactMap(LogEntry.init)
+            self.moreLogs = page.count == Self.logPage
+            let known = Set(self.logs.map(\.id))
+            self.logs = older ? self.logs + page.filter { !known.contains($0.id) } : self.logs.filter { $0.id < 0 } + page
+            self.logCounts = (value["counts"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? NSNumber)?.intValue }
+        }
+    }
+
+    func clearLogs() {
+        backend.send(method: "clearLogs") { [weak self] result in
+            if case let .failure(error) = result { self?.status = error.localizedDescription; return }
+            self?.logs = []
+            self?.logCounts = [:]
+            self?.moreLogs = false
+            self?.newProblems = 0
+        }
+    }
+
+    private func receive(_ entry: LogEntry) {
+        // A repeat raises the count of the row that is already there.
+        let repeated = logs.contains { $0.id == entry.id }
+        logs.removeAll { $0.id == entry.id }
+        logs.insert(entry, at: 0)
+        if !repeated && entry.count == 1 { logCounts[entry.level, default: 0] += 1 }
+        if entry.level != "info" && selectedDestination != .logs && entry.count == 1 { newProblems += 1 }
+    }
+
+    /// The engine cannot log its own crash, so the app keeps what it last said.
+    private func logEngineStop(_ code: Int32) {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        guard let entry = LogEntry([
+            "id": -1, "at": ISO8601DateFormatter().string(from: Date()), "level": "error", "source": "engine",
+            "message": "The indexing engine stopped. Quit and reopen Clipvault to start it again. Finished work is saved.",
+            "detail": "Exit code \(code)\n" + String(diagnostic.suffix(2_000)).replacingOccurrences(of: home, with: "~"),
+        ]) else { return }
+        receive(entry)
+    }
+
+    func perform(_ action: EngineAction, clipID: Int?) {
+        switch action {
+        case .retryClip:
+            guard let job = jobs.first(where: { $0.clipID == clipID }) else { status = "That clip is no longer in the library"; return }
+            retry(job)
+        case .openClip: if let clipID { open(clipID: clipID) }
+        case .downloadModels: selectedDestination = .settings; downloadModels()
+        case .chooseFolder: chooseClipsFolder()
+        case .rescan: scanAndIndex()
+        case .unloadModels: unloadModels()
+        case .installTesseract, .installFFmpeg:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(action.command ?? "", forType: .string)
+            batchNotice = "Copied “\(action.command ?? "")”. Paste it into Terminal, then scan again."
+        }
+    }
+
+    private func fetchClip(_ id: Int, then use: @escaping (ClipRecord) -> Void) {
+        backend.send(method: "getClip", params: ["clipId": id]) { [weak self] result in
+            switch result {
+            case let .success(value as [String: Any]): if let clip = ClipRecord(value) { use(clip) }
             case let .failure(error): self?.status = error.localizedDescription
             default: break
             }
         }
     }
 
-    func rename(_ folder: FolderRecord, to name: String) {
-        backend.send(
-            method: "renameFolder", params: ["folderId": folder.id, "name": name]
-        ) { [weak self] result in
-            switch result {
-            case let .success(value as [String: Any]):
-                guard let updated = FolderRecord(value) else { return }
-                self?.folders = self?.folders.map { $0.id == updated.id ? updated : $0 } ?? []
-            case let .failure(error): self?.status = error.localizedDescription
-            default: break
+    func open(clipID: Int) { fetchClip(clipID) { [weak self] in self?.open($0) } }
+
+    func reveal(clipID: Int) {
+        fetchClip(clipID) { [weak self] clip in
+            guard FileManager.default.fileExists(atPath: clip.filepath) else {
+                self?.batchNotice = "Source unavailable. Reconnect the drive to see this file."
+                return
             }
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: clip.filepath)])
         }
     }
 
@@ -614,6 +786,7 @@ final class AppModel: ObservableObject {
         backend.send(method: "deleteFolder", params: ["folderId": folder.id]) { [weak self] result in
             if case let .failure(error) = result { self?.status = error.localizedDescription; return }
             self?.folders.removeAll { $0.id == folder.id }
+            self?.createdFolders.removeAll { $0.id == folder.id }
             if self?.selectedDestination == .folder(folder.id) {
                 self?.selectedDestination = .library
             }

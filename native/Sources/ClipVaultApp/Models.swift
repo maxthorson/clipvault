@@ -57,6 +57,7 @@ struct ClipRecord: Identifiable, Hashable {
     let recorderMarkers: [ClipBookmark]
     let audioTracks: [String]
     let hudAvailable: Bool?
+    var favorite: Bool
     var mapLabel: String {
         if mapName.isEmpty { return "" }
         return mapName + (mapInferred ? " (inferred)" : "")
@@ -100,6 +101,7 @@ struct ClipRecord: Identifiable, Hashable {
         recorderMarkers = (media?["markers"] as? [[String: Any]] ?? []).compactMap(ClipBookmark.init)
         audioTracks = value["audio_tracks"] as? [String] ?? []
         hudAvailable = value["hud_available"] as? Bool
+        favorite = value["favorite"] as? Bool ?? false
         matchStart = (value["match_start"] as? NSNumber)?.doubleValue
         let matches = value["matched_by"] as? [String] ?? []
         if let start = matchStart, let title = value["match_title"] as? String, start.isFinite, start >= 0 {
@@ -230,26 +232,6 @@ struct ClipMoment: Identifiable, Hashable {
     }
 }
 
-struct JobRecord: Identifiable, Hashable {
-    let id: Int
-    let filename: String
-    let state: String
-    let errorMessage: String
-
-    var processing: Bool {
-        ["probing", "extracting_frames", "analyzing_vision", "extracting_audio",
-         "transcribing", "synthesizing", "embedding"].contains(state)
-    }
-
-    init?(_ value: [String: Any]) {
-        guard let id = value["id"] as? Int else { return nil }
-        self.id = id
-        filename = value["filename"] as? String ?? "Unknown clip"
-        state = value["state"] as? String ?? "unknown"
-        errorMessage = value["error_message"] as? String ?? ""
-    }
-}
-
 struct ModelStatusRecord: Identifiable, Hashable {
     let id: String
     let displayName: String
@@ -271,33 +253,11 @@ struct ModelStatusRecord: Identifiable, Hashable {
     }
 }
 
-struct FolderRecord: Identifiable, Hashable {
-    let id: Int
-    let name: String
-    let clipCount: Int
-
-    init?(_ value: [String: Any]) {
-        guard let id = value["id"] as? Int else { return nil }
-        self.id = id
-        name = value["name"] as? String ?? "Untitled folder"
-        clipCount = (value["clip_count"] as? NSNumber)?.intValue ?? 0
-    }
-}
-
 enum SidebarDestination: Hashable {
     case library
     case search
     case jobs
     case settings
+    case logs
     case folder(Int)
-
-    var symbol: String {
-        switch self {
-        case .library: return "rectangle.stack"
-        case .search: return "magnifyingglass"
-        case .jobs: return "list.bullet.clipboard"
-        case .settings: return "gearshape"
-        case .folder: return "folder"
-        }
-    }
 }
