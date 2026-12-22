@@ -34,7 +34,7 @@ def test_capture_metadata_order_and_filename_fallback():
 
 
 @pytest.mark.parametrize("game,banner,label", [
-    ("Example Arena", "ACE", "ace"), ("Another Game", "CLUTCH!", "clutch"),
+    ("Counter-Strike 2", "ACE", "ace"), ("Rainbow Six Siege", "CLUTCH!", "clutch"),
     ("Fortnite", "ELIMINATED player", "kill"), ("Overwatch 2", "TRIPLE KILL", "triple kill"),
     ("Valorant", "TEAM ACE", "team ace"), ("Counter-Strike 2", "You killed player", "kill"),
 ])
@@ -64,10 +64,10 @@ def test_reopen_filter_and_match_offset(tmp_path):
         p.write_bytes(bytes([i]))
         fp = fingerprint_file(p)
         clip, job, _ = db.discover_clip(p, fp)
-        data = hud.analyze(samples("", "", banner, banner), "Example")
+        data = hud.analyze(samples("", "", banner, banner), "XDefiant")
         recording = {"tracks": ["Game", "Chat", "Mic"], "map": "Ice Harbor",
                      "recorded_at": "2026-10-22T21:07:40-04:00"}
-        meta = hud.describe({"transcript": "nice ace"}, "Example", recording, data, 10)
+        meta = hud.describe({"transcript": "nice ace"}, "XDefiant", recording, data, 10)
         db.put_artifact(clip, "transcript", fp, ProviderIdentity("fake", "audio"),
                         {"segments": [{"start": 2, "end": 3, "text": "nice ace", "track": 2}]})
         db.complete_clip(clip, meta, [])
@@ -79,7 +79,7 @@ def test_reopen_filter_and_match_offset(tmp_path):
     assert not search("Fortnite clutch")
     assert not search("clutch 2026-10-21")
     assert len(search("2026-10-22 9:07pm")) == 3
-    assert len(search("Example Ice Harbor October 22")) == 3
+    assert len(search("XDefiant Ice Harbor October 22")) == 3
     assert search("clutches on Ice Harbor")[0]["match_start"] == 1
     assert not search('chat:"nice ace"')
     assert len(search('mic:"nice ace"')) == 3
