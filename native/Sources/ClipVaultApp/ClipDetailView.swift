@@ -47,11 +47,21 @@ struct ClipDetailView: View {
                         .keyboardShortcut(.cancelAction)
                         .help("Back to \(backTitle) (Esc)")
                     Spacer()
+                    Button { model.toggleFavorite(clip) } label: {
+                        Label { Text(clip.favorite ? "Favorited" : "Favorite") } icon: {
+                            Image(systemName: clip.favorite ? "star.fill" : "star")
+                                .foregroundStyle(clip.favorite ? AnyShapeStyle(FavoriteButton.gold) : AnyShapeStyle(.primary))
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                    }
+                        .keyboardShortcut("d", modifiers: .command)
+                        .help(clip.favorite ? "Remove from Favorites (⌘D)" : "Add to Favorites (⌘D)")
                     Button { reveal(clip) } label: { Label("Show in Finder", systemImage: "folder") }
                     Button { model.export(clip) } label: { Label("Export", systemImage: "square.and.arrow.up") }
                         .keyboardShortcut("e", modifiers: .command)
                         .help("Export the original file (⌘E)")
                 }
+                .buttonStyle(.vault())
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(clip.displayTitle)
@@ -120,9 +130,12 @@ struct ClipDetailView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: 8)], spacing: 8) {
-                ForEach(clip.moments) { moment in
-                    MomentChip(moment: moment, playback: playback)
+            VStack(alignment: .leading, spacing: 12) {
+                EventLegend(moments: clip.moments)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: 8)], spacing: 8) {
+                    ForEach(clip.moments) { moment in
+                        MomentChip(moment: moment, playback: playback)
+                    }
                 }
             }
         }
@@ -130,12 +143,7 @@ struct ClipDetailView: View {
 
     private func sideColumn(_ clip: ClipRecord) -> some View {
         VStack(spacing: 0) {
-            Picker("Clip information", selection: $showingDetails) {
-                Text("Transcript").tag(false)
-                Text("Details").tag(true)
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
+            VaultSegments(options: [(false, "Transcript"), (true, "Details")], selection: $showingDetails)
             .padding(16)
             if showingDetails { detailsColumn(clip) } else { transcriptColumn(clip) }
         }
@@ -158,7 +166,7 @@ struct ClipDetailView: View {
                     } label: {
                         Label("Copy details", systemImage: "doc.on.doc")
                     }
-                    .controlSize(.small)
+                    .buttonStyle(.vault(.secondary, size: .small))
                 }
 
                 if !clip.landmarks.isEmpty || !clip.recorderMarkers.isEmpty {
@@ -204,9 +212,8 @@ struct ClipDetailView: View {
             if model.selectedDestination == .search, let match = clip.matchingPassage(model.searchText) {
                 Button { seek(match.start) } label: {
                     Label("Play matching phrase at " + formatTime(match.start), systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.vault(.primary, fills: true))
                 .padding(.horizontal, 16).padding(.bottom, 12)
             }
 
@@ -245,10 +252,13 @@ struct ClipDetailView: View {
                         if muted { mutedTracks.remove(index) } else { mutedTracks.insert(index) }
                         playback.player.currentItem?.audioMix = LayeredAudioPlayerItem.mix(ids: audioIDs, muted: mutedTracks)
                     } label: {
-                        Label(label, systemImage: muted ? "speaker.slash" : "speaker.wave.2.fill")
+                        Label { Text(label).strikethrough(muted) } icon: {
+                            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .foregroundStyle(muted ? AnyShapeStyle(.secondary) : AnyShapeStyle(accent))
+                                .frame(width: 20)
+                        }
                     }
-                    .tint(muted ? .secondary : accent)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.vault(.secondary, size: .small))
                     .accessibilityValue(muted ? "Muted" : "Playing")
                     .help(muted ? "Unmute " + label : "Mute " + label)
                 }
@@ -482,19 +492,15 @@ private struct TranscriptList: View {
 private struct MomentChip: View {
     let moment: ClipMoment
     let playback: Playback
-    @Environment(\.vaultAccent) private var accent
     @State private var hovering = false
 
     private var mine: Bool { moment.scope == "player" }
-    private var color: Color {
-        mine ? (moment.kind == "death" ? VaultSurface.death : accent) : .primary.opacity(0.55)
-    }
 
     var body: some View {
         let active = playback.time >= moment.start && playback.time < moment.end
         Button { playback.seek(to: max(0, moment.start - 1.5), thenPlay: true) } label: {
             HStack(spacing: 10) {
-                Capsule().fill(color).frame(width: 4, height: 20)
+                EventBar(style: EventStyle(moment)).frame(width: 4, height: 20)
                 Text(moment.title).fontWeight(.medium).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(formatTime(moment.start)).monospacedDigit().foregroundStyle(.secondary)

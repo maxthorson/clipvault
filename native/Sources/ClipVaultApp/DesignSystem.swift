@@ -58,7 +58,7 @@ struct VaultCardButtonStyle: ButtonStyle {
 }
 
 enum VaultSurface {
-    private static func adaptive(_ light: NSColor, _ dark: NSColor) -> Color {
+    static func adaptive(_ light: NSColor, _ dark: NSColor) -> Color {
         Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light })
     }
     /// A vault with the lights down, or cool paper in light mode.
@@ -68,8 +68,6 @@ enum VaultSurface {
     static let ink = adaptive(NSColor(srgbRed: 0.055, green: 0.071, blue: 0.067, alpha: 1),
                               NSColor(srgbRed: 0.914, green: 0.937, blue: 0.925, alpha: 1))
     static let raised = adaptive(.white, NSColor(srgbRed: 0.090, green: 0.114, blue: 0.106, alpha: 1))
-    static let death = adaptive(NSColor(srgbRed: 0.82, green: 0.25, blue: 0.20, alpha: 1),
-                                NSColor(srgbRed: 0.98, green: 0.44, blue: 0.36, alpha: 1))
 }
 
 extension Font {
@@ -79,9 +77,8 @@ extension Font {
     }
 }
 
-/// A clip at a glance. Each bar is a slice of the recording.
-/// Tall bars are detected moments: the accent is you, red is your death and
-/// plain bars belong to the match. A flat strip means nothing was detected.
+/// A clip at a glance. Each bar is a slice of the recording and tall bars are
+/// detected moments, colored by EventStyle. A flat strip means nothing was detected.
 struct MomentStrip: View {
     let moments: [ClipMoment]
     let duration: Double
@@ -92,20 +89,19 @@ struct MomentStrip: View {
     var body: some View {
         Canvas { context, size in
             let count = max(1, Int((size.width + gap) / (barWidth + gap)))
-            var strongest: [Int: (height: CGFloat, color: Color)] = [:]
+            var strongest: [Int: EventStyle] = [:]
             for moment in moments where duration > 0 && moment.kind != "buy phase" {
                 let bar = min(count - 1, max(0, Int(moment.start / duration * Double(count))))
-                let mine = moment.scope == "player"
-                let look: (CGFloat, Color) = moment.kind == "death" && mine ? (0.8, VaultSurface.death)
-                    : mine ? (1, accent) : (0.6, .primary.opacity(0.55))
-                if look.0 > strongest[bar]?.height ?? 0 { strongest[bar] = look }
+                let style = EventStyle(moment)
+                if style.height > strongest[bar]?.height ?? 0 { strongest[bar] = style }
             }
             for bar in 0..<count {
-                let look = strongest[bar] ?? (0.18, .primary.opacity(0.16))
-                let height = max(barWidth, size.height * look.height)
+                let style = strongest[bar]
+                let height = max(barWidth, size.height * (style?.height ?? 0.18))
                 let rect = CGRect(x: CGFloat(bar) * (barWidth + gap), y: (size.height - height) / 2,
                                   width: barWidth, height: height)
-                context.fill(Path(roundedRect: rect, cornerRadius: barWidth / 2), with: .color(look.color))
+                EventBar.draw(style ?? .other, in: rect, color: style?.color(accent: accent) ?? .primary.opacity(0.16),
+                              context: context)
             }
         }
         .accessibilityHidden(true)
