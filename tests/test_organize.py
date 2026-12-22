@@ -250,7 +250,7 @@ def test_generated_folders_are_complete_and_never_duplicated(backend):
     manual = backend.dispatch("createFolder", {"name": "Wins", "icon": "crown", "color": "pink"})
     first = backend.dispatch("generateFolders", {})
     assert [(f["name"], f["group"], f["icon"], f["color"], f["clip_count"]) for f in first["created"]] == [
-        ("Fortnite", "games", "parachute", "mint", 3), ("Valorant", "games", "scope", "violet", 3),
+        ("Fortnite", "games", "figure.fall", "mint", 3), ("Valorant", "games", "scope", "violet", 3),
         ("Wins (auto)", "moments", "trophy", "amber", 2), ("Multikills", "moments", "bolt", "coral", 2)]
     assert all(f["kind"] == "auto" for f in first["created"])
     assert next(f for f in first["folders"] if f["id"] == manual["id"]) == manual
@@ -289,7 +289,7 @@ def test_neighbouring_game_folders_have_different_colors(backend):
 
 
 @pytest.mark.parametrize("game,icon", [
-    ("Valorant", "scope"), ("Overwatch 2", "scope"), ("Fortnite", "parachute"), ("PUBG", "parachute"),
+    ("Valorant", "scope"), ("Overwatch 2", "scope"), ("Fortnite", "figure.fall"), ("PUBG", "figure.fall"),
     ("Forza Horizon 5", "car.side"), ("Minecraft", "cube"), ("DayZ", "cube"), ("Among Us", "person.3"),
     ("Geometry Dash", "gamecontroller"), ("Roblox", "gamecontroller"), ("Something New", "gamecontroller")])
 def test_game_icons(game, icon):
