@@ -63,6 +63,8 @@ struct FolderIcon: View {
 
     var body: some View {
         Image(systemName: FolderLook.symbol(icon))
+            .resizable()
+            .scaledToFit()
             .symbolVariant(.fill)
             .foregroundStyle(FolderLook.color(color, accent: accent))
     }
@@ -76,7 +78,10 @@ struct FolderRow: View {
 
     var body: some View {
         HStack {
-            Label { Text(folder.name).lineLimit(1) } icon: { FolderIcon(icon: folder.icon, color: folder.color) }
+            Label { Text(folder.name).lineLimit(1) } icon: {
+                // Symbols differ in width. A fixed box keeps the names in one line.
+                FolderIcon(icon: folder.icon, color: folder.color).frame(width: 18, height: 15)
+            }
             Spacer(minLength: 6)
             Text("\(folder.clipCount)")
                 .font(.caption.monospacedDigit())
@@ -130,7 +135,7 @@ struct FolderEditor: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 14) {
                 FolderIcon(icon: icon, color: color)
-                    .font(.system(size: 26))
+                    .frame(width: 32, height: 28)
                     .frame(width: 56, height: 56)
                     .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityHidden(true)

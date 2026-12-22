@@ -133,6 +133,19 @@ struct LogsView: View {
                             .padding(.top, 16)
                     }
                 }
+
+                if !model.diagnostic.isEmpty {
+                    DisclosureGroup("Raw engine output") {
+                        Text(model.diagnostic)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 8)
+                    }
+                    .font(.callout)
+                    .padding(.top, 28)
+                }
             }
             .padding(28)
         }
