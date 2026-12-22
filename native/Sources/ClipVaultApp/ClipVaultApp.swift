@@ -980,6 +980,7 @@ struct SettingsSection<Content: View>: View {
                 }
                 content
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
         }
     }

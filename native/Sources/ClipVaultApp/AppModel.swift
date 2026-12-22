@@ -19,7 +19,7 @@ final class AppModel: ObservableObject {
     @Published var searchResults: [ClipRecord] = []
     @Published var searchNotice = ""
     @Published var searched = false
-    @Published var batchNotice = ""
+    @Published var batchNotice = "" { didSet { batchNeedsAttention = false } }
     private var searchRequest = 0
     private var libraryRequest = 0
     @Published var status = "Starting Clipvault…"
@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     @Published var isIndexing = false
     @Published var indexProgress: Double?
     @Published var indexingDetail = ""
+    @Published var batchNeedsAttention = false
     @Published private(set) var scan = ScanProgress()
     @Published var modelStatuses: [ModelStatusRecord] = []
     @Published var modelDownloadStatus = ""
@@ -350,7 +351,11 @@ final class AppModel: ObservableObject {
         refreshJobs()
         if state == "complete" {
             refreshLibraryStats()
-            if selectedDestination == .library { refreshClipsForSelection() }
+            refreshFolders()
+            switch selectedDestination {
+            case .library, .folder: refreshClipsForSelection()
+            default: break
+            }
         }
         indexProgress = nil
         indexingDetail = switch state {
@@ -382,17 +387,20 @@ final class AppModel: ObservableObject {
             indexProgress = nil
             indexingDetail = ""
             let result = payload["result"] as? [String: Any]
+            let jobs = (result?["jobs"] as? [[String: Any]] ?? []).compactMap(JobRecord.init)
+            let failed = jobs.filter { $0.group == .attention && $0.state != "cancelled" }.count
             if let error = result?["error"] as? [String: Any] {
                 status = error["message"] as? String ?? "Indexing stopped with an error"
-            } else if let jobs = result?["jobs"] as? [[String: Any]],
-                      let failure = jobs.compactMap(JobRecord.init).first(where: { $0.state.hasPrefix("failed") || $0.state == "unavailable" }) {
-                status = failure.errorMessage.isEmpty ? "Indexing failed. Check Activity." : failure.errorMessage
+            } else if failed > 0 {
+                // The raw error is in Activity and Logs, next to what to do about it.
+                status = failed == 1 ? "1 clip needs attention" : "\(failed) clips need attention"
             } else if result?["cancelled"] as? Bool == true {
                 status = "Indexing stopped after the last completed segment"
             } else {
                 status = "Indexing finished"
             }
             batchNotice = status == "Indexing finished" ? "" : status
+            batchNeedsAttention = failed > 0
             refresh()
             refreshModelRuntimeStatus()
         default: break
