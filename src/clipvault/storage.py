@@ -4,6 +4,7 @@ import json
 import re
 import sqlite3
 import struct
+import unicodedata
 from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
@@ -47,8 +48,13 @@ class Storage:
 
     @staticmethod
     def _step(connection: sqlite3.Connection, script: str) -> None:
-        """Apply one schema version completely or not at all."""
-        connection.executescript(f"BEGIN IMMEDIATE;{script};COMMIT;")
+        """Apply one schema version completely, or not at all if another engine just did."""
+        target = int(re.search(r"user_version=(\d+)", script)[1])
+        connection.execute("BEGIN IMMEDIATE")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < target:
+            for statement in filter(str.strip, script.split(";")):
+                connection.execute(statement)
+        connection.commit()
 
     def migrate(self) -> None:
         with self.connect() as connection:
@@ -526,9 +532,10 @@ class Storage:
     def list_folders(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             folders = [dict(row) for row in connection.execute(
-                """SELECT f.*,COUNT(cf.clip_id) AS clip_count
-                FROM folders f LEFT JOIN clip_folders cf ON cf.folder_id=f.id
-                GROUP BY f.id ORDER BY f.kind<>'favorites',f.position,LOWER(f.name),f.id"""
+                """SELECT f.*,(SELECT COUNT(*) FROM clip_folders cf
+                    JOIN jobs j ON j.clip_id=cf.clip_id AND j.state='complete'
+                    WHERE cf.folder_id=f.id) AS clip_count
+                FROM folders f ORDER BY f.kind<>'favorites',f.position,LOWER(f.name),f.id"""
             )]
             automatic = any(folder["kind"] == "auto" for folder in folders)
             counts = Counter(rule for _, _, found in organize.finished(connection)
@@ -548,8 +555,10 @@ class Storage:
     def _folder_values(name: Any = None, icon: Any = None, color: Any = None) -> dict[str, str]:
         values = {}
         if name is not None:
-            values["name"] = str(name).strip()
-            if not values["name"]:
+            # Pasted control characters would break the sidebar. Joiners in emoji stay.
+            shown = "".join(c for c in " ".join(str(name).split()) if unicodedata.category(c) not in {"Cc", "Cs"})
+            values["name"] = shown.strip()
+            if all(unicodedata.category(c) in {"Cf", "Zs"} for c in shown):
                 raise ValueError("folder name cannot be empty")
             if len(values["name"]) > 80:
                 raise ValueError("folder name cannot exceed 80 characters")
@@ -609,7 +618,8 @@ class Storage:
                 raise ValueError("Favorites is built in and cannot be deleted.")
             connection.execute("DELETE FROM folders WHERE id=?", (folder_id,))
 
-    def remove_auto_folders(self, folder_ids: Iterable[int]) -> int:
+    def remove_auto_folders(self, folder_ids: Iterable[Any]) -> int:
+        folder_ids = [i for i in folder_ids if type(i) is int and 0 < i < 2**63]
         with self.connect() as connection:
             return sum(connection.execute(
                 "DELETE FROM folders WHERE id=? AND kind='auto'", (folder_id,)
