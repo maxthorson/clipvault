@@ -1,17 +1,14 @@
 """Local HUD observations. Never use player speech or generated captions as proof."""
 from __future__ import annotations
 
-import io
-import os
 import re
-import shutil
-import subprocess
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from clipvault import games, minimap, places, player_events, screen, titles
+from clipvault import games, minimap, ocr, places, player_events, screen, titles
 
-VERSION = "hud-7"
+VERSION = "hud-8"
 MAPS = places.MAPS
 # Only literal announcement lines, never arbitrary substring hits.
 BANNERS = {
@@ -70,95 +67,79 @@ def classify(text):
     return next((label for label, pattern in BANNERS.items() if re.fullmatch(pattern, text)), None)
 
 
-def ocr_path():
-    return shutil.which("tesseract") or shutil.which("tesseract", path="/opt/homebrew/bin:/usr/local/bin")
+ocr_path = ocr.path
 
 
-def _read(image, mode=6, *, rows=False):
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    command = [ocr_path(), "stdin", "stdout", "--psm", str(mode)]
-    p = subprocess.run(command + (["tsv"] if rows else []),
-                       input=buffer.getvalue(), capture_output=True, check=True, timeout=30,
-                       env={**os.environ, "OMP_THREAD_LIMIT": "1"})
-    lines = p.stdout.decode("utf-8", "replace").splitlines()
-    if not rows:
-        return lines
-    # Restore each stacked label to its source frame, including blank rows.
-    labels = [[] for _ in range(image.height // 84)]
-    for line in lines[1:]:
-        cells = line.split("\t", 11)
-        if len(cells) == 12 and cells[0] == "5":
-            row = (int(cells[7]) + int(cells[9]) // 2) // 84
-            if 0 <= row < len(labels):
-                labels[row].append(cells[-1])
-    return [" ".join(words) for words in labels]
-
-
-def _observe(frame, game):
+def _load(frame):
     from PIL import Image
-    with Image.open(frame) as im:
-        image = im.convert("RGB").resize((1920, 1080))
+    with Image.open(frame) as image:
+        return image.convert("RGB").resize((1920, 1080))
+
+
+def _observe(frame, game, read=ocr.read, panel=False):
+    image = _load(frame)
     def white(rect):
         return image.crop(rect).convert("L").point(lambda p: 0 if p > 193 else 255)
-    context = screen.observe(image, game, _read)
+    context = screen.observe(image, game, read)
     if games.family(game) == "racing":
-        lines = _read(image.crop((650, 20, 1270, 230)))
-        clock = " ".join(_read(image.crop((0, 0, 535, 230))))
+        lines = read(image.crop((650, 20, 1270, 230)))
+        clock = " ".join(read(image.crop((0, 0, 535, 230))))
         if "time remaining" in clock.lower() and "target" in clock.lower():
             lines.append("timed challenge")
             match = re.search(r"target\s*:?\s*(\d{1,2}):([0-5]\d)\.(\d{3})", clock, re.I)
             if match:
                 lines.append(f"target {int(match[1])}:{match[2]}" + (f".{match[3]}" if int(match[3]) else ""))
-        result = _read(image.crop((400, 270, 1520, 720)))
+        result = read(image.crop((400, 270, 1520, 720)))
         lines.extend(result)
         if any("finished" in line.lower() for line in result):
-            lines.extend(_read(image.crop((570, 315, 1350, 390))))
+            lines.extend(read(image.crop((570, 315, 1350, 390))))
         return lines, context, None
-    lines = _read(white((740, 73, 1180, 272)))
-    lines.extend(_read(white((695, 90, 1180, 218)), 7))
+    lines = read(white((740, 73, 1180, 272)))
+    lines.extend(read(white((695, 90, 1180, 218)), 7))
     if game == "valorant":
-        lines.extend(_read(white((770, 730, 1150, 780)), 7))
+        lines.extend(read(white((770, 730, 1150, 780)), 7))
         location = white((65, 15, 290, 33)).resize((675, 54))
-        lines.extend(_read(white((736, 128, 1184, 190)).resize((896, 124)), 7))
-        lines.extend(_valorant_banner(image, white))
+        lines.extend(read(white((736, 128, 1184, 190)).resize((896, 124)), 7))
+        lines.extend(_valorant_banner(image, white, read))
+        if panel:
+            lines.extend(read(image.crop((0, 0, 1100, 225))))
         return lines, {**player_events.valorant(image), **context}, location
     signals = dict(context)
     killer = None
     if game == "fortnite":
-        lines.extend(player_events.fortnite(image, _read))
-        lines.extend(_read(white((1510, 5, 1915, 360)), 11))
-        lines.extend(_read(image.crop((445, 0, 1475, 80))))
-        killer = player_events.fortnite_killer(image, _read)
+        lines.extend(player_events.fortnite(image, read))
+        lines.extend(read(white((1510, 5, 1915, 360)), 11))
+        lines.extend(read(image.crop((445, 0, 1475, 80))))
+        killer = player_events.fortnite_killer(image, read)
         signals.update(health=player_events.fortnite_health(image), feed=player_events.fortnite_feed(image))
     if game in ("overwatch", "overwatch 2"):
-        lines.extend(player_events.overwatch(image, _read))
-        lines.extend(_read(image.crop((370, 0, 1550, 230)), 11))
-        killer = player_events.overwatch_killer(image, _read)
+        lines.extend(player_events.overwatch(image, read))
+        lines.extend(read(image.crop((370, 0, 1550, 230)), 11))
+        killer = player_events.overwatch_killer(image, read)
     if game == "marvel rivals":
-        lines.extend(_read(image.crop((0, 0, 850, 230))))
-        lines.extend(_read(image.crop((20, 15, 560, 135)), 7))
-        killer = player_events.rivals_killer(image, _read)
+        lines.extend(read(image.crop((0, 0, 850, 230))))
+        lines.extend(read(image.crop((20, 15, 560, 135)), 7))
+        killer = player_events.rivals_killer(image, read)
         signals["feed"] = player_events.rivals_feed(image)
     if killer is not None:
         # Fixed player panels. The name is optional, the death is not.
         lines.append("killed by")
         signals["cause"] = killer
     if game == "minecraft":
-        lines.extend(_read(image.crop((0, 0, 980, 570)), 6))
-        page = _read(image.crop((460, 120, 1460, 440)).resize((2000, 640)), 6)
+        lines.extend(read(image.crop((0, 0, 980, 570)), 6))
+        page = read(image.crop((460, 120, 1460, 440)).resize((2000, 640)), 6)
         if (reason := player_events.minecraft_death(page)) is not None:
             lines.append("you died")
             signals["cause"] = [reason] if reason else []
-        lines.extend(_read(image.crop((1540, 0, 1920, 130)).resize((1140, 390)), 6))
+        lines.extend(read(image.crop((1540, 0, 1920, 130)).resize((1140, 390)), 6))
     # Include lower-center elimination notices, medals and off-center banners.
-    lines.extend(_read(image.crop((325, 190, 1595, 934)), 11))
+    lines.extend(read(image.crop((325, 190, 1595, 934)), 11))
     if game == "marvel rivals":
-        lines.append(" ".join(_read(image.crop((470, 410, 1450, 666)))))
+        lines.append(" ".join(read(image.crop((470, 410, 1450, 666)))))
     return lines, signals, None
 
 
-def _valorant_banner(image, white):
+def _valorant_banner(image, white, read):
     """The large round banner, and the match result over the middle of the game.
 
     Pixels rule out most frames, so OCR starts only for large lettering.
@@ -171,57 +152,55 @@ def _valorant_banner(image, white):
     if .12 < ink.mean() < .6:
         # Taller than the shared crops, which cut its letters in half. Read its
         # main line alone, without the subtitle.
-        lines.extend(_read(white((800, 150, 1120, 260)).resize((640, 220)), 7))
+        lines.extend(read(white((800, 150, 1120, 260)).resize((640, 220)), 7))
         # Page mode 7 drops the three wide letters of WON. A short word leaves
         # both ends of the area empty.
         if .27 < ink.mean() < .42 and max(ink[:, :28].mean(), ink[:, -28:].mean()) < .12:
             page = ImageOps.expand(white(area).resize((460, 166)), 24, 255)
-            word = re.sub(r"[^A-Z]", "", " ".join(_read(page, 8)))
+            word = re.sub(r"[^A-Z]", "", " ".join(read(page, 8)))
             lines.extend([word] if word in {"WON", "LOST"} else [])
     ink = np.asarray(image.crop((560, 440, 1360, 640))).min(axis=2) > 170
     if .15 < ink[40:160].mean() < .4 and max(ink[:25].mean(), ink[175:].mean()) < .05:
         page = player_events.ink(image.crop((560, 480, 1360, 600)), 170, (400, 60))
-        word = re.sub(r"[^A-Z]", "", " ".join(_read(ImageOps.expand(page, 24, 255), 7)))
+        word = re.sub(r"[^A-Z]", "", " ".join(read(ImageOps.expand(page, 24, 255), 7)))
         lines.extend([word] if word in {"VICTORY", "DEFEAT"} else [])
     return lines
 
 
 def collect(frames, game, check_cancel=lambda: None):
     from PIL import Image
-    samples, callouts = [], Counter()
-    val = game.casefold() == "valorant"
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for offset in range(0, len(frames), 24):
+    samples, callouts, game = [], Counter(), game.casefold()
+    val = game == "valorant"
+    folder = Path(frames[0]).parent if frames else None
+    with ocr.Reader(folder) as read, ThreadPoolExecutor(max_workers=ocr.FRAMES) as pool:
+        for offset in range(0, len(frames), ocr.FRAMES):
             check_cancel()
-            batch = frames[offset:offset+24]
+            batch = frames[offset:offset+ocr.FRAMES]
             locations = Image.new("L", (675, 84 * len(batch)), 255) if val else None
-            for j, (text, signals, loc) in enumerate(pool.map(_observe, batch, [game.casefold()] * len(batch))):
+            jobs = [pool.submit(read.run, _observe, frame, game, read, (offset+j) % 6 == 3)
+                    for j, frame in enumerate(batch)]
+            for j, job in enumerate(jobs):
+                text, signals, loc = job.result()
                 if val:
                     locations.paste(loc, (0, j * 84))
-                if val and (offset+j) % 6 == 3:
-                    with Image.open(batch[j]) as frame:
-                        panel = frame.resize((1920, 1080)).crop((0, 0, 1100, 225))
-                        text.extend(_read(panel))
                 samples.append({"time": (offset+j)*.5, **signals, "text": text})
             if val:
-                for row, label in enumerate(_read(locations, rows=True)):
+                for row, label in enumerate(ocr.read_rows(locations, 84, folder)):
                     term = normalize(label)
                     if term:
                         samples[offset + row]["callout"] = term
                         callouts[term] += 1
-    if val:
-        for index in range(min(6, len(samples) // 2), len(samples), 20):
+        if val:
+            for index in range(min(6, len(samples) // 2), len(samples), 20):
+                check_cancel()
+                samples[index]["minimap"] = minimap.match(_load(frames[index]))
             check_cancel()
-            with Image.open(frames[index]) as image:
-                view = image.convert("RGB").resize((1920, 1080))
-                samples[index]["minimap"] = minimap.match(view)
-        _attribute(frames, samples, check_cancel)
+            _attribute(frames, samples, read, pool)
     return samples, callouts
 
 
-def _attribute(frames, samples, check_cancel=lambda: None):
+def _attribute(frames, samples, read, pool):
     """Read names only around awards and deaths, where they settle ownership."""
-    from PIL import Image
     banners = {i for i, s in enumerate(samples)
                if any(_award(line) for line in s["text"])}
     near = {j for i in banners for j in range(i-2, i+4)}
@@ -229,20 +208,21 @@ def _attribute(frames, samples, check_cancel=lambda: None):
     reports = {j for i in deaths for j in range(i+1, i+9)}
     # A kill without a medal needs proof that no teammate is being watched.
     watched = {j for i in player_events.unproven(samples) for j in (i+1, i+3)}
-    for i in sorted((near | reports | watched) & set(range(len(samples)))):
-        check_cancel()
-        with Image.open(frames[i]) as frame:
-            image = frame.convert("RGB").resize((1920, 1080))
+
+    def names(i):
+        image = _load(frames[i])
         if i in near:
             samples[i]["award"] = {
-                "names": player_events.valorant_owner(image, _read) if i in banners else [],
-                "rows": player_events.valorant_feed(image, _read),
-                "watching": player_events.valorant_spectated(image, _read)}
+                "names": player_events.valorant_owner(image, read) if i in banners else [],
+                "rows": player_events.valorant_feed(image, read),
+                "watching": player_events.valorant_spectated(image, read)}
         if i in watched:
             samples[i]["watching"] = (samples[i].get("award") or {}).get(
-                "watching") or player_events.valorant_spectated(image, _read)
-        if i in reports and (agent := player_events.valorant_killer(image, _read)):
+                "watching") or player_events.valorant_spectated(image, read)
+        if i in reports and (agent := player_events.valorant_killer(image, read)):
             samples[i]["cause"] = [agent]
+
+    list(pool.map(lambda i: read.run(names, i), sorted((near | reports | watched) & set(range(len(samples))))))
 
 
 def scan(frames, game, check_cancel=lambda: None, *, segments=(), interval=3):

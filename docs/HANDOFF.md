@@ -113,6 +113,9 @@ can remove them. The packaged configuration omits those optional dependencies.
   HUD version bump, reindex with the source drive connected. Score a library
   backup with `python tools/score_events.py path/to/clipvault.sqlite3`, which
   reads development clips only. Reviews omit some visible kills and deaths.
+- `ocr.py` runs Tesseract for the HUD reader. Crops of several frames share one
+  process and an identical crop is read once. This changes the speed, never the
+  text. After changing it, compare the raw samples of a replay, not only events.
 - A timed place is visible text or other HUD evidence. It may refer to a replay,
   spectator or objective. Search proximity does not establish the player's
   exact position. Do not force an ambiguous map. Test racing, sandbox and sports

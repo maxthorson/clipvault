@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from clipvault import games, hud, player_events
+from clipvault import games, hud, ocr, player_events
 from clipvault.domain import ClipEvidence, JobState, ProviderIdentity
 from clipvault.fingerprint import fingerprint_file
 from clipvault.storage import Storage
@@ -284,7 +284,7 @@ def read_valorant(image, tmp_path):
     from PIL import Image
     lines = []
     with Image.open(path) as frame:
-        lines += hud._valorant_banner(frame.convert("RGB"), lambda box: _white(frame.crop(box)))
+        lines += hud._valorant_banner(frame.convert("RGB"), lambda box: _white(frame.crop(box)), ocr.read)
     return lines
 
 
@@ -298,10 +298,10 @@ def test_the_large_match_result_is_read(tmp_path, word):
     assert read_valorant(image, tmp_path) == [word]
 
 
-def test_a_blank_valorant_frame_starts_no_ocr(monkeypatch):
-    monkeypatch.setattr(hud, "_read", lambda *a: pytest.fail("OCR on an empty crop"))
+def test_a_blank_valorant_frame_starts_no_ocr():
+    read = lambda *a: pytest.fail("OCR on an empty crop")
     image = lettering("", (0, 0, 9, 9), 20)
-    assert hud._valorant_banner(image, lambda box: _white(image.crop(box))) == []
+    assert hud._valorant_banner(image, lambda box: _white(image.crop(box)), read) == []
 
 
 def test_fortnite_kills_are_tracked_per_victim():
