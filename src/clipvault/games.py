@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 from clipvault.synthesis import game_from_filename
 
-VERSION = "game-id-v2"
+VERSION = "game-id-v3"
+# Results from these versions stay valid if settled() accepts them.
+COMPATIBLE = ("game-id-v2",)
 FAMILIES = {
     "racing": ("forza", "assetto corsa", "gran turismo", "iracing", "need for speed", "trackmania", "mario kart", "f1 "),
     "sports": ("rocket league", "ea sports fc", "fifa", "nba 2k", "madden", "nhl "),
@@ -23,6 +26,7 @@ ALIASES = {
     "minecraft bedrock edition": "Minecraft", "gta v": "GTA V", "no man s sky": "No Man's Sky", "no mans sky": "No Man's Sky",
     "pubg": "PUBG", "dota 2": "Dota 2", "league of legends": "League of Legends",
     "call of duty": "Call of Duty", "dayz": "DayZ", "iracing": "iRacing", "peak": "PEAK",
+    "meccha chameleon": "MECCHA CHAMELEON",
 }
 IGNORED = {"moments desktopmodegamename", "java", "javaw", "desktop", "desktopcapture", "desktop capture", "unknown", "game", "none",
            "n a", "replay", "screen recording", "video", "capture", "clip", "clips", "recording", "unidentified"}
@@ -41,7 +45,8 @@ def canonical(name):
         return ""
     if k in ALIASES:
         return ALIASES[k]
-    return " ".join(name.replace("-", " ").replace("_", " ").split()).title()
+    title = " ".join(name.replace("-", " ").replace("_", " ").split()).title()
+    return re.sub(r"(?<=[a-z])'S\b", "'s", title)
 
 
 def family(game):
@@ -50,44 +55,80 @@ def family(game):
         k == key(n) or k.startswith(key(n)+" ") for n in names)), "general")
 
 
+def same(label, layout):
+    """A layout names a series. The label can add an edition to it."""
+    return bool(label and layout) and f"{key(label)} ".startswith(f"{key(layout)} ")
+
+
+SAMPLES = 15
+MIN_FRAMES = 9
+
+
 def feature(paths):
-    """Mean edge energy by HUD cell. Ignore the action in the center of the screen."""
+    """Edges that hold still while the picture moves, which is mostly interface.
+
+    Averaging signed gradients over time cancels the moving scene and keeps the
+    HUD. Row 0 covers the whole clip. Rows 1 to 3 cover each third, so a menu or
+    loading screen in one part cannot speak for the rest.
+    """
     import numpy as np
     from PIL import Image
-    samples = []
-    for j in np.linspace(0, len(paths)-1, min(len(paths), 15), dtype=int):
+    gradients = []
+    for j in np.linspace(0, len(paths)-1, min(len(paths), SAMPLES), dtype=int):
         with Image.open(paths[j]) as im:
             a = np.asarray(im.convert("L").resize((384, 216)), dtype=np.float32)
-        dx = np.abs(np.diff(a, axis=1, append=a[:, -1:]))
-        dy = np.abs(np.diff(a, axis=0, append=a[-1:]))
-        edges = np.minimum(np.maximum(dx, dy)/64, 1)**2
-        samples.append(edges.reshape(18, 12, 32, 12).mean(axis=(1, 3)))
-    x = np.sqrt(np.mean(samples, axis=0))
-    x[5:13, 6:26] = 0
-    return x.flatten()
+        gradients.append(np.stack((np.diff(a, axis=1, append=a[:, -1:]),
+                                   np.diff(a, axis=0, append=a[-1:]))))
+    gradients = np.clip(np.array(gradients)/64, -1, 1)
+    rows = []
+    for part in (gradients, *np.array_split(gradients, 3)):
+        still = np.abs(part.mean(axis=0))
+        rows.append(np.sqrt(still.reshape(2, 36, 6, 64, 6).mean(axis=(2, 4))).ravel())
+    return np.array(rows)
+
+
+def decide(x, model):
+    """Return the winning title index and score, or None if the evidence is weak.
+
+    The score is the lower of the absolute score and the lead over the runner-up.
+    Each title has its own threshold, set above every false vote seen in training.
+    """
+    import numpy as np
+    if x[0].mean() < .03:  # Black or nearly blank footage has no layout.
+        return None
+    q = x - model["mean"]
+    q /= np.linalg.norm(q, axis=1, keepdims=True).clip(min=1e-6)
+    scores = q @ model["weights"].T
+    total = scores[0] + scores[1:].mean(axis=0)
+    second, top = np.argsort(total)[-2:]
+    if (scores[1:].argmax(axis=1) == top).sum() < 2:
+        return None
+    return int(top), float(min(total[top], total[top] - total[second]))
+
+
+@lru_cache(maxsize=1)
+def _layouts():
+    import numpy as np
+    path = Path(__file__).with_name("game_layouts.npz")
+    if not path.exists():
+        return None
+    with np.load(path, allow_pickle=False) as data:
+        return {k: data[k].astype(np.float32) if data[k].dtype.kind == "f" else data[k] for k in data.files}
+
+
+def _reference(title):
+    """Whether the layout model has learned this game, even if it cannot vote for it."""
+    model = _layouts()
+    return model is not None and any(same(title, str(known)) for known in model["labels"])
 
 
 def visual_vote(frames):
-    import numpy as np
-    path = Path(__file__).with_name("game_layouts.npz")
-    if not frames or not path.exists():
+    if len(frames) < MIN_FRAMES or (model := _layouts()) is None:
         return ""
-    with np.load(path, allow_pickle=False) as model:
-        x = feature(frames)
-        if x.std() < .025:
-            return ""
-        x -= model["mean"]
-        scores = model["vectors"] @ x / max(float(np.linalg.norm(x)), .0001)
-        labels = model["labels"]
-        order = np.argsort(-scores)
-        top = order[0]
-        title = str(labels[top])
-        alternative = max(scores[labels != title], default=0.)
-        if scores[top] >= .52 and scores[top] - alternative >= .085 and (
-            scores[top] >= .8 or labels[order[1]] == title
-        ):
-            return title
-    return ""
+    if (found := decide(feature(frames), model)) is None:
+        return ""
+    top, score = found
+    return str(model["labels"][top]) if score >= model["thresholds"][top] else ""
 
 
 IDENTIFY = """Identify the video game from the interface in these frames. Use the HUD,
@@ -96,21 +137,36 @@ names and instructions in the image. Do not guess editions. If ambiguous return
 Unknown. Output JSON only with key "game" containing just the title."""
 
 
-def identify(filename, recording, frames, vision, check_cancel=lambda: None):
+def settled(payload):
+    """An older result still stands if the label and the layout agreed."""
+    return payload.get("source") == "recorder + layout" and same(payload.get("game"), payload.get("layout"))
+
+
+def identify(filename, recording, frames, vision, check_cancel=lambda: None, previous=None):
+    """Combine independent evidence. The filename is written by the recorder, so
+    those two agreeing counts as one label. Pass an earlier result for the same
+    footage and vision model as previous to avoid asking the model again."""
     recorded = canonical(recording.get("game"))
     hint = canonical(game_from_filename(filename))
     layout = visual_vote(frames)
+    label = recorded or hint
+
     def result(title, source):
         return {"game": title, "family": family(title), "source": source, "layout": layout}
-    if recorded and recorded == hint and layout and not recorded.startswith(layout):
-        return result(recorded, "recorder + filename")
-    if recorded and (recorded == hint or not hint) and (not layout or recorded.startswith(layout)):
-        return result(recorded, "recorder + layout" if layout and recorded.startswith(layout) else "recorder")
-    if layout and (not hint or hint.startswith(layout)) and not recorded:
-        return result(hint or layout, "layout")
-    if hint and not recorded and not layout and family(hint) != "general":
+
+    agreeing = next((name for name in (recorded, hint) if same(name, layout)), "")
+    if agreeing:
+        return result(agreeing, ("recorder" if agreeing == recorded else "filename") + " + layout")
+    if layout and not label:
+        return result(layout, "layout")
+    if recorded and not layout and (recorded == hint or not hint):
+        return result(recorded, "recorder")
+    if hint and not recorded and not layout and (_reference(hint) or family(hint) != "general"):
         return result(hint, "filename")
+    if not label and previous and previous.get("source") in {"vision", "unresolved"}:
+        return result(previous["game"], previous["source"])
     votes = Counter()
+    disputed = bool(layout)
     # Separate frame groups make agreement meaningful on long clips.
     for index in range(min(3, len(frames))):
         check_cancel()
@@ -119,9 +175,25 @@ def identify(filename, recording, frames, vision, check_cancel=lambda: None):
         title = canonical(vision.analyze(subset, IDENTIFY).game)
         if not title:
             continue
+        title = next((name for name in (recorded, hint, layout) if same(title, name) or same(name, title)), title)
         votes[title] += 1
-        if votes[title] >= 2 or title in {layout, recorded, hint}:
-            return result(title, "vision")
+        if votes[title] >= 2 or (not disputed and title in {recorded, hint}):
+            break
+    ranked = votes.most_common(2)
+    winner = ranked[0][0] if ranked and (len(ranked) == 1 or ranked[0][1] > ranked[1][1]) else ""
+    if disputed:
+        # The picture contradicts the label. A second look must support one side.
+        if winner == layout:
+            return result(layout, "vision + layout")
+        if winner and winner in {recorded, hint}:
+            return result(winner, "vision + label")
+        # An unfamiliar game can resemble a known one, so its label stands. The
+        # model knows this one and still prefers another. Neither name is safe.
+        if _reference(label):
+            return result("Unknown", "conflict")
+        return result(label, "recorder" if recorded else "filename")
+    if winner in {recorded, hint} - {""} or votes[winner] >= 2:
+        return result(winner, "vision")
     if recorded or (hint and family(hint) != "general"):
         return result(recorded or hint, "recorder" if recorded else "filename")
     return result("Unknown", "unresolved")
