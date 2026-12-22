@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from clipvault import games, minimap, places, player_events, screen, titles
 
-VERSION = "hud-6-owners-context"
+VERSION = "hud-7"
 MAPS = places.MAPS
 # Only literal announcement lines, never arbitrary substring hits.
 BANNERS = {
@@ -121,9 +121,7 @@ def _observe(frame, game):
         lines.extend(_read(white((770, 730, 1150, 780)), 7))
         location = white((65, 15, 290, 33)).resize((675, 54))
         lines.extend(_read(white((736, 128, 1184, 190)).resize((896, 124)), 7))
-        # The large center banner is taller than the shared crops, which cut
-        # its letters in half. Read its main line alone, without the subtitle.
-        lines.extend(_read(white((800, 150, 1120, 260)).resize((640, 220)), 7))
+        lines.extend(_valorant_banner(image, white))
         return lines, {**player_events.valorant(image), **context}, location
     signals = dict(context)
     killer = None
@@ -132,6 +130,7 @@ def _observe(frame, game):
         lines.extend(_read(white((1510, 5, 1915, 360)), 11))
         lines.extend(_read(image.crop((445, 0, 1475, 80))))
         killer = player_events.fortnite_killer(image, _read)
+        signals.update(health=player_events.fortnite_health(image), feed=player_events.fortnite_feed(image))
     if game in ("overwatch", "overwatch 2"):
         lines.extend(player_events.overwatch(image, _read))
         lines.extend(_read(image.crop((370, 0, 1550, 230)), 11))
@@ -140,6 +139,7 @@ def _observe(frame, game):
         lines.extend(_read(image.crop((0, 0, 850, 230))))
         lines.extend(_read(image.crop((20, 15, 560, 135)), 7))
         killer = player_events.rivals_killer(image, _read)
+        signals["feed"] = player_events.rivals_feed(image)
     if killer is not None:
         # Fixed player panels. The name is optional, the death is not.
         lines.append("killed by")
@@ -156,6 +156,34 @@ def _observe(frame, game):
     if game == "marvel rivals":
         lines.append(" ".join(_read(image.crop((470, 410, 1450, 666)))))
     return lines, signals, None
+
+
+def _valorant_banner(image, white):
+    """The large round banner, and the match result over the middle of the game.
+
+    Pixels rule out most frames, so OCR starts only for large lettering.
+    """
+    import numpy as np
+    from PIL import ImageOps
+    lines = []
+    area = (845, 155, 1075, 238)
+    ink = np.asarray(white(area)) == 0
+    if .12 < ink.mean() < .6:
+        # Taller than the shared crops, which cut its letters in half. Read its
+        # main line alone, without the subtitle.
+        lines.extend(_read(white((800, 150, 1120, 260)).resize((640, 220)), 7))
+        # Page mode 7 drops the three wide letters of WON. A short word leaves
+        # both ends of the area empty.
+        if .27 < ink.mean() < .42 and max(ink[:, :28].mean(), ink[:, -28:].mean()) < .12:
+            page = ImageOps.expand(white(area).resize((460, 166)), 24, 255)
+            word = re.sub(r"[^A-Z]", "", " ".join(_read(page, 8)))
+            lines.extend([word] if word in {"WON", "LOST"} else [])
+    ink = np.asarray(image.crop((560, 440, 1360, 640))).min(axis=2) > 170
+    if .15 < ink[40:160].mean() < .4 and max(ink[:25].mean(), ink[175:].mean()) < .05:
+        page = player_events.ink(image.crop((560, 480, 1360, 600)), 170, (400, 60))
+        word = re.sub(r"[^A-Z]", "", " ".join(_read(ImageOps.expand(page, 24, 255), 7)))
+        lines.extend([word] if word in {"VICTORY", "DEFEAT"} else [])
+    return lines
 
 
 def collect(frames, game, check_cancel=lambda: None):
@@ -199,7 +227,9 @@ def _attribute(frames, samples, check_cancel=lambda: None):
     near = {j for i in banners for j in range(i-2, i+4)}
     deaths = [int(e["start"]*2) for e in player_events.transitions(samples) if e["type"] == "death"]
     reports = {j for i in deaths for j in range(i+1, i+9)}
-    for i in sorted((near | reports) & set(range(len(samples)))):
+    # A kill without a medal needs proof that no teammate is being watched.
+    watched = {j for i in player_events.unproven(samples) for j in (i+1, i+3)}
+    for i in sorted((near | reports | watched) & set(range(len(samples)))):
         check_cancel()
         with Image.open(frames[i]) as frame:
             image = frame.convert("RGB").resize((1920, 1080))
@@ -208,6 +238,9 @@ def _attribute(frames, samples, check_cancel=lambda: None):
                 "names": player_events.valorant_owner(image, _read) if i in banners else [],
                 "rows": player_events.valorant_feed(image, _read),
                 "watching": player_events.valorant_spectated(image, _read)}
+        if i in watched:
+            samples[i]["watching"] = (samples[i].get("award") or {}).get(
+                "watching") or player_events.valorant_spectated(image, _read)
         if i in reports and (agent := player_events.valorant_killer(image, _read)):
             samples[i]["cause"] = [agent]
 
@@ -287,8 +320,34 @@ def _scope(game, family, label, line):
 
 
 def _event(label, t, scope, source, extra=None):
-    return dict(type=label, start=t, source=source, scope=scope,
-                title="Quick Match" if label == "quick match" else label.capitalize(), **(extra or {}))
+    title = {"match victory": "Match victory", "match defeat": "Match defeat", "round victory": "Round won",
+             "round defeat": "Round lost", "quick match": "Quick Match"}.get(
+                 f"{(extra or {}).get('result', '')} {label}".strip(), label.capitalize())
+    return dict(type=label, start=t, source=source, scope=scope, title=title, **(extra or {}))
+
+
+# Credits that belong to a moment, not to a state of the match.
+MOMENTS = {"kill", "death", "assist", "double kill", "triple kill", "quad kill"}
+RESULTS = {"victory", "defeat"}
+
+
+def _gaps(game, label, result=""):
+    """Seconds without a reading that end a run, before and after it is proven.
+
+    Scoreboards and menus cover a result, and one match has only one.
+    """
+    if label == "buy phase":
+        return 10, 10  # A lost round can be over in less than 14 seconds.
+    if label in {"timed challenge", "match replay", "quick match"}:
+        return 14, 14
+    if label == "death" and (game == "marvel rivals" or game.startswith("overwatch")):
+        return 5, 5  # Covered by the scoreboard, or repeated by the kill cam.
+    if label in RESULTS:
+        if result:
+            return (12, 60) if result == "match" else (5, 5)
+        if game == "marvel rivals" or game.startswith("overwatch"):
+            return 2, 60
+    return 2, 2
 
 
 def _confirmed(counts):
@@ -335,9 +394,16 @@ def _personal_awards(segment, texts, family, events, t):
 def analyze(samples, game, callouts=None, *, segments=(), interval=3):
     game = game.casefold()
     family = games.family(game)
-    events = player_events.transitions(samples) if game == "valorant" else []
-    if game.startswith("overwatch"):
+    events, down = [], set()
+    if game == "valorant":
+        events = player_events.transitions(samples)
+        events += [_event(label, t, "match", "HUD", {"result": "round"}) for t, label in player_events.flawless(samples)]
+    elif game.startswith("overwatch"):
         events = player_events.credits(samples)
+    elif game == "marvel rivals":
+        events = player_events.rivals_kills(samples)
+    elif game == "fortnite":
+        events, down = player_events.fortnite_kills(samples), player_events.fortnite_deaths(samples)
     names, races, targets = Counter(), Counter(), Counter()
     if callouts is None:
         callouts = Counter(s.get("callout", "") for s in samples)
@@ -346,7 +412,8 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
     spectating_until = -1
     for sample in samples:
         t = sample["time"]
-        labels = {}
+        labels = {"death": "player"} if t in down else {}
+        result = ""
         lines = sorted(set(normalize(s) for s in sample["text"]))
         shouted = {classify(s) for s in sample["text"] if not re.search(r"[a-z]", s)}
         if family == "racing":
@@ -367,6 +434,11 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
                 # The subtitle of WON, often readable when the word is not. The
                 # losing subtitle could be this one with its first word unread.
                 label = "victory"
+            if game == "valorant" and label in RESULTS:
+                # Rounds print WON or LOST. The other two words end the match.
+                result = "match" if result == "match" or line in RESULTS or line.startswith("match ") else "round"
+            if game == "fortnite" and label == "kill":
+                continue  # Counted by victim in player_events.
             if game.startswith("overwatch"):
                 if line == "team kill":
                     label = "team wipe"
@@ -399,17 +471,18 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
             labels = {k: v for k, v in labels.items() if v == "match" or k == "death"}
             events = [e for e in events if e["start"] != t or e["scope"] != "player"]
         for label, scope in labels.items():
-            observations.append([t, label, scope])
-            last, first, seen = recent.get((label, scope), (-100, t, False))
-            gap = 14 if label in {"buy phase", "timed challenge", "match replay", "quick match"} else 2
-            if label == "death" and game == "marvel rivals":
-                gap = 5  # The scoreboard often covers this long notice.
-            if t-last > gap:
+            extra = {"result": result} if result and label in RESULTS else {}
+            observations.append([t, label, scope, *([extra] if extra else [])])
+            key = label, scope, *extra.values()
+            last, first, seen = recent.get(key, (-100, t, False))
+            if t-last > _gaps(game, label, *extra.values())[seen]:
                 first, seen = t, False
             if not seen and t > first:
-                events.append(_event(label, first, scope, "HUD"))
+                # A notice already up in the first frame is from before the clip.
+                if label not in MOMENTS or first > samples[0]["time"]:
+                    events.append(_event(label, first, scope, "HUD", extra))
                 seen = True
-            recent[label, scope] = t, first, seen
+            recent[key] = t, first, seen
     _attach(events, observations, samples, causes)
     if game not in MAPS and not context["map"] and (name := _confirmed(names)):
         context.update(map=name, map_source="HUD")
@@ -438,7 +511,7 @@ def _attach(events, observations, samples, causes):
         if label not in player_events.AWARDS | {"death"}:
             continue
         end = start
-        for t, seen, _ in observations:
+        for t, seen, *_ in observations:
             if seen == label and end <= t <= end + 2:
                 end = t
         event.update(extra(label, start, end))
@@ -502,19 +575,25 @@ def _round_results(segments):
 def corroborate(hud, segments, seconds_per_segment):
     """A short flash counts only if both readers agree on the same announcement."""
     events = [dict(e) for e in hud["events"]]
-    for index, segment in enumerate(segments):
-        labels = {classify(s) for s in segment.onscreen_text}
-        start = index * seconds_per_segment
-        for t, label, scope, *extra in hud.get("observations", []):
-            if label in labels and start <= t < start + seconds_per_segment:
-                if not any(e["type"] == label and abs(e["start"]-t) < 8 for e in events):
-                    events.append(_event(label, t, scope, "HUD + vision", *extra))
+    seen, runs = [{classify(s) for s in segment.onscreen_text} for segment in segments], {}
+    for t, label, scope, *extra in hud.get("observations", []):
+        result = extra[0].get("result", "") if extra else ""
+        run = runs.get((label, result))
+        if not run or t-run[1] > _gaps(hud.get("game", ""), label, result)[1]:
+            run = runs[label, result] = [t, t]
+        run[1] = t
+        index = int(t // seconds_per_segment)
+        if index >= len(segments) or label not in seen[index] or label in MOMENTS and not run[0]:
+            continue
+        # One unbroken notice is one event, however long it stays up.
+        if not any(e["type"] == label and run[0]-8 < e["start"] < t+8 for e in events):
+            events.append(_event(label, t, scope, "HUD + vision", *extra))
     if hud.get("game") == "valorant":
         for index, label in _round_results(segments):
             start = index * seconds_per_segment
             # Direct HUD text wins, including when it shows the other result.
             if not any(e["type"] in {"victory", "defeat"} and abs(e["start"]-start) < 12 for e in events):
-                events.append(_event(label, start, "match", "vision"))
+                events.append(_event(label, start, "match", "vision", {"result": "round"}))
     for label in ("buy phase", "match replay", "quick match"):
         if label == "buy phase" and games.family(hud.get("game", "")) != "shooter":
             continue

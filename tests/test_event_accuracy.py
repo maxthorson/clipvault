@@ -100,7 +100,7 @@ def test_single_frame_banner_confirmed_by_vision_keeps_its_owner():
 
 
 def deaths(game, *rows):
-    return [(e["type"], e.get("detail")) for e in hud.analyze(capture(*rows), game)["events"]]
+    return [(e["type"], e.get("detail")) for e in hud.analyze(capture("", *rows), game)["events"]]
 
 
 def test_death_detail_needs_a_repeated_majority():
@@ -127,17 +127,17 @@ def test_minecraft_cause_needs_the_death_screen(lines, cause):
 def test_overwatch_credits_are_counted_by_name():
     kill, other = "you eliminated RIVALONE", "you eliminated SOMEBODY 65"
     rows = [[kill], [kill, other], [other], [], [], [], [], [kill], []]
-    assert found("Overwatch", *rows) == [("kill", 0, "player"), ("kill", .5, "player")]
+    assert found("Overwatch", "", *rows) == [("kill", .5, "player"), ("kill", 1, "player")]
     # An assist and an elimination on the same player are one credit.
     both = [kill, "you assisted RIVALONE"]
-    assert found("Overwatch", both, both) == [("kill", 0, "player")]
-    # Notices during the kill cam belong to the killer.
-    assert found("Overwatch", ["killed by", kill], ["killed by", kill]) == [("death", 0, "player")]
+    assert found("Overwatch", "", both, both) == [("kill", .5, "player")]
+    # Notices during the kill cam belong to the killer, also once its title fades.
+    assert found("Overwatch", "", ["killed by", kill], ["killed by", kill], [kill], [kill]) == [("death", .5, "player")]
 
 
 def test_kill_cam_keeps_the_death():
-    assert found("Another arena", *[["KILL CAM", "Eliminated by Rival", "You killed target"]] * 2) == [
-        ("death", 0, "player")]
+    assert found("Another arena", "", *[["KILL CAM", "Eliminated by Rival", "You killed target"]] * 2) == [
+        ("death", .5, "player")]
 
 
 def test_winning_subtitle_proves_a_round_when_the_word_is_unread():
@@ -174,6 +174,241 @@ def test_stored_lines_replay_and_stay_private(tmp_path):
 
 
 def test_name_matching_allows_one_bad_letter_not_another_player():
-    assert player_events.named("Blissfulcoot", "it Blisstulcoot")
+    assert player_events.named("Marshlantern", "it Marshlantem")
     assert not player_events.named("Quiet Fern", "Quick Finn")
     assert not player_events.named("ab", "ab")
+
+
+def test_spellings_of_one_killer_are_counted_together():
+    def row(*names):
+        return {"text": ["killed by"], "cause": list(names)}
+    assert deaths("Overwatch", row("RIVALONE", "RIVALONE"), row("RIVALQNE"), row("RIVALOME", "OTHER")) == [
+        ("death", "RIVALONE")]
+    assert deaths("Overwatch", row("RIVALONE", "SOMEBODY"), row("RIVALQNE", "SOMEB0DY")) == [("death", None)]
+
+
+@pytest.mark.parametrize("game,line", [
+    ("Valorant", "DEFEAT"), ("Marvel Rivals", "DEFEAT"), ("Overwatch", "DEFEAT")])
+def test_one_unbroken_result_screen_is_one_event(game, line):
+    segments = [ClipEvidence(onscreen_text=[line])] * 14
+    # Tabs and a scoreboard cover it now and then.
+    rows = [line if i % 11 else "" for i in range(1, 80)]
+    assert found(game, *rows, "", "", segments=segments) == [("defeat", 0, "match")]
+
+
+def test_a_match_result_is_distinct_from_a_round_result():
+    rows = ["", "WON", "WON", *[""] * 20, "WON", "WON", "", "VICTORY", "VICTORY", *[""] * 18, "VICTORY", "VICTORY"]
+    events = hud.analyze(capture(*rows), "Valorant")["events"]
+    assert [(e["type"], e["start"], e["result"], e["title"]) for e in events] == [
+        ("victory", .5, "round", "Round won"), ("victory", 11.5, "round", "Round won"),
+        ("victory", 13, "match", "Match victory")]
+
+
+def test_what_was_under_way_at_the_first_frame_is_no_event():
+    assert found("Another arena", *["You were killed"] * 4) == []
+    assert found("Overwatch", *["you eliminated RIVALONE"] * 4) == []
+    assert found("Fortnite", *["you eliminated RIVALONE"] * 4) == []
+    assert found("Marvel Rivals", *[{"feed": [90]}] * 4) == []
+    segment = ClipEvidence(onscreen_text=["You were killed"], notable=["death|You were killed"])
+    assert found("Another arena", *["You were killed"] * 4, segments=[segment]) == []
+    # A result still holds.
+    assert found("Marvel Rivals", *["DEFEAT"] * 4) == [("defeat", 0, "match")]
+
+
+def test_flawless_takes_its_winner_from_the_score_or_none():
+    def rows(before, after):
+        return [*[{"score": before} if before else {}] * 20, *[{"text": ["'FLAWLESS"]}] * 3,
+                *[{"score": after} if after else {}] * 10]
+    assert found("Valorant", *rows((3, 2), (4, 2))) == [("victory", 10, "match")]
+    assert found("Valorant", *rows((3, 2), (3, 3))) == [("defeat", 10, "match")]
+    for before, after in (((3, 2), (3, 2)), ((3, 2), (5, 2)), ((3, 2), (4, 3)), (None, (4, 2)), ((3, 2), None)):
+        assert found("Valorant", *rows(before, after)) == []
+
+
+def kills(game, *rows):
+    return [e["start"] for e in hud.analyze(capture(*rows), game)["events"] if e["type"] == "kill"]
+
+
+def test_two_valorant_rows_at_once_are_two_kills():
+    one, two, three = [1, 300, 1], [2, 340, 1], [0, 300, 1]
+    both = {"kills": [one, two], "medal": True}
+    assert kills("Valorant", {}, both, both, {"kills": [three, [1, 340, 1]]}) == [.5, .5]
+
+
+def test_a_valorant_medal_may_be_late_or_missing_but_not_for_a_watched_teammate():
+    row = {"kills": [[0, 300, 1]]}
+    assert kills("Valorant", {}, row, row, dict(row, medal=True)) == [.5]
+    assert kills("Valorant", {}, row, row, row) == [.5]
+    assert kills("Valorant", {}, row, row) == []
+    assert kills("Valorant", {}, row, dict(row, watching="Quiet Fern"), row, row) == []
+    # A blank frame does not start the same row again.
+    assert kills("Valorant", {}, row, row, {}, {}, row, row) == [.5]
+
+
+def feed_row(sign, *, cover=0):
+    """A kill feed row of flat colors with the yellow outline on the local side."""
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), (70, 80, 90))
+    draw = ImageDraw.Draw(image)
+    top, seam = 98, 1650
+    teal, red = ((80, 190, 160), (225, 80, 80))[::sign]
+    draw.rectangle((1480, top, seam-1, top+32), fill=teal)
+    draw.rectangle((seam, top, 1890, top+32), fill=red)
+    side = (1480, seam-1) if sign > 0 else (seam, 1890)
+    for y in (top, top+31):
+        draw.rectangle((side[0], y, side[1], y+1), fill=(235, 235, 110))
+    if cover:
+        draw.rectangle((1890-cover, top-6, 1910, top+45), fill=(20, 20, 24))
+    return image
+
+
+def test_a_valorant_death_under_an_overlay_is_still_read():
+    assert [len(player_events.valorant(feed_row(sign))[key]) for sign, key in ((1, "kills"), (-1, "deaths"))] == [1, 1]
+    covered = player_events.valorant(feed_row(-1, cover=90))
+    assert len(covered["deaths"]) == 1 and not covered["kills"]
+
+
+def lettering(text, box, size, color="white", ground=(60, 70, 80)):
+    from PIL import Image, ImageDraw, ImageFont
+    image = Image.new("RGB", (1920, 1080), ground)
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size)
+    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+    draw.text(((box[0]+box[2]-left-right)/2, (box[1]+box[3]-top-bottom)/2), text, font=font, fill=color)
+    return image
+
+
+def read_valorant(image, tmp_path):
+    path = tmp_path / "frame.png"
+    image.save(path)
+    from PIL import Image
+    lines = []
+    with Image.open(path) as frame:
+        lines += hud._valorant_banner(frame.convert("RGB"), lambda box: _white(frame.crop(box)))
+    return lines
+
+
+def _white(crop):
+    return crop.convert("L").point(lambda v: 0 if v > 193 else 255)
+
+
+@pytest.mark.parametrize("word", ["VICTORY", "DEFEAT"])
+def test_the_large_match_result_is_read(tmp_path, word):
+    image = lettering(word, (560, 480, 1360, 600), 165)
+    assert read_valorant(image, tmp_path) == [word]
+
+
+def test_a_blank_valorant_frame_starts_no_ocr(monkeypatch):
+    monkeypatch.setattr(hud, "_read", lambda *a: pytest.fail("OCR on an empty crop"))
+    image = lettering("", (0, 0, 9, 9), 20)
+    assert hud._valorant_banner(image, lambda box: _white(image.crop(box))) == []
+
+
+def test_fortnite_kills_are_tracked_per_victim():
+    one, two = "you eliminated RIVALONE", "you eliminated SOMEBODY"
+    assert kills("Fortnite", "", one, one, [one, two], two, two, "", "") == [.5, 1.5]
+    # Spellings, a medal without a name and a short gap stay one kill.
+    assert kills("Fortnite", "", one, "you eliminated", "", "you eliminated RIVALQNE", one) == [.5]
+    assert kills("Fortnite", "", one, "", "") == []
+
+
+def test_a_fortnite_knockdown_dates_the_kill_that_follows():
+    knock, kill = "you knocked down", "you eliminated RIVALONE"
+    assert kills("Fortnite", "", knock, knock, knock, "", kill, kill) == [.5]
+    assert kills("Fortnite", "", knock, knock, knock, "", "") == []
+    assert kills("Fortnite", "", knock, *[""] * 9, kill, kill) == [5.5]
+
+
+def test_one_fortnite_swing_can_defeat_two():
+    line = "you eliminated RIVALONE"
+    feed = [[150, 300, 380], [175, 300, 420]]
+    rows = [{}, {"text": [line], "feed": feed}, {"text": [line], "feed": feed}, {"text": [line]}]
+    assert kills("Fortnite", *rows) == [.5, .5]
+    # Bright scenery can hide one of the lines for a moment, but not both kills.
+    rows[1] = dict(rows[1], feed=feed[:1])
+    assert kills("Fortnite", *rows[:3], rows[2]) == [.5, .5]
+    # One line whose width is read in two ways is never seen beside itself.
+    split = [{"text": [line], "feed": [[150, 300, right]]} for right in (380, 400, 380, 400)]
+    assert kills("Fortnite", {}, *split) == [.5]
+    # Feed lines alone, without the player's own notice, prove nothing.
+    assert kills("Fortnite", {}, {"feed": feed}, {"feed": feed}) == []
+
+
+def test_the_fortnite_feed_settles_a_misread_name_and_a_late_notice():
+    def row(line, *feed):
+        return {"text": [line] if line else [], "feed": [list(f) for f in feed]}
+    one, two, lone, ltwo = "you eliminated RIVALONE", "you eliminated Zunget", (177, 228, 283), (203, 228, 325)
+    assert kills("Fortnite", {}, row(one, lone), row(one, lone), row(two, lone), row(two, lone)) == [.5]
+    assert kills("Fortnite", {}, row(one, lone), row(one, lone), row(two, lone, ltwo), row(two, lone, ltwo)) == [.5, 1.5]
+    assert kills("Fortnite", {}, row("", lone), row("", lone), row(one, lone), row(one, lone)) == [.5]
+
+
+def test_an_emptied_fortnite_bar_is_a_death():
+    alive, empty = {"health": "alive"}, {"health": "empty"}
+    assert found("Fortnite", alive, alive, empty, empty, empty, alive) == [("death", 1, "player")]
+    assert found("Fortnite", alive, empty, {}, {}) == [("death", .5, "player")]
+    assert found("Fortnite", alive, empty, alive, alive) == []          # one odd frame
+    assert found("Fortnite", empty, empty, alive, alive) == []          # before the clip
+    assert found("Fortnite", alive, {}, {}, {}, {}, empty, empty) == []  # the fall was not seen
+    # Hidden for a while and never full in between, so it is the same death.
+    assert found("Fortnite", alive, empty, *[{}] * 7, empty, empty, alive) == [("death", .5, "player")]
+    panel = dict(empty, text=["ELIMINATED BY"])
+    assert found("Fortnite", alive, empty, panel, panel, panel, alive) == [("death", .5, "player")]
+
+
+def test_rivals_rows_are_told_apart_by_their_left_edge():
+    assert kills("Marvel Rivals", {}, {"feed": [90]}, {"feed": [92, 140]}, {"feed": [140]}, {}) == [.5, 1]
+    assert kills("Marvel Rivals", {}, {"feed": [90]}, {}) == []
+
+
+def test_an_overwatch_box_is_found_on_orange_ground():
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), (215, 120, 40))
+    ImageDraw.Draw(image).rectangle((860, 770, 1060, 800), fill=(200, 40, 60))
+    seen = []
+    player_events.overwatch(image, lambda crop, mode: seen.append(crop.size) or ["RIVALONE 100"])
+    assert len(seen) == 1
+
+
+def notice(verb, color, *, bright=False):
+    """The line under the crosshair, drawn as a white block and a colored one."""
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), (60, 70, 80))
+    draw = ImageDraw.Draw(image)
+    for x in range(810, 925, 8):
+        draw.rectangle((x, 664, x+4, 682), fill="white")
+    for x in range(936, 1100, 8):
+        draw.rectangle((x, 664, x+4, 682), fill=color)
+    if bright:
+        draw.rectangle((1110, 640, 1300, 702), fill="white")
+    pages = iter([[verb], ["RIVALONE"]])
+    return player_events._notice(image, lambda page, mode: next(pages))
+
+
+def test_a_fortnite_notice_is_read_beside_bright_scenery():
+    for bright in (False, True):
+        assert notice("ELIMINATED", (225, 40, 40), bright=bright) == "you eliminated RIVALONE"
+    assert notice("KNOCKED DOWN", (240, 200, 60)) == "you knocked down"
+
+
+@pytest.mark.parametrize("ground", [(60, 70, 80), (250, 250, 250), (225, 40, 40), (240, 200, 60)])
+def test_plain_scenery_starts_no_ocr_for_a_notice(ground):
+    from PIL import Image
+    image = Image.new("RGB", (1920, 1080), ground)
+    assert player_events._notice(image, lambda *a: pytest.fail("OCR without a notice")) == ""
+    image.paste((250, 250, 250), (0, 0, 960, 1080))
+    assert player_events._notice(image, lambda *a: pytest.fail("OCR without a notice")) == ""
+
+
+def test_the_white_overwatch_notice_dates_a_death_before_the_kill_cam():
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), (150, 110, 60))
+    ImageDraw.Draw(image).rectangle((802, 750, 1118, 780), fill=(240, 240, 240))
+    assert player_events.overwatch(image, lambda *a: ["A YOU WERE ELIMINATED BY RIVALONE"]) == ["you died"]
+    assert player_events.overwatch(image, lambda *a: ["A HOLD TO CHANGE HERO"]) == []
+    assert found("Overwatch", "", *["you died"] * 4, *[""] * 5, "killed by", "killed by") == [("death", .5, "player")]
+
+
+def test_a_short_round_separates_two_buy_phases():
+    rows = ["", *["BUY PHASE"] * 30, *[""] * 24, *["BUY PHASE"] * 4]
+    assert [t for _, t, _ in found("Valorant", *rows)] == [.5, 27.5]
