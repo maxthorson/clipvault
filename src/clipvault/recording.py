@@ -6,6 +6,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from clipvault import recorders
+
 
 def _role(label: str) -> str:
     label = label.casefold().strip()
@@ -28,10 +30,14 @@ def recording_info(path: Path, data: dict) -> dict:
         meta = {}
     if not isinstance(meta, dict):
         meta = {}
+    # SteelSeries describes its own files. Other apps are recognized by layout.
+    found = None if meta else recorders.identify(path, data)
     recorded, source = "", ""
+    if found and found.recorded:
+        recorded, source = found.recorded.isoformat(timespec="seconds"), found.recorded_evidence
     for key, value in (("recorder", meta.get("recording_timestamp")),
                        ("filename", path.stem), ("container", tags.get("creation_time"))):
-        if not value:
+        if recorded or not value:
             continue
         try:
             if key == "filename":
@@ -40,6 +46,8 @@ def recording_info(path: Path, data: dict) -> dict:
                     continue
                 value = match[1].replace(".", "-") + "T" + re.sub("[-.]", ":", match[2])
             dt = datetime.fromisoformat(value)
+            if key == "filename" and not recorders.possible(dt):
+                continue
             if key == "container" and dt.tzinfo:
                 dt = dt.astimezone()
             recorded, source = dt.isoformat(timespec="seconds"), key
@@ -53,16 +61,19 @@ def recording_info(path: Path, data: dict) -> dict:
             continue
         i = len(tracks)
         labels = [stream.get("tags", {}).get(k, "") for k in ("title", "handler_name")]
+        if not meta:
+            labels.append(stream.get("tags", {}).get("name", ""))
         if isinstance(props, list) and i < len(props) and isinstance(props[i], dict):
             labels.append(props[i].get("name", ""))
-        role = next((r for v in labels if isinstance(v, str) and (r := _role(v))), "")
+        role = next((r for v in labels if isinstance(v, str)
+                     and (r := _role(v) or ("" if meta else recorders.role(v)))), "")
         tracks.append(role or f"Track {i+1}")
     def clean(value):
         return value.strip()[:85] if isinstance(value, str) else ""
     return dict(game=clean(meta.get("last_game_name") or tags.get("game")),
                 map=clean(meta.get("map_name") or tags.get("map_name") or tags.get("map")),
                 recorded_at=recorded, date_source=source, tracks=tracks,
-                media=_metadata(path, data, meta, tags, tracks, props))
+                media=_metadata(path, data, meta, tags, tracks, props, found))
 
 
 def _text(value, limit=160):
@@ -93,7 +104,7 @@ def _stream(stream, numeric, strings):
     return {k: v for k, v in values.items() if v not in (None, "", "unknown", "N/A")}
 
 
-def _metadata(path, data, meta, tags, tracks, props):
+def _metadata(path, data, meta, tags, tracks, props, found=None):
     streams = data.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"
                   and not s.get("disposition", {}).get("attached_pic")), {})
@@ -138,5 +149,8 @@ def _metadata(path, data, meta, tags, tracks, props):
     file = _stream(data.get("format", {}), "size duration bit_rate", "format_long_name")
     file.update(extension=path.suffix.lstrip(".").upper(), encoder=_text(tags.get("encoder")),
                 creation_time=_text(tags.get("creation_time")), title=_text(tags.get("title")))
-    return dict(file=file, video=v, audio=audio, capture=capture, markers=bookmarks,
-                recorder="SteelSeries Moments" if meta else "")
+    media = dict(file=file, video=v, audio=audio, capture=capture, markers=bookmarks,
+                 recorder="SteelSeries Moments" if meta else found.recorder if found else "")
+    if found:
+        media["source"] = found.summary()
+    return media

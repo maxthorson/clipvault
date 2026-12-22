@@ -8,11 +8,14 @@ import platform
 import shutil
 import sys
 import threading
+import time
+from collections import Counter
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
-from clipvault import PROTOCOL_VERSION, __version__
+from clipvault import PROTOCOL_VERSION, __version__, activity, hud, logbook, organize
 from clipvault.discovery import DiscoveryService
 from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia
@@ -34,6 +37,11 @@ def default_data_dir() -> Path:
     legacy = application_support / "ClipVault"
     return legacy if legacy.exists() and not canonical.exists() else canonical
 
+
+# Playback copies are made again when needed, so only recent ones are kept.
+PLAYBACK_BYTES = 10_000_000_000
+# These can take seconds, and the app must keep getting answers meanwhile.
+SLOW_METHODS = {"getPlayback"}
 
 # Stopping is for the whole scan, so the clip it interrupted is still wanted.
 PENDING = (JobState.QUEUED, JobState.CANCELLED, JobState.FAILED_RETRYABLE)
@@ -63,14 +71,39 @@ class Backend:
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         self._batch_state_lock = threading.Lock()
+        self._playback_lock = threading.Lock()
         self._batch_active = False
         self._batch_cancel = threading.Event()
         self._batch_thread: threading.Thread | None = None
         self.emit: Callable[[str, dict], None] = lambda _event, _payload: None
+        self.log = logbook.Logbook(storage, lambda event, payload: self.emit(event, payload))
+        self._last_background: tuple[str, list[int]] = ("", [])
+        self._poll_error: tuple[str, float] = ("", 0.0)
         self.coordinator = BackgroundCoordinator(
-            storage, self.discovery, lambda: self.process_queue({}),
-            lambda event, payload: self.emit(event, payload),
+            storage, self.discovery, lambda: self.process_queue({"background": True}),
+            self._background_event,
         )
+        for clip in storage.recovered:
+            level, source, message, _, action = activity.PROBLEMS["interrupted"]
+            self.log.add(level, source, "interrupted", message, clip=clip, action=action)
+
+    def _background_event(self, event: str, payload: dict[str, Any]) -> None:
+        self.emit(event, payload)
+        if event == "sourceAvailability" and not payload["available"]:
+            self.log.add("warning", "library", "folder_unavailable",
+                         "The clips folder is not available, so new clips cannot be found. Its drive may be disconnected.",
+                         action="chooseFolder")
+        elif event == "sourceAvailability":
+            self.log.add("info", "library", "folder_available", "The clips folder is available again.")
+        elif event == "backendError":
+            # The folder is checked every few seconds. Report a lasting problem now and then.
+            said = f"{payload['code']}: {payload['message']}"
+            previous, at = self._poll_error
+            if said != previous or time.monotonic() - at > 600:
+                self._poll_error = (said, time.monotonic())
+                self.log.add("warning", "library", "check_failed",
+                             "The last check for new clips did not finish. Clipvault will keep trying.",
+                             said, action="rescan")
 
     def _mlx_providers(self):
         from clipvault.providers.mlx import MLXEmbeddingProvider, MLXTranscriptionProvider, MLXVisionProvider
@@ -84,6 +117,9 @@ class Backend:
     def providers(self):
         if self._providers is None:
             self._providers = self.provider_factory()
+            for key, provider in zip(self._provider_keys, self._providers, strict=False):
+                if hasattr(provider, "on_event"):
+                    provider.on_event = partial(logbook.model_event, self.log, key)
         return self._providers
 
     def taxonomy(self, embeddings) -> TaxonomyEngine:
@@ -156,15 +192,31 @@ class Backend:
             "listClips": self.list_clips,
             "getClip": lambda value: self.storage.get_clip_detail(int(value["clipId"])),
             "exportClip": self.export_clip,
+            "getPlayback": self.get_playback,
             "getLibraryStats": lambda _: self.storage.library_stats(),
             "listFolders": lambda _: self.storage.list_folders(),
-            "createFolder": lambda value: self.storage.create_folder(str(value.get("name", ""))),
+            "createFolder": lambda value: self.storage.create_folder(
+                str(value.get("name") or ""), value.get("icon"), value.get("color")
+            ),
+            "updateFolder": lambda value: self.storage.update_folder(
+                int(value["folderId"]), value.get("name"), value.get("icon"), value.get("color")
+            ),
+            "generateFolders": self.generate_folders,
+            "removeAutoFolders": lambda value: {
+                "removed": self.storage.remove_auto_folders(value.get("folderIds") or ())
+            },
             "renameFolder": lambda value: self.storage.rename_folder(
-                int(value["folderId"]), str(value.get("name", ""))
+                int(value["folderId"]), str(value.get("name") or "")
             ),
             "deleteFolder": self.delete_folder,
             "assignClipToFolder": self.assign_clip_to_folder,
             "removeClipFromFolder": self.remove_clip_from_folder,
+            "setFavorite": self.set_favorite,
+            "getJobActivity": lambda value: activity.job_activity(
+                self.storage, self.log, int(value["jobId"])
+            ),
+            "listLogs": self.list_logs,
+            "clearLogs": lambda _: self.log.clear(),
             "search": self.search,
             "searchWithStatus": self.search_with_status,
             "reconcileLibrary": self.scan_library,
@@ -213,10 +265,18 @@ class Backend:
 
     def download_models(self, params: dict[str, Any]) -> dict[str, Any]:
         keys = params.get("keys")
-        statuses = self.model_downloads.download_all(
-            keys,
-            progress=lambda payload: self.emit("modelDownloadProgress", payload),
-        )
+        try:
+            statuses = self.model_downloads.download_all(
+                keys,
+                progress=lambda payload: self.emit("modelDownloadProgress", payload),
+            )
+        except Exception as error:
+            message = {
+                "InsufficientDiskSpace": "The models were not downloaded because there is not enough free disk space.",
+                "OfflineModelError": "The models were not downloaded because offline mode is on.",
+            }.get(type(error).__name__, "The models were not downloaded. Check the internet connection, then download them again.")
+            self.log.add("error", "models", "download_failed", message, action="downloadModels", error=error)
+            raise
         return {"status": "complete", "models": statuses}
 
     def model_runtime_status(self) -> dict[str, Any]:
@@ -245,13 +305,14 @@ class Backend:
         with self._batch_state_lock:
             if self._batch_active:
                 raise RuntimeError("models cannot be loaded while indexing is active")
-        providers = self.providers()
         try:
+            providers = self.providers()
             for provider in providers:
                 load = getattr(provider, "load", None)
                 if load is not None:
                     load()
-        except Exception:
+        except Exception as error:
+            self._log_start_failure(error, "The models could not be loaded")
             self._unload_models()
             raise
         return self.model_runtime_status()
@@ -277,7 +338,33 @@ class Backend:
         if mx is not None:
             mx.clear_cache()
 
+    def _log_start_failure(self, error: Exception, what: str) -> None:
+        code = activity.problem(error)
+        reason, action = {
+            "models_missing": ("because a model is not downloaded", "downloadModels"),
+            "out_of_memory": ("because there was not enough free memory", "unloadModels"),
+            "disk_full": ("because the disk is full", ""),
+            "engine_incomplete": ("because part of the engine is not installed", ""),
+        }.get(code, ("", ""))
+        if code == "clip_failed":
+            code = "start_failed"
+        self.log.add("error", "models", code, " ".join(filter(None, (what, reason))) + ".",
+                     action=action, error=error)
+
     def scan_library(self, params: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return self._scan_library(params)
+        except (OSError, ValueError) as error:
+            self.log.add("warning", "library", "scan_failed",
+                         "The clips folder could not be scanned. It may have moved, or its drive may be disconnected.",
+                         action="chooseFolder", error=error)
+            raise
+        except Exception as error:
+            self.log.add("warning", "library", "check_failed",
+                         "The last check for new clips did not finish.", action="rescan", error=error)
+            raise
+
+    def _scan_library(self, params: dict[str, Any]) -> dict[str, Any]:
         folder = params.get("folder") or self.storage.get_setting("clipsFolder", "")
         if not folder:
             raise ValueError("clipsFolder is not configured")
@@ -285,16 +372,23 @@ class Backend:
         jobs = self.discovery.scan(Path(folder), assume_stable=bool(params.get("assumeStable", False)))
         scanned_at = datetime.now(timezone.utc).isoformat()
         self.storage.set_setting("lastScanAt", scanned_at)
-        return {"newJobIds": jobs, "newCount": len(jobs), "scannedAt": scanned_at}
+        return {"newJobIds": jobs, "newCount": len(jobs), "scannedAt": scanned_at,
+                "notices": self.discovery.notices}
 
     def scan_files(self, params: dict[str, Any]) -> dict[str, Any]:
         paths = params.get("paths")
         if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
             raise ValueError("paths must be a list of clip file paths")
-        jobs = self.discovery.scan_files(
-            [Path(path) for path in paths],
-            assume_stable=bool(params.get("assumeStable", False)),
-        )
+        try:
+            jobs = self.discovery.scan_files(
+                [Path(path) for path in paths],
+                assume_stable=bool(params.get("assumeStable", False)),
+            )
+        except (OSError, ValueError) as error:
+            self.log.add("warning", "library", "import_failed",
+                         "The chosen clips could not be added. MP4, MOV and M4V files on a connected drive work.",
+                         error=error)
+            raise
         scanned_at = datetime.now(timezone.utc).isoformat()
         self.storage.set_setting("lastScanAt", scanned_at)
         return {"jobIds": jobs, "count": len(jobs), "scannedAt": scanned_at}
@@ -311,6 +405,23 @@ class Backend:
         folder_id = int(params["folderId"])
         self.storage.delete_folder(folder_id)
         return {"deleted": True, "folderId": folder_id}
+
+    def generate_folders(self, _: dict[str, Any]) -> dict[str, Any]:
+        created = set(organize.generate(self.storage))
+        folders = self.storage.list_folders()
+        return {"created": [folder for folder in folders if folder["id"] in created], "folders": folders}
+
+    def set_favorite(self, params: dict[str, Any]) -> dict[str, Any]:
+        clip_id, favorite = int(params["clipId"]), bool(params.get("favorite", True))
+        self.storage.set_favorite(clip_id, favorite)
+        return {"clipId": clip_id, "favorite": favorite}
+
+    def list_logs(self, params: dict[str, Any]) -> dict[str, Any]:
+        return self.log.entries(
+            level=params.get("level") or "", source=params.get("source") or "",
+            clip_id=params.get("clipId"), before=params.get("before"),
+            limit=int(params.get("limit") or 100),
+        )
 
     def assign_clip_to_folder(self, params: dict[str, Any]) -> dict[str, Any]:
         clip_id = int(params["clipId"])
@@ -350,6 +461,36 @@ class Backend:
             "format": "original",
         }
 
+    def get_playback(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Return a file macOS can play. The original is never changed, and export uses it."""
+        clip_id = int(params["clipId"])
+        clip = self.storage.get_clip(clip_id)
+        if clip is None:
+            raise KeyError(f"unknown clip {clip_id}")
+        source = Path(clip["filepath"])
+        if not source.is_file():
+            raise FileNotFoundError(f"source clip is unavailable: {source}")
+        with self._playback_lock:
+            if self.media.plays_as_is(source):
+                return {"path": str(source), "copied": False}
+            folder = self.storage.data_dir / "playback"
+            copy = folder / f"{clip_id}-{clip['fingerprint'].rsplit(':', 1)[-1][:16]}.mp4"
+            if copy.is_file():
+                copy.touch()
+            else:
+                folder.mkdir(exist_ok=True)
+                for unfinished in folder.glob("*.partial"):  # Left when the app quit halfway.
+                    unfinished.unlink()
+                if shutil.disk_usage(folder).free < source.stat().st_size + 1_000_000_000:
+                    raise RuntimeError("there is not enough free space to prepare this clip for playback")
+                self.media.rewrap(source, copy)
+            total = 0
+            for old in sorted(folder.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
+                total += old.stat().st_size
+                if total > PLAYBACK_BYTES and old != copy:
+                    old.unlink()
+        return {"path": str(copy), "copied": True}
+
     def set_game_activity(self, params: dict[str, Any]) -> dict[str, Any]:
         active = bool(params.get("active", False))
         self.storage.set_setting("gameActive", active)
@@ -360,9 +501,10 @@ class Backend:
         self.storage.set_setting("paused", paused)
         return {"paused": paused}
 
-    def process_queue(self, _: dict[str, Any]) -> dict[str, Any]:
+    def process_queue(self, params: dict[str, Any]) -> dict[str, Any]:
         jobs = self.storage.list_jobs(PENDING)
-        return self._process_job_ids([int(job["id"]) for job in jobs])
+        return self._process_job_ids(
+            [int(job["id"]) for job in jobs], background=bool(params.get("background")))
 
     def start_initial_index_async(self, _: dict[str, Any]) -> dict[str, Any]:
         jobs = self.storage.list_jobs(PENDING)
@@ -406,7 +548,7 @@ class Backend:
             self._batch_active = False
             self._batch_thread = None
 
-    def _process_job_ids(self, job_ids: list[int]) -> dict[str, Any]:
+    def _process_job_ids(self, job_ids: list[int], *, background: bool = False) -> dict[str, Any]:
         reason = self._batch_block_reason()
         if reason:
             return {"started": False, "reason": reason}
@@ -415,18 +557,72 @@ class Backend:
         if not self._claim_batch():
             return {"started": False, "reason": "busy"}
         try:
-            return self._run_claimed_job_ids(job_ids)
+            return self._run_claimed_job_ids(job_ids, background=background)
         finally:
             self._release_batch()
 
-    def _run_claimed_job_ids(self, job_ids: list[int]) -> dict[str, Any]:
+    def _run_claimed_job_ids(self, job_ids: list[int], *, background: bool = False) -> dict[str, Any]:
+        token, stuck = self._last_background
+        if not background or stuck != job_ids:
+            token = logbook.stamp()
+        with self.log.batch(token):
+            began = time.monotonic()
+            self.log.add("info", "pipeline", "batch_started",
+                         f"Indexing started for {len(job_ids)} clip{'s' if len(job_ids) != 1 else ''}.")
+            self._log_missing_tools()
+            try:
+                result = self._run_batch(job_ids)
+            except Exception as error:
+                self._log_start_failure(error, "Indexing could not start")
+                raise
+            self._log_batch(result, len(job_ids), time.monotonic() - began)
+        # Clips that keep failing are retried in the background. Count those
+        # attempts together so they do not bury everything else in the log.
+        done = any(job["state"] == JobState.COMPLETE for job in result["jobs"])
+        self._last_background = (token, [] if done else job_ids)
+        return result
+
+    @activity.quiet
+    def _log_missing_tools(self) -> None:
+        if not isinstance(self.media, FFmpegMedia):
+            return
+        if not (shutil.which(self.media.ffmpeg) and shutil.which(self.media.ffprobe)):
+            self.log.add("error", "media", "ffmpeg_not_installed",
+                         "FFmpeg is not installed, so clips cannot be opened.", action="installFFmpeg")
+        if not hud.ocr_path():
+            self.log.add("warning", "media", "tesseract_not_installed",
+                         "Tesseract is not installed, so on-screen text such as kills and maps cannot be read.",
+                         action="installTesseract")
+
+    @activity.quiet
+    def _log_batch(self, result: dict[str, Any], wanted: int, seconds: float) -> None:
+        jobs = result["jobs"]
+        states = Counter(str(job["state"]) for job in jobs)
+        done, away = states[JobState.COMPLETE], states[JobState.UNAVAILABLE]
+        failed = states[JobState.FAILED_RETRYABLE] + states[JobState.FAILED_TERMINAL]
+        parts = [(n, said) for n, said in ((done, "is ready" if done == 1 else "are ready"),
+                                           (failed, "did not finish"), (away, "could not be found")) if n]
+        parts = [f"{n} {said}" if i else f"{activity.count(n, 'clip')} {said}" for i, (n, said) in enumerate(parts)]
+        # Without a time here, repeated failures stay one entry with a count.
+        spent = activity.length(seconds) if done and seconds >= 1 else ""
+        message = ("Indexing was stopped" + (f" after {spent}" if spent else "") if result["cancelled"]
+                   else "Indexing finished" + (f" in {spent}" if spent else ""))
+        message += f". {', '.join(parts)}." if parts else ". No clip was finished."
+        if spent and len(jobs) > 1 and seconds >= len(jobs):
+            message += f" That is about {activity.length(seconds / len(jobs))} per clip."
+        self.log.add("warning" if failed or away else "info", "pipeline", "batch_finished", message,
+                     f"{len(jobs)} of {wanted} clips tried · {done} complete · {failed} failed · {away} unavailable · "
+                     + activity.length(seconds), action="rescan" if failed or away else "")
+
+    def _run_batch(self, job_ids: list[int]) -> dict[str, Any]:
         vision, transcription, embeddings = self.providers()
         engine = IndexEngine(
             self.storage, self.media, vision, transcription, embeddings,
             taxonomy=self.taxonomy(embeddings),
             shadow_taxonomies=self.shadow_taxonomies(embeddings),
-            progress=lambda payload: self.emit("indexProgress", payload),
+            progress=self._index_progress,
             should_cancel=self._batch_cancel.is_set,
+            log=self.log,
         )
         completed = []
         for job_id in job_ids:
@@ -438,6 +634,13 @@ class Backend:
             "jobs": completed,
             "cancelled": self._batch_cancel.is_set(),
         }
+
+    def _index_progress(self, payload: dict[str, Any]) -> None:
+        self.emit("indexProgress", payload)
+        if payload.get("phase") == "taxonomyShadowFailed":
+            self.log.add("info", "models", "tag_check_failed",
+                         "The optional second check of the tags for {clip} did not run. Its tags are not affected.",
+                         payload.get("error", ""))
 
     def _start_async_batch(self, job_ids: list[int]) -> dict[str, Any]:
         reason = self._batch_block_reason()
@@ -504,10 +707,20 @@ class Backend:
             _, _, embeddings = self.providers()
         except (OSError, RuntimeError, ValueError, ImportError) as error:
             embeddings = None
+            self._log_search(error)
             warning = f"Keyword search only. {error}"
         service = SearchService(self.storage, embeddings)
         clips = service.search(str(params.get("query", "")), int(params.get("limit", 30)))
+        if service.warning:
+            self._log_search()
         return {"clips": clips, "warning": warning or service.warning}
+
+    def _log_search(self, error: Exception | None = None) -> None:
+        missing = error is not None and activity.problem(error) == "models_missing"
+        self.log.add("warning", "models", "search_words_only",
+                     "Search matched words only, because the search model is not "
+                     + ("downloaded." if missing else "working right now."),
+                     type(error).__name__ if error else "", action="downloadModels" if missing else "")
 
 
 def fake_provider_factory():
@@ -525,20 +738,28 @@ def serve(backend: Backend) -> None:
         "protocolVersion": PROTOCOL_VERSION, "event": event, "payload": payload,
     })
     backend.coordinator.start()
+
+    def answer(request: dict[str, Any]) -> dict[str, Any]:
+        response = {"protocolVersion": PROTOCOL_VERSION, "id": request.get("id")}
+        try:
+            response["result"] = backend.dispatch(request["method"], request.get("params", {}))
+        except Exception as error:
+            response["error"] = {"code": type(error).__name__, "message": str(error)}
+        write(response)
+        return response
+
     for line in sys.stdin:
-        request_id = None
         try:
             request = json.loads(line)
             request_id = request.get("id")
-            result = backend.dispatch(request["method"], request.get("params", {}))
-            response = {"protocolVersion": PROTOCOL_VERSION, "id": request_id, "result": result}
-        except Exception as error:
-            response = {
-                "protocolVersion": PROTOCOL_VERSION,
-                "id": request_id,
-                "error": {"code": type(error).__name__, "message": str(error)},
-            }
-        write(response)
+        except (ValueError, AttributeError) as error:
+            write({"protocolVersion": PROTOCOL_VERSION, "id": None,
+                   "error": {"code": type(error).__name__, "message": str(error)}})
+            continue
+        if request.get("method") in SLOW_METHODS:
+            threading.Thread(target=answer, args=(request,), daemon=True).start()
+            continue
+        response = answer(request)
         if request_id is not None and request.get("method") == "shutdown" and "result" in response:
             break
 

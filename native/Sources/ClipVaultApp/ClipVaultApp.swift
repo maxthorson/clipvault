@@ -52,6 +52,7 @@ struct ContentView: View {
         case .search: "Search"
         case .jobs: "Activity"
         case .settings: "Settings"
+        case .logs: "Logs"
         }
     }
 
@@ -69,6 +70,7 @@ struct ContentView: View {
                 case .search: SearchView(model: model)
                 case .jobs: JobsView(model: model)
                 case .settings: SettingsView(model: model)
+                case .logs: LogsView(model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -97,9 +99,26 @@ struct ContentView: View {
 
 struct VaultSidebar: View {
     @ObservedObject var model: AppModel
-    @State private var showingNewFolder = false
-    @State private var folderToRename: FolderRecord?
+    @State private var editing: Editing?
     @State private var folderToDelete: FolderRecord?
+    @AppStorage("showGameFolders") private var showGames = true
+    @AppStorage("showMomentFolders") private var showMoments = true
+
+    private enum Editing: Identifiable {
+        case new, folder(FolderRecord)
+        var id: Int { if case let .folder(folder) = self { folder.id } else { -1 } }
+        var folder: FolderRecord? { if case let .folder(folder) = self { folder } else { nil } }
+    }
+
+    private func folders(_ group: String) -> [FolderRecord] { model.folders.filter { $0.group == group } }
+
+    @ViewBuilder private func rows(_ folders: [FolderRecord]) -> some View {
+        ForEach(folders) { folder in
+            FolderRow(folder: folder, edit: { editing = .folder(folder) },
+                      restyle: { model.update(folder, icon: $0, color: $1) }, delete: { folderToDelete = folder })
+                .tag(SidebarDestination.folder(folder.id))
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -124,47 +143,37 @@ struct VaultSidebar: View {
                 }
 
                 Section {
-                    if model.folders.isEmpty {
-                        Text("No folders yet")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    } else {
-                        ForEach(model.folders) { folder in
-                            HStack {
-                                Label(folder.name, systemImage: "folder")
-                                Spacer()
-                                Text("\(folder.clipCount)")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                            .font(.system(size: 13, weight: .medium))
-                            .padding(.vertical, 3)
-                            .tag(SidebarDestination.folder(folder.id))
-                            .contextMenu {
-                                Button("Rename…") { folderToRename = folder }
-                                Divider()
-                                Button("Delete folder…", role: .destructive) {
-                                    folderToDelete = folder
-                                }
-                            }
-                        }
-                    }
+                    rows(folders("mine"))
+                    AutoFoldersButton(model: model).selectionDisabled()
                 } header: {
                     HStack {
                         Text("Folders")
                         Spacer()
-                        Button { showingNewFolder = true } label: {
-                            Image(systemName: "plus")
-                        }
-                        .buttonStyle(.plain)
-                        .help("New folder")
-                        .accessibilityLabel("New folder")
+                        Button("New folder", systemImage: "plus") { editing = .new }
+                            .buttonStyle(VaultIconButtonStyle(side: 20))
+                            .help("New folder")
                     }
                 }
+
+                let games = folders("games"), moments = folders("moments")
+                if !games.isEmpty { Section("Games", isExpanded: $showGames) { rows(games) } }
+                if !moments.isEmpty { Section("Moments", isExpanded: $showMoments) { rows(moments) } }
 
                 Section {
                     SidebarRow(title: "Settings", symbol: "gearshape")
                         .tag(SidebarDestination.settings)
+                    HStack {
+                        SidebarRow(title: "Logs", symbol: "text.page")
+                        Spacer()
+                        if model.newProblems > 0 {
+                            Text("\(model.newProblems)")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .padding(.horizontal, 7).padding(.vertical, 1)
+                                .background(EventStyle.adaptive(0xB9770A, 0xF0A329).opacity(0.3), in: Capsule())
+                                .accessibilityLabel("\(model.newProblems) new problems")
+                        }
+                    }
+                    .tag(SidebarDestination.logs)
                 }
             }
             .listStyle(.sidebar)
@@ -172,11 +181,14 @@ struct VaultSidebar: View {
 
             ScanControl(model: model)
         }
-        .sheet(isPresented: $showingNewFolder) {
-            NewFolderSheet { name in model.createFolder(named: name) }
-        }
-        .sheet(item: $folderToRename) { folder in
-            RenameFolderSheet(folder: folder) { name in model.rename(folder, to: name) }
+        .sheet(item: $editing) { item in
+            FolderEditor(folder: item.folder) { name, icon, color in
+                if let folder = item.folder {
+                    model.update(folder, name: name, icon: icon, color: color)
+                } else {
+                    model.createFolder(named: name, icon: icon, color: color)
+                }
+            }
         }
         .confirmationDialog(
             "Delete \(folderToDelete?.name ?? "folder")?",
@@ -199,6 +211,35 @@ struct VaultSidebar: View {
     }
 }
 
+/// Makes a folder for each game and for wins, aces and multikills. What it
+/// made is named right here, with a way back.
+struct AutoFoldersButton: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Button(action: model.generateFolders) {
+                Label("Auto-create folders", systemImage: "rectangle.3.group")
+            }
+            .buttonStyle(.vault(.secondary, size: .small, fills: true))
+            .disabled(model.isGeneratingFolders)
+            .help("Makes a folder for each game and for your best moments. They fill themselves as clips are indexed.")
+            if !model.folderNotice.isEmpty {
+                HStack(spacing: 6) {
+                    Text(model.folderNotice).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if !model.createdFolders.isEmpty {
+                        Button("Undo", action: model.undoGeneratedFolders).buttonStyle(.plain).fontWeight(.semibold)
+                    }
+                }
+                .font(.caption)
+                .padding(.horizontal, 2)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 struct SidebarRow: View {
     let title: String
     let symbol: String
@@ -210,88 +251,11 @@ struct SidebarRow: View {
     }
 }
 
-struct NewFolderSheet: View {
-    let create: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("New folder").font(.title2.weight(.semibold))
-            TextField("Folder name", text: $name)
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .onSubmit(submit)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Create", action: submit)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(24)
-        .frame(width: 360)
-        .onAppear { focused = true }
-    }
-
-    private func submit() {
-        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
-        create(cleaned)
-        dismiss()
-    }
-}
-
-struct RenameFolderSheet: View {
-    let folder: FolderRecord
-    let rename: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name: String
-    @FocusState private var focused: Bool
-
-    init(folder: FolderRecord, rename: @escaping (String) -> Void) {
-        self.folder = folder
-        self.rename = rename
-        _name = State(initialValue: folder.name)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Rename folder").font(.title2.weight(.semibold))
-            TextField("Folder name", text: $name)
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .onSubmit(submit)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: submit)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(24)
-        .frame(width: 360)
-        .onAppear { focused = true }
-    }
-
-    private func submit() {
-        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
-        rename(cleaned)
-        dismiss()
-    }
-}
-
 struct LibraryView: View {
     @ObservedObject var model: AppModel
     let title: String
     let folderID: Int?
+    private var folder: FolderRecord? { model.folders.first { $0.id == folderID } }
     @State private var selectedGame: String?
 
     private let columns = [GridItem(.adaptive(minimum: 248), spacing: 20, alignment: .top)]
@@ -328,8 +292,7 @@ struct LibraryView: View {
                         Button(action: model.chooseAndIndexClips) {
                             Label("Import clips", systemImage: "plus")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                        .buttonStyle(.vault(.primary))
                         .keyboardShortcut("o", modifiers: .command)
                         .disabled(model.isGameRunning || model.isIndexing)
                     }
@@ -344,13 +307,14 @@ struct LibraryView: View {
                 if visibleClips.isEmpty && !model.isIndexing {
                     LibraryEmptyState(
                         hasSourceFolder: !model.clipsFolder.isEmpty,
-                        selectedFolderName: folderID == nil ? nil : title,
+                        folder: folder,
                         scan: model.scanAndIndex
                     )
                         .frame(maxWidth: .infinity, minHeight: 420)
                 } else {
                     if let featured {
-                        FeaturedClip(clip: featured, heading: selectedGame.map { "Most kills in \($0)" } ?? "Most kills") {
+                        FeaturedClip(clip: featured, heading: selectedGame.map { "Most kills in \($0)" } ?? "Most kills",
+                                     favorite: { model.toggleFavorite(featured) }) {
                             model.open(featured)
                         }
                     }
@@ -363,8 +327,9 @@ struct LibraryView: View {
                                         folders: model.folders,
                                         currentFolderID: folderID,
                                         open: { model.open(clip) },
+                                        favorite: { model.toggleFavorite(clip) },
                                         addToFolder: { model.assign(clip, to: $0) },
-                                        removeFromCurrentFolder: folderID.map { id in
+                                        removeFromCurrentFolder: folder?.acceptsClips != true ? nil : folderID.map { id in
                                             { model.remove(clip, fromFolderID: id) }
                                         }
                                     )
@@ -462,6 +427,7 @@ struct GameFilterBar: View {
 struct FeaturedClip: View {
     let clip: ClipRecord
     let heading: String
+    let favorite: () -> Void
     let open: () -> Void
     @Environment(\.vaultAccent) private var accent
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize = 42
@@ -515,6 +481,12 @@ struct FeaturedClip: View {
         .buttonStyle(VaultCardButtonStyle())
         .accessibilityLabel("\(heading): \(clip.displayTitle), \(clip.cardSubtitle), \(clip.momentSummary)")
         .accessibilityHint("Opens playback, moments, and transcript")
+        .overlay(alignment: .topTrailing) {
+            FavoriteButton(on: clip.favorite, toggle: favorite)
+                .buttonStyle(VaultIconButtonStyle(side: 32))
+                .foregroundStyle(clip.favorite ? AnyShapeStyle(FavoriteButton.gold) : AnyShapeStyle(.secondary))
+                .padding(14)
+        }
     }
 }
 
@@ -523,6 +495,7 @@ struct ClipCard: View {
     let folders: [FolderRecord]
     let currentFolderID: Int?
     let open: () -> Void
+    let favorite: () -> Void
     let addToFolder: (FolderRecord) -> Void
     let removeFromCurrentFolder: (() -> Void)?
     @State private var hovering = false
@@ -572,33 +545,53 @@ struct ClipCard: View {
             .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens playback, moments, and transcript")
         .overlay(alignment: .topTrailing) {
-            Menu { folderActions } label: {
-                Image(systemName: "folder.badge.plus")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(.black.opacity(0.74), in: Circle())
+            HStack(spacing: 6) {
+                Menu { folderActions } label: { badge("folder.badge.plus") }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .opacity(hovering ? 1 : 0)
+                    .help("Add to folder")
+                    .accessibilityLabel("Organize \(clip.displayTitle) into a folder")
+                // A favorite keeps its star when the pointer leaves.
+                Button(action: favorite) {
+                    badge(clip.favorite ? "star.fill" : "star", tint: clip.favorite ? FavoriteButton.gold : .white)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .opacity(hovering || clip.favorite ? 1 : 0)
+                .help(clip.favorite ? "Remove from Favorites" : "Add to Favorites")
+                .accessibilityLabel("Favorite \(clip.displayTitle)")
+                .accessibilityValue(clip.favorite ? "On" : "Off")
             }
-            .menuStyle(.button)
             .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
             .padding(8)
-            .opacity(hovering ? 1 : 0)
-            .help("Add to folder")
-            .accessibilityLabel("Organize \(clip.displayTitle) into a folder")
         }
-        .contextMenu { folderActions }
+        .contextMenu {
+            Button(clip.favorite ? "Remove from Favorites" : "Add to Favorites",
+                   systemImage: clip.favorite ? "star.slash" : "star", action: favorite)
+            Divider()
+            folderActions
+        }
         .onHover { hovering = $0 }
     }
 
+    private func badge(_ symbol: String, tint: Color = .white) -> some View {
+        Image(systemName: symbol)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(tint)
+            .frame(width: 30, height: 30)
+            .background(.black.opacity(0.74), in: Circle())
+            .contentShape(Circle())
+    }
+
     @ViewBuilder private var folderActions: some View {
-        if folders.isEmpty {
+        let choices = folders.filter { $0.acceptsClips && $0.id != currentFolderID }
+        if choices.isEmpty {
             Button("Create a folder first") { }.disabled(true)
         } else {
             Section("Add to folder") {
-                ForEach(folders.filter { $0.id != currentFolderID }) { folder in
-                    Button(folder.name) { addToFolder(folder) }
+                ForEach(choices) { folder in
+                    Button(folder.name, systemImage: FolderLook.symbol(folder.icon)) { addToFolder(folder) }
                 }
             }
         }
@@ -672,7 +665,7 @@ struct FilterPill: View {
 
 struct LibraryEmptyState: View {
     let hasSourceFolder: Bool
-    let selectedFolderName: String?
+    let folder: FolderRecord?
     let scan: () -> Void
     @Environment(\.vaultAccent) private var accent
 
@@ -682,7 +675,7 @@ struct LibraryEmptyState: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(VaultMetrics.hairline)
                     .frame(width: 74, height: 54)
-                Image(systemName: selectedFolderName == nil ? "film.stack" : "folder")
+                Image(systemName: folder.map { FolderLook.symbol($0.icon) } ?? "film.stack")
                     .font(.system(size: 23, weight: .light))
                     .foregroundStyle(accent)
             }
@@ -693,22 +686,23 @@ struct LibraryEmptyState: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 390)
-            if selectedFolderName == nil && hasSourceFolder {
+            if folder == nil && hasSourceFolder {
                 Button("Scan library", action: scan)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(.vault(.primary, size: .large))
             }
         }
     }
 
     private var emptyTitle: String {
-        if let selectedFolderName { return "\(selectedFolderName) is empty" }
+        if let folder { return folder.isFavorites ? "No favorites yet" : "\(folder.name) is empty" }
         return hasSourceFolder ? "Your library is ready" : "Choose a clips folder"
     }
 
     private var emptyMessage: String {
-        if selectedFolderName != nil {
-            return "Use the folder button on any clip to add it here."
+        if let folder {
+            return folder.isFavorites ? "Press the star on any clip to keep it here."
+                : folder.acceptsClips ? "Use the folder button on any clip to add it here."
+                : "Matching clips will appear here as they are indexed."
         }
         return hasSourceFolder
             ? "Scan the folder to build your private, searchable clip library."
@@ -746,7 +740,7 @@ struct SearchView: View {
                         .accessibilityLabel("Clear search")
                     }
                     Button("Search", action: model.search)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.vault(.primary))
                         .disabled(model.searchText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 .padding(.horizontal, 16)
@@ -790,6 +784,7 @@ struct SearchView: View {
                                 folders: model.folders,
                                 currentFolderID: nil,
                                 open: { model.open(clip) },
+                                favorite: { model.toggleFavorite(clip) },
                                 addToFolder: { model.assign(clip, to: $0) },
                                 removeFromCurrentFolder: nil
                             )
@@ -826,88 +821,6 @@ struct IndexBanner: View {
     }
 }
 
-struct JobsView: View {
-    @ObservedObject var model: AppModel
-
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VaultSectionHeader(
-                    title: "Activity",
-                    detail: model.isIndexing ? "Indexing" : "\(model.jobs.filter { $0.state == "queued" }.count) queued"
-                )
-
-                if model.isIndexing { IndexBanner(model: model) }
-                if model.jobs.isEmpty && !model.isIndexing {
-                    VStack(spacing: 11) {
-                        Image(systemName: "checkmark.circle")
-                            .font(.system(size: 30, weight: .light))
-                            .foregroundStyle(.secondary)
-                        Text("Nothing in the queue").font(.headline)
-                        Text("New clips and indexing progress will appear here.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 380)
-                } else {
-                    VaultPanel {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(model.jobs.enumerated()), id: \.element.id) { index, job in
-                                JobRow(job: job, retry: { model.retry(job) })
-                                if index < model.jobs.count - 1 { Divider().padding(.leading, 50) }
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(28)
-        }
-        .navigationTitle("Activity")
-    }
-}
-
-struct JobRow: View {
-    let job: JobRecord
-    let retry: () -> Void
-    @Environment(\.vaultAccent) private var accent
-
-    private var symbol: String {
-        switch job.state {
-        case "complete": return "checkmark"
-        case "failed_retryable", "failed_terminal": return "exclamationmark"
-        case "cancelled": return "stop.fill"
-        case "queued", "discovered", "waiting_for_stable_file": return "clock"
-        default: return "waveform"
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 13) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(job.errorMessage.isEmpty ? accent : Color.red)
-                .frame(width: 28, height: 28)
-                .background((job.errorMessage.isEmpty ? accent : Color.red).opacity(0.12), in: Circle())
-            VStack(alignment: .leading, spacing: 3) {
-                Text(job.filename).font(.callout.weight(.medium)).lineLimit(1)
-                Text(job.errorMessage.isEmpty ? job.state.replacingOccurrences(of: "_", with: " ").capitalized : job.errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(job.errorMessage.isEmpty ? Color.secondary : Color.red)
-                    .lineLimit(2)
-            }
-            Spacer()
-            if ["cancelled", "failed_retryable", "failed_terminal", "unavailable"].contains(job.state) {
-                Button("Retry", action: retry)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityLabel("Retry \(job.filename)")
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-    }
-}
-
 struct SettingsView: View {
     @ObservedObject var model: AppModel
     @AppStorage("vaultAccent") private var accentName = VaultAccent.mint.rawValue
@@ -920,7 +833,7 @@ struct SettingsView: View {
                 if model.setupNeedsAttention {
                     SettingsSection(
                         title: "Finish setup",
-                        subtitle: "Two local steps make Clipvault ready to index any supported folder."
+                        subtitle: "Two local steps make Clipvault ready to index clips from any recorder."
                     ) {
                         Label(
                             model.clipsFolder.isEmpty
@@ -939,7 +852,9 @@ struct SettingsView: View {
                         .foregroundStyle(model.requiredModelsReady ? .primary : .secondary)
                         HStack {
                             Button("Choose folder…", action: model.chooseClipsFolder)
+                                .buttonStyle(.vault(model.clipsFolder.isEmpty ? .primary : .secondary))
                             Button("Download required models", action: model.downloadModels)
+                                .buttonStyle(.vault(model.clipsFolder.isEmpty ? .secondary : .primary))
                                 .disabled(model.isDownloadingModels || model.requiredModelsReady)
                             Spacer()
                             Button("Index a test clip…", action: model.chooseAndIndexClips)
@@ -994,7 +909,6 @@ struct SettingsView: View {
                         Button(model.isDownloadingModels ? "Downloading…" : "Download missing models") {
                             model.downloadModels()
                         }
-                        .buttonStyle(.borderedProminent)
                         .disabled(
                             model.isDownloadingModels
                             || model.requiredModelsReady
@@ -1036,16 +950,8 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-
-                DisclosureGroup("Diagnostics") {
-                    Text(model.diagnostic.isEmpty ? "No diagnostics" : model.diagnostic)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .padding(.top, 8)
-                }
-                .padding(.horizontal, 4)
             }
+            .buttonStyle(.vault())
             .frame(maxWidth: 780, alignment: .leading)
             .padding(28)
         }
@@ -1074,6 +980,7 @@ struct SettingsSection<Content: View>: View {
                 }
                 content
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
         }
     }

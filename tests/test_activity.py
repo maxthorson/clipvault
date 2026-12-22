@@ -1,0 +1,297 @@
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from clipvault import activity, hud
+from clipvault.domain import ClipEvidence, JobState, ProbeResult, Transcript
+from clipvault.media import FFmpegMedia, MediaError
+from clipvault.pipeline import IndexEngine
+from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
+from clipvault.server import Backend, fake_provider_factory
+from clipvault.storage import Storage
+from tests.test_pipeline import FakeMedia
+
+KEYS = ["probing", "game", "vision", "audio", "hud", "synthesis", "embedding"]
+
+
+class StubMedia(FFmpegMedia, FakeMedia):
+    """Takes the production path without starting ffmpeg."""
+    probe = FakeMedia.probe
+    extract_thumbnail = FakeMedia.extract_thumbnail
+
+    def extract_frames(self, path, output_dir, duration):
+        output_dir.mkdir(parents=True, exist_ok=True)
+        frames = [output_dir / f"{i}.jpg" for i in range(6)]
+        for frame in frames:
+            frame.write_bytes(b"frame")
+        return frames
+
+    def extract_audio(self, path, output_dir, count):
+        output_dir.mkdir(parents=True, exist_ok=True)
+        return [output_dir / f"{i}.wav" for i in range(count)]
+
+
+@pytest.fixture
+def backend(tmp_path: Path, monkeypatch):
+    backend = Backend(Storage(tmp_path / "data"), fake_provider_factory)
+    backend.media = StubMedia()
+    monkeypatch.setattr("clipvault.pipeline.FFmpegMedia", StubMedia)
+    monkeypatch.setattr("clipvault.pipeline.games.identify", lambda *args, **kwargs: {
+        "game": "Valorant", "family": "shooter", "source": "recorder + layout", "layout": "Valorant"})
+    monkeypatch.setattr(hud, "ocr_path", lambda: "/usr/bin/tesseract")
+    events = [{"type": kind, "start": t, "scope": scope, "source": "HUD", "title": kind.capitalize()}
+              for t, kind, scope in ((0, "buy phase", "match"), (2, "kill", "player"), (3, "kill", "player"),
+                                     (4, "kill", "player"), (6, "death", "player"), (9, "spike planted", "match"))]
+    monkeypatch.setattr(hud, "scan", lambda *args, **kwargs: {
+        "events": events, "map": "Lotus", "map_source": "HUD", "ocr": True, "observations": [], "game": "valorant"})
+    return backend
+
+
+def queue(backend, name="clip.mp4", content=b"clip"):
+    path = backend.storage.data_dir.parent / name
+    path.write_bytes(content)
+    return path, *backend.storage.discover_clip(path, "print-" + name)[:2]
+
+
+def stages(result):
+    return {stage["key"]: stage for stage in result["stages"]}
+
+
+def test_finished_clip_explains_every_stage(backend):
+    _, clip_id, job_id = queue(backend)
+    backend.dispatch("processQueueNow", {})
+    result = backend.dispatch("getJobActivity", {"jobId": job_id})
+
+    assert [stage["key"] for stage in result["stages"]] == KEYS
+    assert [stage["label"] for stage in result["stages"]] == [
+        "Read the file", "Identify the game", "Watch the video", "Transcribe speech", "Read on-screen text",
+        "Write title and tags", "Prepare search"]
+    assert {stage["state"] for stage in result["stages"]} == {"done"}
+    assert all(stage["seconds"] >= 0 for stage in result["stages"])
+    notes = {key: stage["note"] for key, stage in stages(result).items()}
+    assert notes["vision"] == "6 frames"
+    assert notes["game"] == "Recorder metadata and screen layout"
+    assert notes["audio"] == "2 audio tracks, 6 words"
+    assert notes["hud"] == "5 moments, map Lotus"
+
+    found = {row["label"]: row["value"] for row in result["found"]}
+    assert found["Game"] == "Valorant (recorder metadata and screen layout)"
+    assert found["Map"] == "Lotus"
+    assert found["Moments"] == "3 kills, 1 death"
+    assert found["Match"] == "spike planted"
+    assert found["Speech"] == "6 words on 2 tracks"
+    assert {row["role"] for row in result["models"]} == {"Video", "Speech", "Search", "On-screen text"}
+    assert [run["outcome"] for run in result["runs"]] == ["complete"]
+    assert [entry["code"] for entry in result["logs"]] == ["clip_finished"]
+
+    row = backend.dispatch("listJobs", {})[0]
+    assert row == result["job"]
+    assert row["title"] and row["game"] == "Valorant" and row["duration"] == 12.5 and row["thumbnail_path"]
+    assert row["moment_count"] == 5 and row["favorite"] is False and row["help"] is None
+    assert row["seconds"] >= 0 and row["started_at"].endswith("Z") and row["finished_at"].endswith("Z")
+    backend.dispatch("setFavorite", {"clipId": clip_id, "favorite": True})
+    assert backend.dispatch("listJobs", {})[0]["favorite"] is True
+
+
+def test_second_run_reuses_checkpoints(backend):
+    _, _, job_id = queue(backend)
+    backend.dispatch("processJobs", {"jobIds": [job_id]})
+    with backend.storage.connect() as db:
+        before = db.execute("SELECT id,stage FROM artifacts ORDER BY id").fetchall()
+    backend.dispatch("processJobs", {"jobIds": [job_id]})
+    result = backend.dispatch("getJobActivity", {"jobId": job_id})
+    assert {stage["state"] for stage in result["stages"]} == {"reused"}
+    assert len(result["runs"]) == 2
+    with backend.storage.connect() as db:
+        assert db.execute("SELECT id,stage FROM artifacts ORDER BY id").fetchall() == before
+
+
+def test_clip_finished_before_timings_existed(backend):
+    _, _, job_id = queue(backend)
+    backend.dispatch("processQueueNow", {})
+    with backend.storage.connect() as db:
+        db.execute("DELETE FROM runs")
+    result = backend.dispatch("getJobActivity", {"jobId": job_id})
+    assert {stage["state"] for stage in result["stages"]} == {"done"}
+    assert {stage["seconds"] for stage in result["stages"]} == {None}
+    assert stages(result)["vision"]["note"] == "6 frames"
+    assert result["runs"] == [] and result["job"]["seconds"] is None and result["job"]["started_at"] is None
+
+
+def test_waiting_clip_and_unknown_job(backend):
+    _, _, job_id = queue(backend)
+    result = backend.dispatch("getJobActivity", {"jobId": job_id})
+    assert {stage["state"] for stage in result["stages"]} == {"waiting"}
+    assert result["found"] == [] and result["job"]["help"] is None and result["job"]["moment_count"] == 0
+    with pytest.raises(KeyError):
+        backend.dispatch("getJobActivity", {"jobId": 999})
+
+
+def test_running_cancelled_and_interrupted_stages(backend, tmp_path):
+    _, _, job_id = queue(backend)
+    seen = []
+
+    class Vision(FakeVisionProvider):
+        def analyze(self, images, prompt):
+            seen.append(backend.dispatch("getJobActivity", {"jobId": job_id}))
+            backend.dispatch("cancelBatch", {})
+            return ClipEvidence()
+
+    backend.provider_factory = lambda: (Vision(), FakeTranscriptionProvider(), FakeEmbeddingProvider())
+    backend.dispatch("processQueueNow", {})
+    assert [stage["state"] for stage in seen[0]["stages"]] == ["done", "done", "running", *["waiting"] * 4]
+    assert seen[0]["runs"][0]["outcome"] == "running"
+    result = backend.dispatch("getJobActivity", {"jobId": job_id})
+    assert [stage["state"] for stage in result["stages"]] == ["done", "done", *["waiting"] * 5]
+    assert stages(result)["vision"]["note"] == "Part 1 of 1"
+    assert result["job"]["state"] == "cancelled" and result["job"]["help"]["action"] == "retryClip"
+
+    with backend.storage.connect() as db:
+        db.execute("UPDATE jobs SET state='analyzing_vision'")
+        db.execute("UPDATE runs SET outcome='running',seconds=NULL,finished_at=NULL")
+    reopened = Backend(Storage(tmp_path / "data"), fake_provider_factory)
+    result = reopened.dispatch("getJobActivity", {"jobId": job_id})
+    assert result["runs"][0]["outcome"] == "interrupted"
+    assert "running" not in {stage["state"] for stage in result["stages"]}
+    assert result["job"]["help"]["action"] == "retryClip"
+    assert [entry["code"] for entry in result["logs"]] == ["interrupted"]
+
+
+def test_the_title_waits_while_on_screen_text_is_read(backend, monkeypatch):
+    _, _, job_id = queue(backend)
+    seen, real = [], hud.scan
+
+    def scan(*args, **kwargs):
+        seen.append(stages(backend.dispatch("getJobActivity", {"jobId": job_id})))
+        if len(seen) == 1:
+            backend.dispatch("cancelBatch", {})
+            args[2]()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(hud, "scan", scan)
+    backend.dispatch("processQueueNow", {})
+    stopped = stages(backend.dispatch("getJobActivity", {"jobId": job_id}))
+    assert (seen[0]["hud"]["state"], seen[0]["synthesis"]["state"]) == ("running", "waiting")
+    assert (stopped["hud"]["state"], stopped["synthesis"]["state"], stopped["synthesis"]["seconds"]) == ("waiting", "waiting", None)
+    backend.dispatch("processQueueNow", {})
+    result = stages(backend.dispatch("getJobActivity", {"jobId": job_id}))
+    assert [result[key]["state"] for key in KEYS] == ["reused"] * 4 + ["done"] * 3
+
+
+def test_round_and_match_results_are_named_apart():
+    rows = [{"type": "victory", "kind": "victory", "title": title, "result": level}
+            for title, level in (("Round won", "round"), ("Round won", "round"), ("Match victory", "match"))]
+    assert activity._tally(rows) == "round won ×2, match victory"
+
+
+def test_failed_stage_and_its_help(backend):
+    source, _, job_id = queue(backend)
+
+    class Speech(FakeTranscriptionProvider):
+        def transcribe(self, audio, language="en"):
+            raise RuntimeError("[metal::malloc] Attempting to allocate 9 GB: out of memory")
+
+    backend.provider_factory = lambda: (FakeVisionProvider(), Speech(), FakeEmbeddingProvider())
+    backend.dispatch("processQueueNow", {})
+    result = backend.dispatch("getJobActivity", {"jobId": job_id})
+    assert [stage["state"] for stage in result["stages"]] == ["done", "done", "done", "failed", *["waiting"] * 3]
+    assert result["job"]["help"]["action"] == "unloadModels"
+    assert result["runs"][0]["outcome"] == "failed"
+
+    source.unlink()
+    backend.dispatch("processQueueNow", {})
+    row = backend.dispatch("listJobs", {})[0]
+    assert row["state"] == "unavailable" and row["help"]["action"] == "rescan"
+
+
+def test_missing_tesseract_and_silent_clip_are_skipped_not_failed(backend, monkeypatch):
+    monkeypatch.setattr(hud, "ocr_path", lambda: None)
+    monkeypatch.setattr(StubMedia, "probe", lambda self, path: ProbeResult(duration=4, audio_streams=0))
+    _, _, job_id = queue(backend)
+    backend.dispatch("processQueueNow", {})
+    result = stages(backend.dispatch("getJobActivity", {"jobId": job_id}))
+    assert result["hud"]["state"] == "skipped"
+    assert (result["audio"]["state"], result["audio"]["note"]) == ("skipped", "No audio tracks")
+    codes = {entry["code"]: entry for entry in backend.dispatch("listLogs", {})["entries"]}
+    assert codes["tesseract_not_installed"]["action"] == "installTesseract"
+
+
+def test_hud_failure_keeps_the_clip(backend, monkeypatch):
+    def broken(*args, **kwargs):
+        raise subprocess.CalledProcessError(1, ["tesseract"])
+    monkeypatch.setattr(hud, "scan", broken)
+    _, _, job_id = queue(backend)
+    assert backend.dispatch("processQueueNow", {})["jobs"][0]["state"] == "complete"
+    result = backend.dispatch("getJobActivity", {"jobId": job_id})
+    assert stages(result)["hud"]["state"] == "failed"
+    assert "hud_failed" in {entry["code"] for entry in result["logs"]}
+
+
+def test_reporting_problems_never_fail_a_clip(backend, monkeypatch):
+    _, _, job_id = queue(backend)
+    with backend.storage.connect() as db:
+        db.executescript("DROP TABLE logs; ALTER TABLE runs RENAME TO gone;")
+    engine = IndexEngine(backend.storage, backend.media, *fake_provider_factory(), log=backend.log)
+    # get_job has no need for the missing tables, and the clip still completes.
+    assert engine.run_job(job_id)["state"] == JobState.COMPLETE.value
+
+
+def test_no_write_per_segment(backend, monkeypatch):
+    class Long(StubMedia):
+        def extract_frames(self, path, output_dir, duration):
+            super().extract_frames(path, output_dir, duration)
+            return [output_dir / "0.jpg"] * 60
+    backend.media = Long()
+    monkeypatch.setattr("clipvault.pipeline.FFmpegMedia", Long)
+    saves = []
+    real = activity.Run._save
+    monkeypatch.setattr(activity.Run, "_save", lambda self, *args: (saves.append(args), real(self, *args)))
+    queue(backend)
+    backend.dispatch("processQueueNow", {})
+    assert len(saves) == 9  # Eight stage starts, tags and title being two, and the end.
+
+
+def test_much_slower_stage_is_reported(backend):
+    _, clip_id, job_id = queue(backend)
+    past = {"vision": {"state": "done", "seconds": 40.0}, "hud": {"state": "reused", "seconds": 1.0}}
+    with backend.storage.connect() as db:
+        db.executemany("INSERT INTO runs(clip_id,started_at,outcome,stages) VALUES(?,'2026-01-01T00:00:00Z','complete',?)",
+                       [(clip_id, json.dumps(past))] * 6)
+    ticks = [0.0]
+    run = activity.Run(backend.storage, backend.storage.get_job(job_id), backend.log, clock=lambda: ticks[0])
+    for key, seconds in (("vision", 130), ("hud", 500), ("embedding", 1)):
+        run.enter(key)
+        run.work()
+        ticks[0] += seconds
+    run.complete({"game": "Valorant", "duration": 30})
+    slow = [e for e in backend.dispatch("listLogs", {})["entries"] if e["code"] == "stage_slow"]
+    assert len(slow) == 1 and "Watch the video" in slow[0]["message"] and slow[0]["level"] == "warning"
+
+
+@pytest.mark.parametrize("name,message,stage,code", [
+    ("MediaError", "[Errno 2] No such file or directory: 'ffprobe'", "probing", "ffmpeg_missing"),
+    ("MediaError", "Command '['ffprobe', '/x/disk full.mp4']' returned non-zero exit status 1.", "probing", "file_unreadable"),
+    ("MediaError", "Command '['ffmpeg']' timed out after 180 seconds", "vision", "media_timeout"),
+    ("MediaError", "Audio track 2 could not be decoded", "", "audio_unreadable"),
+    ("OSError", "[Errno 28] No space left on device", "vision", "disk_full"),
+    ("OperationalError", "database or disk is full", "", "disk_full"),
+    ("RuntimeError", "[METAL] Command buffer execution failed: Insufficient Memory", "vision", "out_of_memory"),
+    ("ModelDownloadError", "Whisper is not downloaded. Open Settings", "", "models_missing"),
+    ("PermissionError", "[Errno 1] Operation not permitted: '/x/a.mp4'", "", "access_denied"),
+    ("ModuleNotFoundError", "No module named 'mlx_vlm'", "vision", "engine_incomplete"),
+    ("RuntimeError", "bad", "vision", "vision_failed"), ("ValueError", "bad", "", "clip_failed"),
+])
+def test_errors_become_something_to_do(name, message, stage, code):
+    assert activity.diagnose(name, message, stage) == code
+    level, source, text, help_text, action = activity.PROBLEMS[code]
+    assert name not in text + help_text and help_text.endswith(".") and action
+    assert activity.help_for("failed_retryable", name, message)["text"]
+
+
+def test_ffmpeg_reason_reaches_the_diagnosis(tmp_path):
+    error = MediaError("Command failed")
+    error.__cause__ = subprocess.CalledProcessError(1, ["ffmpeg"], stderr=b"av_interleaved: No space left on device")
+    assert activity.problem(error, "vision", tmp_path) == "disk_full"
+    assert activity.problem(error, "vision", tmp_path / "gone.mp4") == "source_missing"

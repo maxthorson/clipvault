@@ -23,13 +23,13 @@ FAMILIES = {
 ALIASES = {
     "cs2": "Counter-Strike 2", "counter strike 2": "Counter-Strike 2", "csgo": "Counter-Strike Global Offensive",
     "ow2": "Overwatch 2", "minecraft for windows": "Minecraft", "minecraft java edition": "Minecraft",
-    "minecraft bedrock edition": "Minecraft", "gta v": "GTA V", "no man s sky": "No Man's Sky", "no mans sky": "No Man's Sky",
+    "minecraft bedrock edition": "Minecraft", "minecraft windows 10 edition": "Minecraft", "gta v": "GTA V", "no man s sky": "No Man's Sky", "no mans sky": "No Man's Sky",
     "pubg": "PUBG", "dota 2": "Dota 2", "league of legends": "League of Legends",
     "call of duty": "Call of Duty", "dayz": "DayZ", "iracing": "iRacing", "peak": "PEAK",
     "meccha chameleon": "MECCHA CHAMELEON",
 }
 IGNORED = {"moments desktopmodegamename", "java", "javaw", "desktop", "desktopcapture", "desktop capture", "unknown", "game", "none",
-           "n a", "replay", "screen recording", "video", "capture", "clip", "clips", "recording", "unidentified"}
+           "n a", "replay", "base profile", "screen recording", "video", "capture", "clip", "clips", "recording", "unidentified"}
 
 
 def key(name):
@@ -142,12 +142,29 @@ def settled(payload):
     return payload.get("source") == "recorder + layout" and same(payload.get("game"), payload.get("layout"))
 
 
+def written(filename, recording):
+    """The game named by the file or its folder, and what is known about it."""
+    source = recording.get("media", {}).get("source")
+    if source is None:
+        return canonical(game_from_filename(filename)), {}
+    return canonical(source.get("game")), source
+
+
+def label_key(filename, recording):
+    """Marks a cached result when the recorder now says more than the old name rule."""
+    hint, source = written(filename, recording)
+    if hint == canonical(game_from_filename(filename)) and not (hint and source.get("detected")):
+        return ""
+    return f":label={key(hint)}"
+
+
 def identify(filename, recording, frames, vision, check_cancel=lambda: None, previous=None):
     """Combine independent evidence. The filename is written by the recorder, so
     those two agreeing counts as one label. Pass an earlier result for the same
     footage and vision model as previous to avoid asking the model again."""
     recorded = canonical(recording.get("game"))
-    hint = canonical(game_from_filename(filename))
+    hint, origin = written(filename, recording)
+    named = origin.get("game_evidence") or "filename"
     layout = visual_vote(frames)
     label = recorded or hint
 
@@ -156,13 +173,13 @@ def identify(filename, recording, frames, vision, check_cancel=lambda: None, pre
 
     agreeing = next((name for name in (recorded, hint) if same(name, layout)), "")
     if agreeing:
-        return result(agreeing, ("recorder" if agreeing == recorded else "filename") + " + layout")
+        return result(agreeing, ("recorder" if agreeing == recorded else named) + " + layout")
     if layout and not label:
         return result(layout, "layout")
     if recorded and not layout and (recorded == hint or not hint):
         return result(recorded, "recorder")
     if hint and not recorded and not layout and (_reference(hint) or family(hint) != "general"):
-        return result(hint, "filename")
+        return result(hint, named)
     if not label and previous and previous.get("source") in {"vision", "unresolved"}:
         return result(previous["game"], previous["source"])
     votes = Counter()
@@ -175,6 +192,8 @@ def identify(filename, recording, frames, vision, check_cancel=lambda: None, pre
         title = canonical(vision.analyze(subset, IDENTIFY).game)
         if not title:
             continue
+        if origin.get("guessed") and key(title).replace(" ", "") == key(hint).replace(" ", ""):
+            hint = title  # The picture shows where the spaces belong.
         title = next((name for name in (recorded, hint, layout) if same(title, name) or same(name, title)), title)
         votes[title] += 1
         if votes[title] >= 2 or (not disputed and title in {recorded, hint}):
@@ -191,11 +210,11 @@ def identify(filename, recording, frames, vision, check_cancel=lambda: None, pre
         # model knows this one and still prefers another. Neither name is safe.
         if _reference(label):
             return result("Unknown", "conflict")
-        return result(label, "recorder" if recorded else "filename")
+        return result(label, "recorder" if recorded else named)
     if winner in {recorded, hint} - {""} or votes[winner] >= 2:
         return result(winner, "vision")
-    if recorded or (hint and family(hint) != "general"):
-        return result(recorded or hint, "recorder" if recorded else "filename")
+    if recorded or (hint and (family(hint) != "general" or origin.get("detected"))):
+        return result(recorded or hint, "recorder" if recorded else named)
     return result("Unknown", "unresolved")
 
 
