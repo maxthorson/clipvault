@@ -25,7 +25,7 @@ from clipvault.taxonomy import TaxonomyEngine
 
 SYSTEM_IDENTITY = ProviderIdentity("clipvault", "pipeline")
 VISION_CHUNK_SIZE = 6
-SYNTHESIS_VERSION = "synthesis-v5-context"
+SYNTHESIS_VERSION = "synthesis-v6-titles"
 
 
 class IndexingCancelled(Exception):

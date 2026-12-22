@@ -148,6 +148,13 @@ def filtered(storage, query, limit):
     remaining = set(text.split()) - FILLER
     matches = []
     for key, title, r in rows:
+        if normalize(r.get("title", "")) == normalize(query):
+            # A pasted card title always finds its clip, even if its place and
+            # its events were recorded a few seconds apart.
+            first = next((e for e in r["events"] if e["type"] in events and e["source"] != "kill feed"), None)
+            matches.append((key, r["recorded_at"], first["start"] if first else None,
+                            first["title"] if first else "", True))
+            continue
         if tech and not _matches_media(r.get("media", {}), tech):
             continue
         if context and context not in [r.get("setting"), *r.get("modes", [])]:
@@ -196,17 +203,16 @@ def filtered(storage, query, limit):
             if not part:
                 continue
             start, label = part["start"], part["channel"]
-        exact = normalize(r.get("title", "")) == normalize(query)
-        matches.append((key, recorded, start, label, exact))
+        matches.append((key, recorded, start, label, False))
     matches.sort(key=lambda m: (m[4], m[1]), reverse=True)
     output = []
     for offset in range(0, len(matches), 100):
         batch = matches[offset:offset+100]
         data = {c["id"]: c for c in storage.clips_by_ids([m[0] for m in batch])}
-        for key, _, start, label, _ in batch:
+        for key, _, start, label, exact in batch:
             clip = data[key]
             tokens = set(normalize(" ".join(clip[k] for k in ("summary", "transcript", "filename", "tags"))).split())
-            if remaining - tokens:
+            if remaining - tokens and not exact:
                 continue
             output.append(dict(clip, matched_by=["highlight" if label else "metadata"],
                                matched_speech=bool(channel), match_start=start,
