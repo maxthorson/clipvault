@@ -79,8 +79,13 @@ can remove them. The packaged configuration omits those optional dependencies.
 
 - Keep timestamp provenance. Recorder time takes precedence over a matching
   filename and then container creation time. Recording and match time can differ.
-  Preserve original names on export. Prefer a supported highlight for the display
-  title, then known game, location or capture time.
+  Preserve original names on export.
+- `titles.py` writes the display title from events and stored facts. It says what
+  the player did, where and how it ended, then falls back to a place, mode, day or
+  capture time. An Ace or Clutch without a proven owner stays neutral. "Round"
+  needs live round evidence, since one banner also closes a match. Speech is never
+  used. A trial of spoken lines as titles picked misheard and private remarks too
+  often. Titles aim for 45 characters. The card adds the map when a title omits it.
 - Preserve every available original audio stream. Game, Chat and Mic labels
   depend on the recording. Mixed audio cannot recover separately recorded
   channels. Test independent mute, transcript timing, quoted channel searches,
