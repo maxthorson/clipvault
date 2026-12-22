@@ -8,17 +8,13 @@ struct ClipDetailView: View {
     let backTitle: String
     let close: () -> Void
     @Environment(\.vaultAccent) private var accent
-    @State private var player = AVPlayer()
+    @State private var playback = Playback()
+    @State private var fullScreen = FullScreenPlayer()
+    @AppStorage("playerVolume") private var volume = 1.0
     @State private var mutedTracks: Set<Int> = []
     @State private var audioIDs: [CMPersistentTrackID] = []
     @State private var audioWarning = ""
     @State private var showingDetails = false
-    @State private var currentTime = 0.0
-    @State private var isPlaying = false
-    @State private var isLoaded = false
-    @State private var readingTranscript = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var timeObserver: Any?
     @State private var playerLoadTask: Task<Void, Never>?
 
     var body: some View {
@@ -34,7 +30,13 @@ struct ClipDetailView: View {
             }
         }
         .background(VaultSurface.page)
-        .onDisappear { stopObservingPlayer() }
+        .background { PlayerKeys(fullScreen: fullScreen, press: press).accessibilityHidden(true) }
+        .onChange(of: volume, initial: true) { _, volume in playback.volume = Float(volume) }
+        .onDisappear {
+            playerLoadTask?.cancel()
+            fullScreen.close()
+            playback.unload()
+        }
     }
 
     private func playerColumn(_ clip: ClipRecord) -> some View {
@@ -60,16 +62,26 @@ struct ClipDetailView: View {
                     Text(subtitle(clip)).font(.callout).foregroundStyle(.secondary)
                 }
 
-                NativePlayerView(player: player)
+                PlayerSurface(player: playback.player)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(.black)
                     .overlay {
-                        if !isLoaded { ClipThumbnail(path: clip.thumbnailPath).allowsHitTesting(false) }
+                        if !playback.isReady { ClipThumbnail(path: clip.thumbnailPath) }
+                    }
+                    .overlay {
+                        if !playback.failure.isEmpty {
+                            Label(playback.failure, systemImage: "exclamationmark.triangle")
+                                .padding(16)
+                                .background(VaultSurface.raised, in: RoundedRectangle(cornerRadius: 10))
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: VaultMetrics.cornerRadius, style: .continuous))
-                    .accessibilityLabel("Video player for \(clip.displayTitle)")
+                    .contentShape(Rectangle())
+                    .onTapGesture { playback.toggle() }
+                    .accessibilityElement()
+                    .accessibilityLabel("Video of \(clip.displayTitle)")
 
-                timeline(clip)
+                PlayerControls(playback: playback, clip: clip, volume: $volume) { fullScreen.toggle(playback.player) }
                 moments(clip)
                 audioControls(clip)
 
@@ -87,40 +99,17 @@ struct ClipDetailView: View {
         return [clip.game, clip.mapLabel, date].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func timeline(_ clip: ClipRecord) -> some View {
-        VStack(spacing: 8) {
-            ScrubStrip(moments: clip.moments, duration: clip.duration, currentTime: currentTime, scrub: scrub)
-                .frame(height: 52)
-            HStack(spacing: 4) {
-                Text(formatTime(currentTime)).frame(width: 64, alignment: .leading)
-                Spacer()
-                transport("backward.end.fill", "Previous moment", "⌘←", .leftArrow, .command) { jump(-1, in: clip) }
-                    .disabled(clip.moments.isEmpty)
-                transport(isPlaying ? "pause.fill" : "play.fill", isPlaying ? "Pause" : "Play", "Space", .space, []) {
-                    isPlaying ? player.pause() : player.play()
-                }
-                transport("forward.end.fill", "Next moment", "⌘→", .rightArrow, .command) { jump(1, in: clip) }
-                    .disabled(clip.moments.isEmpty)
-                Spacer()
-                Text(formatTime(clip.duration)).frame(width: 64, alignment: .trailing)
-            }
-            .font(.callout.monospacedDigit())
-            .foregroundStyle(.secondary)
+    private func press(_ key: PlayerKeys.Key) {
+        let starts = model.selectedClip.map(PlayerControls.starts) ?? []
+        switch key {
+        case .toggle: playback.toggle()
+        case .back: playback.skip(-5)
+        case .forward: playback.skip(5)
+        case .previous: playback.seek(to: Playback.neighbor(of: playback.now, in: starts, forward: false) ?? 0, thenPlay: true)
+        case .next:
+            if let next = Playback.neighbor(of: playback.now, in: starts, forward: true) { playback.seek(to: next, thenPlay: true) }
+        case .fullScreen: fullScreen.toggle(playback.player)
         }
-    }
-
-    private func transport(
-        _ symbol: String, _ label: String, _ hint: String, _ key: KeyEquivalent,
-        _ modifiers: EventModifiers, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.title3).frame(width: 40, height: 32).contentShape(Rectangle())
-        }
-        .buttonStyle(VaultCardButtonStyle())
-        .foregroundStyle(.primary)
-        .keyboardShortcut(key, modifiers: modifiers)
-        .help("\(label) (\(hint))")
-        .accessibilityLabel(label)
     }
 
     @ViewBuilder private func moments(_ clip: ClipRecord) -> some View {
@@ -133,9 +122,7 @@ struct ClipDetailView: View {
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: 8)], spacing: 8) {
                 ForEach(clip.moments) { moment in
-                    MomentChip(moment: moment, active: currentTime >= moment.start && currentTime < moment.end) {
-                        seek(max(0, moment.start - 1.5))
-                    }
+                    MomentChip(moment: moment, playback: playback)
                 }
             }
         }
@@ -155,18 +142,7 @@ struct ClipDetailView: View {
         .background(VaultSurface.raised)
     }
 
-    private func jump(_ direction: Int, in clip: ClipRecord) {
-        let starts = clip.moments.map { max(0, $0.start - 1.5) }.sorted()
-        let target = direction > 0 ? starts.first { $0 > currentTime + 0.25 } : starts.last { $0 < currentTime - 1 }
-        if let target { seek(target) } else if direction < 0 { seek(0) }
-    }
-
-    /// Move without changing whether the clip is playing.
-    private func scrub(_ seconds: Double) {
-        currentTime = seconds
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
-                    toleranceBefore: CMTime(value: 1, timescale: 20), toleranceAfter: CMTime(value: 1, timescale: 20))
-    }
+    private func seek(_ seconds: Double) { playback.seek(to: seconds, thenPlay: true) }
 
     private func detailsColumn(_ clip: ClipRecord) -> some View {
         ScrollView {
@@ -234,22 +210,18 @@ struct ClipDetailView: View {
                 .padding(.horizontal, 16).padding(.bottom, 12)
             }
 
-            ScrollViewReader { scroller in
             ScrollView {
-                if !clip.transcriptSegments.isEmpty {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(clip.transcriptSegments.enumerated()), id: \.element.id) { index, segment in
-                            TranscriptRow(
-                                segment: segment,
-                                showsChannel: index == 0 || clip.transcriptSegments[index - 1].channel != segment.channel,
-                                active: currentTime >= segment.start && currentTime < segment.end,
-                                seek: { seek(segment.start) }
-                            )
-                            .id(segment.id)
-                        }
+                if clip.transcriptSegments.isEmpty && clip.transcript.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "captions.bubble")
+                            .font(.largeTitle.weight(.light))
+                            .foregroundStyle(.secondary)
+                        Text("No speech detected").font(.headline)
+                        Text("No timed speech was found in the indexed audio.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 8).padding(.bottom, 16)
-                } else if !clip.transcript.isEmpty {
+                    .frame(maxWidth: .infinity, minHeight: 300)
+                } else if clip.transcriptSegments.isEmpty {
                     Text(clip.transcript)
                         .font(.body)
                         .lineSpacing(5)
@@ -257,25 +229,8 @@ struct ClipDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(20)
                 } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: "captions.bubble")
-                            .font(.system(size: 28, weight: .light))
-                            .foregroundStyle(.secondary)
-                        Text("No speech detected").font(.headline)
-                        Text("No timed speech was found in the indexed audio.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 300)
+                    TranscriptList(segments: clip.transcriptSegments, playback: playback)
                 }
-            }
-            // Follow playback, but never pull the page away from someone reading it.
-            .onHover { readingTranscript = $0 }
-            .onChange(of: clip.transcriptSegments.last { $0.start <= currentTime }?.id) { _, line in
-                guard let line, !readingTranscript else { return }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
-                    scroller.scrollTo(line, anchor: .center)
-                }
-            }
             }
         }
     }
@@ -288,7 +243,7 @@ struct ClipDetailView: View {
                     let muted = mutedTracks.contains(index)
                     Button {
                         if muted { mutedTracks.remove(index) } else { mutedTracks.insert(index) }
-                        player.currentItem?.audioMix = LayeredAudioPlayerItem.mix(ids: audioIDs, muted: mutedTracks)
+                        playback.player.currentItem?.audioMix = LayeredAudioPlayerItem.mix(ids: audioIDs, muted: mutedTracks)
                     } label: {
                         Label(label, systemImage: muted ? "speaker.slash" : "speaker.wave.2.fill")
                     }
@@ -308,14 +263,14 @@ struct ClipDetailView: View {
     }
 
     private func loadPlayer(for clip: ClipRecord) {
-        stopObservingPlayer()
-        guard !clip.filepath.isEmpty else { return }
-
-        let url = URL(fileURLWithPath: clip.filepath)
-        isLoaded = false
+        playerLoadTask?.cancel()
+        playback.prepare(length: clip.duration, start: clip.matchStart.map { max(0, $0 - 1.5) } ?? 0,
+                         playing: clip.matchStart != nil)
         mutedTracks = []
         audioIDs = []
         audioWarning = ""
+        guard !clip.filepath.isEmpty else { return }
+        let url = URL(fileURLWithPath: clip.filepath)
         playerLoadTask = Task { @MainActor in
             let item: AVPlayerItem
             do {
@@ -331,35 +286,8 @@ struct ClipDetailView: View {
                 item = AVPlayerItem(url: url)
             }
             guard !Task.isCancelled else { return }
-
-            player.replaceCurrentItem(with: item)
-            isLoaded = true
-            if let start = clip.matchStart {
-                seek(max(0, start - 1.5))
-            }
-            let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
-            timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
-                currentTime = time.seconds.isFinite ? time.seconds : 0
-                isPlaying = player.timeControlStatus != .paused
-            }
+            playback.load(item)
         }
-    }
-
-    private func stopObservingPlayer() {
-        playerLoadTask?.cancel()
-        playerLoadTask = nil
-        player.pause()
-        if let timeObserver {
-            player.removeTimeObserver(timeObserver)
-            self.timeObserver = nil
-        }
-    }
-
-    private func seek(_ seconds: Double) {
-        let time = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
-        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
-        currentTime = max(0, seconds)
-        player.play()
     }
 
     private func reveal(_ clip: ClipRecord) {
@@ -427,57 +355,133 @@ enum LayeredAudioPlayerItem {
     }
 }
 
-private struct NativePlayerView: NSViewRepresentable {
-    let player: AVPlayer
+/// The timeline and buttons under the video. Only this redraws as time passes.
+private struct PlayerControls: View {
+    let playback: Playback
+    let clip: ClipRecord
+    @Binding var volume: Double
+    let showFullScreen: () -> Void
 
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
-        view.player = player
-        view.controlsStyle = .floating
-        view.videoGravity = .resizeAspect
-        view.showsFullScreenToggleButton = true
-        return view
+    static func starts(_ clip: ClipRecord) -> [Double] { clip.moments.map { max(0, $0.start - 1.5) } }
+    private var length: Double { playback.duration > 0 ? playback.duration : clip.duration }
+
+    var body: some View {
+        let starts = Self.starts(clip)
+        let next = Playback.neighbor(of: playback.time, in: starts, forward: true)
+        VStack(spacing: 8) {
+            ScrubStrip(moments: clip.moments, length: length, playback: playback).frame(height: 52)
+            HStack(spacing: 0) {
+                Text("\(formatTime(playback.time)) / \(formatTime(length))")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityHidden(true)
+
+                HStack(spacing: 4) {
+                    button("backward.end.fill", "Previous moment", "⌘←") {
+                        playback.seek(to: Playback.neighbor(of: playback.now, in: starts, forward: false) ?? 0, thenPlay: true)
+                    }
+                    button(playback.isPlaying ? "pause.fill" : "play.fill", playback.isPlaying ? "Pause" : "Play", "Space",
+                           action: playback.toggle)
+                    button("forward.end.fill", "Next moment", "⌘→") {
+                        if let next = Playback.neighbor(of: playback.now, in: starts, forward: true) {
+                            playback.seek(to: next, thenPlay: true)
+                        }
+                    }
+                    .disabled(next == nil)
+                    .opacity(next == nil ? 0.35 : 1)
+                }
+
+                HStack(spacing: 6) {
+                    Image(systemName: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Slider(value: $volume, in: 0...1).controlSize(.mini).frame(width: 84)
+                        .accessibilityLabel("Volume").help("Volume")
+                    button("arrow.up.left.and.arrow.down.right", "Full screen", "F", action: showFullScreen)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
     }
 
-    func updateNSView(_ view: AVPlayerView, context: Context) {
-        if view.player !== player { view.player = player }
+    private func button(_ symbol: String, _ label: String, _ hint: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3).frame(width: 44, height: 36).contentShape(Rectangle())
+        }
+        .buttonStyle(VaultCardButtonStyle())
+        .foregroundStyle(.primary)
+        .help("\(label) (\(hint))")
+        .accessibilityLabel(label)
     }
 }
 
 /// The clip's moment strip as its timeline. Press or drag anywhere to move.
 private struct ScrubStrip: View {
     let moments: [ClipMoment]
-    let duration: Double
-    let currentTime: Double
-    let scrub: (Double) -> Void
+    let length: Double
+    let playback: Playback
 
     var body: some View {
         GeometryReader { proxy in
-            let progress = duration > 0 ? min(max(currentTime / duration, 0), 1) : 0
-            MomentStrip(moments: moments, duration: duration, barWidth: 4, gap: 4)
+            MomentStrip(moments: moments, duration: length, barWidth: 4, gap: 4)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(VaultSurface.ink).frame(width: 2)
-                        .offset(x: progress * (proxy.size.width - 2))
+                    // Follows the video frame by frame, and rests when it does.
+                    TimelineView(.animation(paused: !playback.isPlaying || playback.isScrubbing)) { _ in
+                        let progress = length > 0 ? min(max(playback.now / length, 0), 1) : 0
+                        Capsule().fill(VaultSurface.ink).frame(width: 3)
+                            .offset(x: progress * (proxy.size.width - 3))
+                    }
                 }
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                    guard duration > 0, proxy.size.width > 0 else { return }
-                    scrub(min(max(drag.location.x / proxy.size.width, 0), 1) * duration)
-                })
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        guard length > 0, proxy.size.width > 0 else { return }
+                        playback.scrub(to: min(max(drag.location.x / proxy.size.width, 0), 1) * length)
+                    }
+                    .onEnded { _ in playback.endScrub() })
         }
         .accessibilityElement()
         .accessibilityLabel("Timeline")
-        .accessibilityValue("\(formatTime(currentTime)) of \(formatTime(duration))")
-        .accessibilityAdjustableAction { direction in
-            scrub(min(max(currentTime + (direction == .increment ? 5 : -5), 0), duration))
+        .accessibilityValue("\(formatTime(playback.time)) of \(formatTime(length))")
+        .accessibilityAdjustableAction { direction in playback.skip(direction == .increment ? 5 : -5) }
+    }
+}
+
+private struct TranscriptList: View {
+    let segments: [TranscriptSegment]
+    let playback: Playback
+    @State private var reading = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollViewReader { scroller in
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(segments.enumerated()), id: \.element.id) { index, segment in
+                    TranscriptRow(
+                        segment: segment,
+                        showsChannel: index == 0 || segments[index - 1].channel != segment.channel,
+                        active: playback.time >= segment.start && playback.time < segment.end,
+                        seek: { playback.seek(to: segment.start, thenPlay: true) }
+                    )
+                    .id(segment.id)
+                }
+            }
+            .padding(.horizontal, 8).padding(.bottom, 16)
+            // Follow playback, but never pull the page away from someone reading it.
+            .onHover { reading = $0 }
+            .onChange(of: segments.last { $0.start <= playback.time }?.id) { _, line in
+                guard let line, !reading else { return }
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
+                    scroller.scrollTo(line, anchor: .center)
+                }
+            }
         }
     }
 }
 
 private struct MomentChip: View {
     let moment: ClipMoment
-    let active: Bool
-    let play: () -> Void
+    let playback: Playback
     @Environment(\.vaultAccent) private var accent
     @State private var hovering = false
 
@@ -487,7 +491,8 @@ private struct MomentChip: View {
     }
 
     var body: some View {
-        Button(action: play) {
+        let active = playback.time >= moment.start && playback.time < moment.end
+        Button { playback.seek(to: max(0, moment.start - 1.5), thenPlay: true) } label: {
             HStack(spacing: 10) {
                 Capsule().fill(color).frame(width: 4, height: 20)
                 Text(moment.title).fontWeight(.medium).lineLimit(1)

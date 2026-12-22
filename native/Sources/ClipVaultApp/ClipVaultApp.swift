@@ -75,6 +75,8 @@ struct ContentView: View {
             .background(VaultSurface.page)
             // The page stays underneath so closing a clip returns to the same spot.
             .opacity(model.selectedClip == nil ? 1 : 0)
+            // Disabling the page also takes the cursor out of its search field.
+            .disabled(model.selectedClip != nil)
             .allowsHitTesting(model.selectedClip == nil)
             .accessibilityHidden(model.selectedClip != nil)
             .overlay {
