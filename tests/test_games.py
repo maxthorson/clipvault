@@ -41,7 +41,7 @@ def test_local_pov_needs_medal_and_new_persistent_row():
     ("Another arena", "You were killed by rival", "Died"),
 ])
 def test_player_awards(game, line, title):
-    facts = details(game, capture(line, line))
+    facts = details(game, capture("", line, line))
     assert facts["title"] == title
     assert facts["events"][0]["scope"] == "player"
 
@@ -59,12 +59,12 @@ def test_adaptive_award_and_map_require_ocr():
     part = ClipEvidence(notable=["kill|You vanquished rival"], locations=["New Harbor"],
                         onscreen_text=["You vanquished rival", "New Harbor"])
     frame = part.onscreen_text
-    assert details("New game", capture(frame, frame), segments=[part])["title"] == "Kill on New Harbor"
-    assert details("New game", capture(frame, []), segments=[part])["title"] == "New game"
+    assert details("New game", capture("", frame, frame), segments=[part])["title"] == "Kill on New Harbor"
+    assert details("New game", capture("", frame, []), segments=[part])["title"] == "New game"
     assert details("New game", capture([], []), segments=[part])["events"] == []
     part.notable = ["kill|You were killed"]
     part.onscreen_text = ["You were killed"]
-    assert details("New game", capture("You were killed", "You were killed"), segments=[part])["title"] == "Died"
+    assert details("New game", capture("", "You were killed", "You were killed"), segments=[part])["title"] == "Died"
 
 
 def test_replay_and_spectating_never_credit_personal_awards():
@@ -80,7 +80,7 @@ def test_announcement_ownership_and_search(tmp_path, award):
         f = tmp_path / f"game{i}.mp4"
         f.write_bytes(bytes([i]))
         clip, job, _ = db.discover_clip(f, fingerprint_file(f))
-        frames = capture(banner, banner, award.upper(), award.upper())
+        frames = capture("", banner, banner, award.upper(), award.upper())
         segment = ClipEvidence(onscreen_text=[award], notable=[f"{award}|{award}"])
         result = hud.analyze(frames, "Rainbow Six Siege", segments=[segment])
         db.complete_clip(clip, hud.describe({}, "Rainbow Six Siege", {}, result, 10), [])
