@@ -105,6 +105,11 @@ can remove them. The packaged configuration omits those optional dependencies.
 - Keep timestamp provenance. Recorder time takes precedence over a matching
   filename and then container creation time. Recording and match time can differ.
   Preserve original names on export.
+- `recorders.py` recognizes other capture apps from tags, names and folders. Read
+  [recorder support](RECORDERS.md) before changing a pattern. SteelSeries tags
+  always win and those results must stay identical. The player opens clips through
+  `PlaybackSource.swift`, which asks the engine (`getPlayback`) for a lossless local
+  copy when macOS cannot open the original. Export never uses that copy.
 - `titles.py` writes the display title from events and stored facts. It says what
   the player did, where and how it ended, then falls back to a place, mode, day or
   capture time. An Ace or Clutch without a proven owner stays neutral. "Round"
