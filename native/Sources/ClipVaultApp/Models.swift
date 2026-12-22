@@ -86,7 +86,7 @@ struct ClipRecord: Identifiable, Hashable {
             .compactMap(TranscriptSegment.init)
         // Lists carry raw events. Only the detail response renames them.
         moments = (value["moments"] as? [[String: Any]] ?? value["events"] as? [[String: Any]] ?? [])
-            .compactMap(ClipMoment.init)
+            .enumerated().compactMap { ClipMoment($1, index: $0) }
         notable = (value["notable"] as? String ?? "")
             .split(separator: "|")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -217,7 +217,8 @@ struct ClipMoment: Identifiable, Hashable {
     let kind: String
     let scope: String
 
-    init?(_ value: [String: Any]) {
+    /// Two kills can share one start, so the position in the clip tells them apart.
+    init?(_ value: [String: Any], index: Int = 0) {
         guard let start = (value["start"] as? NSNumber)?.doubleValue,
               let end = (value["end"] as? NSNumber)?.doubleValue,
               let title = value["title"] as? String,
@@ -228,7 +229,7 @@ struct ClipMoment: Identifiable, Hashable {
         self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         kind = value["kind"] as? String ?? "visual"
         scope = value["scope"] as? String ?? ""
-        id = "\(kind)-\(start)-\(end)-\(self.title)"
+        id = "\(index)-\(kind)-\(start)-\(end)-\(self.title)"
     }
 }
 

@@ -96,6 +96,8 @@ can remove them. The packaged configuration omits those optional dependencies.
   answers, player names or paths to `Logbook.add` or a provider's `on_event`.
   Exception text is redacted against the clip's stored evidence. Text from a stage
   that failed before saving can only be caught by its quotation marks.
+- The activity view shows a map only from a catalog, an island code or the recorder.
+  A heading read in any other game is free text, so its rows and titles leave it out.
 - `activity.PROBLEMS` maps each failure to a sentence and an action. Add new
   failures there. Say what the person can do and leave exception names in detail.
 - A build from before schema 5 refuses a migrated library. Back up before upgrading.

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from clipvault import organize
+from clipvault import hud, organize
 from clipvault.domain import JobState
 from clipvault.server import Backend, fake_provider_factory
 from clipvault.storage import Storage
@@ -331,3 +331,34 @@ def test_moments_must_be_yours():
     assert not moments(*(event("kill", t) for t in (1, 6, 11.5)))
     assert not moments(*(event("kill", t, scope="match") for t in (1, 2, 3)))
     assert organize.rules("Unknown", [None, "x", {}]) == set() == organize.rules("", None)
+
+
+def described(game, samples, name=""):
+    """Facts as the screen reader publishes them, from what each half second showed."""
+    rows = [{"time": i/2, "text": [], **sample} for i, sample in enumerate(samples)]
+    facts = hud.corroborate(dict(hud.analyze(rows, game), raw=hud.pack(rows)), [], 3)
+    return hud.describe({}, game, {"map": name} if name else {}, facts, len(rows) / 2)["highlights"]
+
+
+def lines(*texts, hold=4):
+    return [{"text": [text] if text else []} for text in texts for _ in range(hold)]
+
+
+@pytest.mark.parametrize("game,banner,title,won", [
+    ("Valorant", "VICTORY", "Match victory", True), ("Valorant", "WON", "Round won", False),
+    ("Valorant", "DEFEAT", "Match defeat", False), ("Valorant", "LOST", "Round lost", False),
+    ("Fortnite", "VICTORY ROYALE", "Victory Royale", True), ("Overwatch", "VICTORY", "Victory", True),
+    ("Marvel Rivals", "DEFEAT", "Defeat", False)])
+def test_results_read_on_screen_fill_the_wins_folder(game, banner, title, won):
+    events = described(game, lines("", "", banner, "", ""))["events"]
+    assert [e["title"] for e in events] == [title]
+    assert ("moment:wins" in organize.rules(game, events)) is won
+
+
+def test_kills_at_the_same_time_count_one_by_one():
+    one, two = "you eliminated RIVALONE", "you eliminated SOMEBODY"
+    both = described("Fortnite", [{}, {}, {"text": [one, two]}, {"text": [one, two]}, *lines("", ""), *lines(
+        "you eliminated THIRDFOE", hold=2), {}, {}])["events"]
+    assert [(e["type"], e["start"]) for e in both] == [("kill", 1.0), ("kill", 1.0), ("kill", 6.0)]
+    assert "moment:multikills" in organize.rules("Fortnite", both)
+    assert "moment:multikills" not in organize.rules("Fortnite", both[1:])

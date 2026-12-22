@@ -58,3 +58,13 @@ private func moment(_ kind: String, _ scope: String = "player") throws -> ClipMo
     #expect(entry.copyText.hasSuffix("[warning] Models: Slow answer. (×3)\n    12 s\n    300 tokens"))
     #expect(LogEntry(["id": 6, "message": ""]) == nil)
 }
+
+@Test func twoKillsAtOneTimeStayTwoMoments() throws {
+    let kill: [String: Any] = ["type": "kill", "kind": "kill", "title": "Kill", "scope": "player", "start": 34.0, "end": 36.0]
+    let win: [String: Any] = ["type": "victory", "kind": "victory", "title": "Match victory", "result": "match",
+                              "level": "match", "scope": "match", "start": 40.0, "end": 42.0]
+    let clip = try #require(ClipRecord(["id": 1, "filename": "a.mp4", "events": [kill, kill, win]]))
+    #expect(Set(clip.moments.map(\.id)).count == 3 && clip.playerKills == 2)
+    #expect(clip.momentSummary == "Kill ×2, Match victory")
+    #expect(clip.moments.last.map(EventStyle.init) == .win)
+}

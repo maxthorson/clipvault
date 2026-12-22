@@ -295,3 +295,59 @@ def test_ffmpeg_reason_reaches_the_diagnosis(tmp_path):
     error.__cause__ = subprocess.CalledProcessError(1, ["ffmpeg"], stderr=b"av_interleaved: No space left on device")
     assert activity.problem(error, "vision", tmp_path) == "disk_full"
     assert activity.problem(error, "vision", tmp_path / "gone.mp4") == "source_missing"
+
+
+def play(monkeypatch, game, rows):
+    """Let the real rules read these on-screen lines, half a second each."""
+    samples = [{"time": i/2, "text": [], **row} for i, row in enumerate(rows)]
+    monkeypatch.setattr("clipvault.pipeline.games.identify", lambda *args, **kwargs: {
+        "game": game, "family": "shooter", "source": "recorder", "layout": ""})
+    monkeypatch.setattr(hud, "scan", lambda *args, **kwargs: dict(hud.analyze(samples, game), raw=hud.pack(samples)))
+
+
+def say(*texts, hold=4):
+    return [{"text": [text] if isinstance(text, str) else text} for text in texts for _ in range(hold)]
+
+
+def test_match_wins_and_kills_at_one_time_are_counted(backend, monkeypatch):
+    play(monkeypatch, "Fortnite", say("", ["you eliminated RIVALONE", "you eliminated SOMEBODY"], "", "", "VICTORY ROYALE", ""))
+    _, clip_id, job_id = queue(backend)
+    backend.dispatch("processQueueNow", {})
+    result = backend.dispatch("getJobActivity", {"jobId": job_id})
+    found = {row["label"]: row["value"] for row in result["found"]}
+    assert (found["Moments"], found["Match"]) == ("2 kills", "victory royale")
+    assert result["job"]["moment_count"] == 3 and stages(result)["hud"]["note"] == "3 moments"
+    assert result["job"]["title"] == "Victory Royale with 2 kills in Fortnite"
+    assert "3 moments" in result["logs"][0]["message"]
+
+    play(monkeypatch, "Valorant", say("", "WON", "", "", "", "", "VICTORY", ""))
+    _, _, other = queue(backend, "other.mp4", b"other")
+    backend.dispatch("processQueueNow", {})
+    found = {row["label"]: row["value"] for row in backend.dispatch("getJobActivity", {"jobId": other})["found"]}
+    assert found["Match"] == "round won, match victory"
+
+
+@pytest.mark.parametrize("game", ["Fortnite", "Overwatch", "Marvel Rivals", "Valorant", "Minecraft", "Example Arena"])
+def test_no_name_read_on_screen_reaches_activity_logs_or_folders(backend, monkeypatch, game):
+    names = ("RIVALONE", "SOMEBODY", "THIRDFOE")
+    lines = [["you eliminated RIVALONE", "ELIMINATED SOMEBODY", "map THIRDFOE"], ["eliminated by SOMEBODY", "map THIRDFOE"],
+             ["RIVALONE: nice one", "spectating THIRDFOE"], ["VICTORY", "SOMEBODY WAS SLAIN BY RIVALONE"]]
+    play(monkeypatch, game, say("", *(text for line in lines for text in (line, "")))
+         + [{"text": ["killed by"], "cause": ["RIVALONE"], "award": {"names": ["SOMEBODY"], "rows": ["THIRDFOE"]}}] * 4)
+    for name in ("a.mp4", "b.mp4", "c.mp4"):
+        queue(backend, name, name.encode())
+    backend.dispatch("processQueueNow", {})
+    backend.dispatch("generateFolders", {})
+    shown = [backend.dispatch(method, {}) for method in ("listFolders", "listLogs")]
+    activities = [backend.dispatch("getJobActivity", {"jobId": job["id"]}) for job in backend.dispatch("listJobs", {})]
+    assert all(row["job"]["moment_count"] and row["job"]["title"] for row in activities)
+    with backend.storage.connect() as db:
+        stored = [tuple(row) for table in ("runs", "logs", "folders") for row in db.execute(f"SELECT * FROM {table}")]
+    said = json.dumps([shown, activities, stored]).casefold()
+    assert [name for name in names if name.casefold() in said] == []
+
+
+def test_the_map_of_a_catalog_game_is_shown(backend):
+    assert activity._map("Valorant", {"map_name": "Lotus", "map_source": "HUD"}) == "Lotus"
+    assert activity._map("Fortnite", {"map_name": "Pillars", "map_source": "island code"}) == "Pillars"
+    assert activity._map("Example Arena", {"map_name": "Somebody", "map_source": "HUD"}) == ""

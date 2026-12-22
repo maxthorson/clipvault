@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import median
 
-from clipvault import logbook
+from clipvault import logbook, places
 from clipvault.domain import JobState
 from clipvault.model_downloads import DEFAULT_MODELS
 
@@ -281,9 +281,18 @@ def _moment_count(events):
     return sum(event.get("kind", event.get("type")) != "buy phase" for event in events or ())
 
 
+def _map(game, facts):
+    """A map heading in a game without a catalog is free text from the screen."""
+    name = facts.get("map_name") or ""
+    known = facts.get("map_source") != "HUD" or name in places.MAPS.get(str(game).casefold(), ())
+    return name if known else ""
+
+
 @functools.lru_cache(4096)
-def _headline(facts):
-    title, events = json.loads(facts or "[null,null]")
+def _headline(game, facts):
+    title, events, name, source = json.loads(facts or "[null,null,null,null]")
+    if name and not _map(game, {"map_name": name, "map_source": source}):
+        title = (title or "").replace(f" on {name}", "").replace(f" · {name}", "")
     return title or "", _moment_count(events)
 
 
@@ -299,7 +308,7 @@ def job_rows(storage, states=(), job_id=None):
     with storage.connect() as db:
         rows = [dict(row) for row in db.execute(f"""
             SELECT j.*,c.filepath,c.filename,c.game,c.duration,c.thumbnail_path,
-                json_extract(h.facts,'$.title','$.events') AS facts,
+                json_extract(h.facts,'$.title','$.events','$.map_name','$.map_source') AS facts,
                 EXISTS(SELECT 1 FROM clip_folders cf JOIN folders f ON f.id=cf.folder_id
                        WHERE cf.clip_id=c.id AND f.kind='favorites') AS favorite,
                 r.started_at,r.finished_at,r.problem,
@@ -308,7 +317,7 @@ def job_rows(storage, states=(), job_id=None):
             LEFT JOIN runs r ON r.id=(SELECT MAX(id) FROM runs WHERE clip_id=c.id)
             {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY j.created_at,j.id""", params)]
     for row in rows:
-        title, moments = _headline(row.pop("facts"))
+        title, moments = _headline(row["game"], row.pop("facts"))
         row.update(title=title, moment_count=moments, favorite=bool(row["favorite"]),
                    help=help_for(row["state"], row["error_code"], row["error_message"], row.pop("problem") or ""))
     return rows
@@ -323,7 +332,7 @@ def _speech(segments):
 
 def _tally(events):
     # A won round and a won match share a type. Their titles tell them apart.
-    counts = Counter(str(event["title"]).lower() if event.get("result") and event.get("title")
+    counts = Counter(str(event["title"]).lower() if (event.get("result") or event.get("level")) and event.get("title")
                      else str(event.get("kind") or event["type"]) for event in events)
     return ", ".join(count(n, kind) if " " not in kind else kind + (f" ×{n}" if n > 1 else "")
                      for kind, n in counts.items())
@@ -381,7 +390,7 @@ def job_activity(storage, log, job_id):
     if "transcript" in found:
         notes["audio"] = (f"{count(streams, 'audio track')}, " if streams else "") + count(words, "word")
     if facts:
-        notes["hud"] = count(len(events), "moment") + (f", map {facts['map_name']}" if facts.get("map_name") else "")
+        notes["hud"] = count(len(events), "moment") + (f", map {shown}" if (shown := _map(job["game"], facts)) else "")
     if tags:
         notes["synthesis"] = count(len(tags), "tag")
 
@@ -419,7 +428,7 @@ def job_activity(storage, log, job_id):
     values = [
         ("Game", game + (f" ({identified[0].lower() + identified[1:]})" if identified else "")
          if game != "Unknown" or identified else ""),
-        ("Map", facts.get("map_name")), ("Mode", " · ".join(facts.get("modes") or ())),
+        ("Map", _map(job["game"], facts)), ("Mode", " · ".join(facts.get("modes") or ())),
         ("Moments", _tally(mine)), ("Match", _tally([event for event in events if event not in mine])),
         ("Speech", f"{count(words, 'word')} on {count(voices, 'track')}" if words
          else "None found" if "transcript" in found and streams else ""),
