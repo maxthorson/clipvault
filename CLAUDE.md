@@ -10,8 +10,8 @@ library, jump to it and play it with the original audio.
 - The active app is SwiftUI in `native/Sources/ClipVaultApp/`. The headless
   Python engine lives in `src/clipvault/` and owns storage, jobs, inference and
   retrieval. Keep the versioned JSONL contract compatible in both directions.
-- Root `main.py`, `requirements.txt` and sibling Python scripts are the legacy
-  Windows/Tk prototype. Start the current app with the commands in [README](README.md).
+- The legacy Windows/Tk prototype lives on the `windows-prototype` branch, not
+  on main. Start the current app with the commands in [README](README.md).
 - Use [the walkthrough](docs/PRESENTATION.md) for user behavior, [game context](docs/GAME_CONTEXT.md)
   for evidence rules and [the development plan](docs/DEVELOPMENT_PLAN.md) for
   longer-term intent. Dated benchmarks describe specific builds.
