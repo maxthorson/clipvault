@@ -2,7 +2,8 @@
 
 The desktop build ships a local vocabulary, classifier coefficients and numeric
 minimap features. It requires no online lookups or hosted inference. No private
-recordings went into the new reference models.
+recordings went into the map and place models. The game layout weights are
+numbers fitted to recordings and contain no frames.
 
 ## Data and rebuild
 
@@ -40,6 +41,28 @@ geometric verification require distributed matching points and at least two
 agreeing frames. Conflicts leave the map empty with possible alternatives.
 A recognized capture map has priority. Changes to references require a HUD
 checkpoint version bump and refreshed metadata.
+
+## Game identification
+
+`games.py` averages signed edges over 15 frames. Moving scenery cancels and the
+HUD stays. A linear model scores the whole clip and each third. A game gets a
+vote only above its own threshold, when at least two thirds agree. A game also
+needs two recording sessions and must be recognized in most held-out clips.
+Other games stay in the model as examples of what the voting games are not.
+
+- The recorder writes the filename, so the two together count as one label. A
+  label that agrees with the layout, or meets no layout vote, is accepted.
+- A layout vote names a generic capture without using the vision model.
+- When a layout contradicts the label, the vision model looks at up to three
+  frame groups. Two must support a side. Otherwise a game the model knows
+  becomes Unknown and an unfamiliar game keeps its label.
+
+Rebuild with `PYTHONPATH=src python tools/train_game_layouts.py manifest.csv`.
+The private manifest lists frame folders, checked games and recording sessions.
+Keep holdout clips out of it. The tool tests each clip without its session, then
+removes whole games to measure votes on unknown ones. Bump `games.VERSION` after
+a rebuild. Layouts shift with aspect ratio, black bars and windowed capture, so
+the vote usually abstains there. The Forza Horizon edition comes from the label.
 
 ## Limits
 
