@@ -125,11 +125,12 @@ def filtered(storage, query, limit):
     area = _pick(" ".join(text.split()), local)
     if area:
         text = text.replace(normalize(area), " ")
-    contexts = {v for _, _, r in rows for v in [r.get("setting", ""), *r.get("modes", [])]
-                if v and normalize(v) not in BANNERS}
-    context = _pick(" ".join(text.split()), contexts)
-    if context:
-        text = text.replace(normalize(context), " ")
+    contexts = {v for _, _, r in rows for v in places.labels(r) if normalize(v) not in BANNERS}
+    context = []
+    while value := _pick(" ".join(text.split()), contexts):
+        context.append(value)
+        contexts.discard(value)
+        text = re.sub(rf"(?<!\w){re.escape(normalize(value))}(?!\w)", " ", " ".join(text.split()), count=1)
     possible = _contains(text, "possible")
     name = _pick(" ".join(text.split()), maps)
     if name and possible:
@@ -150,7 +151,7 @@ def filtered(storage, query, limit):
     for key, title, r in rows:
         if tech and not _matches_media(r.get("media", {}), tech):
             continue
-        if context and context not in [r.get("setting"), *r.get("modes", [])]:
+        if not set(context).issubset(places.labels(r)):
             continue
         spans = [s for s in r.get("areas", []) if s["name"] == area]
         if area and not spans:

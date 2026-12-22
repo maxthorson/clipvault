@@ -64,6 +64,47 @@ removes whole games to measure votes on unknown ones. Bump `games.VERSION` after
 a rebuild. Layouts shift with aspect ratio, black bars and windowed capture, so
 the vote usually abstains there. The Forza Horizon edition comes from the label.
 
+## Printed context
+
+`screen.py` crops the few places where a game prints its own context and reads
+only those. `places.read` merges the result with the general reader. Values
+need repeated agreement and a missing value stays absent.
+
+| Game | Read from the screen | Fact |
+| --- | --- | --- |
+| Valorant | Round totals beside the timer | Round score |
+| Valorant | Shooting range panel | The Range |
+| Overwatch | Match introduction title, scoreboard header | Map and mode |
+| Overwatch | Objective pill, capture mark, round counters, robot distances | Mode and objective |
+| Marvel Rivals | Objective banner, result heading | Map and mode |
+| Marvel Rivals | Cancel match button | Matchmaking |
+| Fortnite | Island code pill, ready panel title | Island and code |
+| Fortnite | Round counter, landmark banner, bus and storm lines | Round, area, Battle Royale |
+| Minecraft | Coordinates, days played, biome line, advancement panel | Position, day, dimension, death place, advancement |
+| Forza Horizon | Progress and time, zone panel, event introduction, leaderboard | Activity, course, car, race position |
+| Marathon, Among Us | Area name | Area, and The Skeld from its own rooms |
+| Gamble With Your Friends | Day counter | Day |
+
+Minecraft digits use an exact reader for the bitmap font in `pixelfont.py`.
+Valorant totals use ten averaged digit shapes in `score_digits.npz`. Rebuild
+them from labeled frames with `python tools/train_score_digits.py labels.csv`.
+The file holds numbers only.
+
+Some values are deductions with a narrow basis:
+
+- A captured point beside the payload task means Hybrid. Its steady absence
+  means Escort. Attack or defend objective A alone gives no mode.
+- A Rivals objective maps to an arena only through the phrases and sources in
+  places.json. An arena named by the previous result screen and another named
+  by the live objective stay candidates.
+- A dimension follows from the biome names, since each biome generates in one
+  dimension. Without a biome line there is no dimension.
+- A death place is the last position read within six seconds before the death
+  screen.
+- A printed heading is not a map when it shares the view with an inventory,
+  a container, a menu or a loading screen. There is no general title reader for
+  unfamiliar games, because headings on objects and menus outnumbered places.
+
 ## Limits
 
 A location is text on screen. It may belong to a spectator, replay, objective
