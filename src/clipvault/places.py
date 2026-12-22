@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from unicodedata import normalize
 
-from clipvault import minimap
+from clipvault import minimap, screen
 
 CORPUS = json.loads(Path(__file__).with_name("places.json").read_text())
 MODEL = json.loads(Path(__file__).with_name("map_context.json").read_text())
@@ -34,6 +34,46 @@ MODES = {
     "overwatch": {"control", "escort", "hybrid", "push", "flashpoint", "clash", "competitive", "quick play"},
     "fortnite": {"battle royale", "zero build", "ranked", "reload"},
 }
+PLAYED = {"convergence", "domination", "convoy", "control", "escort", "hybrid", "push", "flashpoint", "clash",
+          "quick match"}
+
+
+# Optional facts that only some games print. They are left out when unknown.
+FACTS = ("dimension", "death_places", "advancements", "activities", "progress", "scores", "race_position", "car")
+
+
+NETHER = {"Nether Wastes", "Soul Sand Valley", "Crimson Forest", "Warped Forest", "Basalt Deltas"}
+END = {"The End", "End Highlands", "End Midlands", "End Barrens", "Small End Islands"}
+PANEL = re.compile(r"\b(?:inventory|storage|container|backpack|crafting|equipment|loot|loading|please wait|"
+                   r"settings|options|main menu|lobby|matchmaking)\b")
+
+
+def titled(game, place, segments):
+    """Accept a printed heading of an uncataloged game as its map.
+
+    A locker, a crafting bench and a loading screen print headings too, so a
+    name that ever shares its view with such a panel is an object, not a map.
+    Without a known game only a map that some catalog holds is accepted.
+    """
+    if PANEL.search(key(place)):
+        return False
+    if game == "unknown":
+        return any(key(place) in names for names in TITLES.values())
+    return not any(key(place) in map(key, part.locations) and PANEL.search(key(" ".join(part.onscreen_text)))
+                   for part in segments)
+
+
+def labels(row):
+    """Every stored context value a search may name, spelled as people type it."""
+    words = [row.get("setting"), row.get("dimension"), row.get("progress"), row.get("car"), *row.get("modes", []),
+             *row.get("activities", []), *row.get("advancements", []),
+             *(score.replace("–", "-") for score in row.get("scores", [])),
+             *(f"Day {day}" for day in row.get("days", []))]
+    if row.get("dimension", "").startswith("The "):
+        words.append(row["dimension"][4:])
+    if row.get("race_position") not in (None, "1st"):  # "1st place" already means a finish
+        words.append(row["race_position"] + " place")
+    return [word for word in words if word]
 
 
 def infer(callouts):
@@ -141,7 +181,14 @@ def read(game, samples, counts):
             if any(line == mode or (line.startswith("quick match ") and line.endswith(" " + mode))
                    for line in lines):
                 modes[mode] += 1
+    extra = screen.interpret(game, samples, CORPUS)
+    islands.update(extra.get("codes", {}))
+    rows.extend(extra.get("areas", []))
     spans = _sightings(rows)
+    if game == "minecraft" and spans:
+        # Each biome generates in exactly one dimension.
+        worlds = {"The Nether" if s["name"] in NETHER else "The End" if s["name"] in END else "Overworld" for s in spans}
+        extra["dimension"] = worlds.pop() if len(worlds) == 1 else ""
     direct = [name for name, count in maps.items() if count >= 2]
     name, candidates, source = "", [], ""
     if len(direct) == 1:
@@ -164,15 +211,29 @@ def read(game, samples, counts):
         inferred = [arena for arena,n in objectives.items() if n >= 3]
         if len(inferred) == 1:
             name, source = inferred[0], "objective"
+    printed = extra.get("map", "")
+    if game == "marvel rivals" and printed and (set(direct) | {name}) - {"", printed}:
+        # The last result screen and the next loading screen name two matches.
+        extra["candidates"] = {printed, name, *direct} - {""}
+    if extra.get("candidates"):
+        name, source, candidates = "", "", sorted(extra["candidates"])
+    elif printed:
+        name, source, candidates = printed, extra["source"], []
     codes = [code for code, n in islands.items() if n >= 3]
     if len(codes) == 1 and codes[0] in CORPUS["islands"]:
         name, source = CORPUS["islands"][codes[0]], "island code"
+    seen = {m for m, n in modes.items() if n >= 2}
+    if extra.get("modes") or extra.get("activities"):
+        # A vote or a menu lists several modes. The game in progress has one.
+        seen = seen - PLAYED | set(extra.get("modes", []))
+    tasks = list(dict.fromkeys(extra.get("objectives", []) + [task for task, n in tasks.items() if n >= 3]))
+    facts = {name: extra[name] for name in FACTS if extra.get(name)}
     return dict(map=name, map_source=source, map_candidates=candidates, areas=spans,
-                objectives=[task for task,n in tasks.items() if n>=3],
-                days=[day for day,n in days.items() if n>=3],
-                positions=[pos for pos,n in coordinates.items() if n>=2][:5],
+                objectives=tasks,
+                days=extra.get("days") or [day for day,n in days.items() if n>=3],
+                positions=extra.get("positions") or [pos for pos,n in coordinates.items() if n>=2][:5],
                 island_code=codes[0] if len(codes) == 1 else "",
-                modes=sorted(m.title() for m,n in modes.items() if n >= 2))
+                modes=sorted(m.title() for m in seen), race_name=extra.get("race_name", ""), **facts)
 
 
 def describe(game, name, info):
@@ -183,4 +244,5 @@ def describe(game, name, info):
     return dict(areas=spans, modes=info.get("modes", []), setting=row.get("setting") or "",
                 objectives=info.get("objectives", []), positions=info.get("positions", []),
                 days=info.get("days", []),
-                map_candidates=[] if name else info.get("map_candidates", []))
+                map_candidates=[] if name else info.get("map_candidates", []),
+                **{fact: info[fact] for fact in FACTS if info.get(fact)})

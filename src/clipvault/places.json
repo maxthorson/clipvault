@@ -16,7 +16,9 @@
       "https://www.marvelrivals.com/devdiaries/20241125/40954_1195811.html",
       "https://rivals.gs/maps/royal-palace/",
       "https://marvelrivals.gg/achievements/",
-      "https://marvelrivals.fandom.com/wiki/Empire_of_Eternal_Night%3A_Central_Park"
+      "https://marvelrivals.fandom.com/wiki/Empire_of_Eternal_Night%3A_Central_Park",
+      "https://op.gg/marvel-rivals/maps",
+      "https://boosting-ground.com/marvel-rivals/guides/maps-and-objectives/klyntar-map-guide"
     ],
     "forza horizon 6": "https://forza.net/news/forza-horizon-6-features",
     "minecraft": "https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.21.4/biomes.json"
@@ -476,6 +478,9 @@
       "Anubis": {},
       "Vertigo": {},
       "Cache": {}
+    },
+    "among us": {
+      "The Skeld": {}
     }
   },
   "places": {
@@ -831,6 +836,22 @@
       "Ginkgo Avenue",
       "Gingko Avenue",
       "Ginko Avenue"
+    ],
+    "among us": [
+      "Cafeteria",
+      "Weapons",
+      "O2",
+      "Navigation",
+      "Shields",
+      "Communications",
+      "Storage",
+      "Admin",
+      "Electrical",
+      "Lower Engine",
+      "Upper Engine",
+      "Security",
+      "Reactor",
+      "MedBay"
     ]
   },
   "callouts": {
@@ -1232,5 +1253,92 @@
     "8765-4125-9209": "1v1v1 Reload",
     "4590-4493-7113": "The Pit - Free For All",
     "4496-8509-3370": "The Pit - Zero Build"
+  },
+  "island_words": {
+    "7786-0958-2481": "HIVE"
+  },
+  "showcase_races": [
+    "The Goliath",
+    "The Colossus",
+    "The Gauntlet",
+    "The Marathon",
+    "The Titan",
+    "The Juggernaut"
+  ],
+  "skeld_rooms": [
+    "Lower Engine",
+    "Upper Engine",
+    "Shields",
+    "Navigation"
+  ],
+  "rivals_objectives": {
+    "Heart of Heaven": {
+      "mode": "convergence",
+      "phrases": [
+        "shou lao from awakening",
+        "fist from being unsealed"
+      ]
+    },
+    "Central Park": {
+      "mode": "convergence",
+      "phrases": [
+        "to eliminate all the vampires",
+        "ratatoskr from being rescued"
+      ]
+    },
+    "Symbiotic Surface": {
+      "mode": "convergence",
+      "phrases": [
+        "knulls essence"
+      ]
+    },
+    "Arakko": {
+      "mode": "convoy",
+      "phrases": [
+        "from becoming okkara",
+        "reaching the great ring"
+      ]
+    },
+    "Shin-Shibuya": {
+      "mode": "convergence",
+      "phrases": [
+        "spider zero from being rescued",
+        "spider zero from returning"
+      ]
+    },
+    "Birnin T'Challa": {
+      "mode": "domination",
+      "phrases": [
+        "the stellar spaceport"
+      ]
+    },
+    "Royal Palace": {
+      "mode": "domination",
+      "phrases": [
+        "the throne room",
+        "the bifrost garden",
+        "the odins archive",
+        "odins archive"
+      ]
+    },
+    "Celestial Husk": {
+      "mode": "domination",
+      "phrases": [
+        "the celestial codex",
+        "the celestial hand",
+        "the celestial vault"
+      ]
+    },
+    "Krakoa": {
+      "mode": "domination",
+      "phrases": [
+        "the carousel",
+        "the grove",
+        "the cradle",
+        "the quiet council",
+        "invasion of krakoa",
+        "infecting krakoa"
+      ]
+    }
   }
 }
