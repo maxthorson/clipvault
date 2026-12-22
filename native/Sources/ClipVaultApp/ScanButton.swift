@@ -296,7 +296,7 @@ struct ScanControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !model.isIndexing && !model.batchNotice.isEmpty {
-                Text(model.batchNotice).font(.caption).lineLimit(3).help(model.batchNotice)
+                Text(model.batchNotice).font(.caption).lineLimit(6).help(model.batchNotice)
             }
             ScanButton(phase: phase, enabled: !model.isGameRunning, hasFolder: !model.clipsFolder.isEmpty,
                        scanLibrary: model.scanAndIndex, scanSelected: model.chooseAndIndexClips, stop: model.cancelIndexing)

@@ -78,7 +78,8 @@ def _human_output(command: str, value: Any) -> str:
         return f"Clip folder: {value['clipsFolder']}"
     if command == "scan":
         count = int(value.get("newCount", 0))
-        return f"Discovered {count} new clip{'s' if count != 1 else ''}."
+        return "\n".join([f"Discovered {count} new clip{'s' if count != 1 else ''}.",
+                          *value.get("notices", [])])
     if command == "index":
         if not value.get("started", False):
             return f"Indexing did not start: {value.get('reason', 'unknown reason')}"

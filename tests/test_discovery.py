@@ -33,7 +33,7 @@ def test_scan_accepts_common_mac_video_containers(tmp_path: Path):
     library.mkdir()
     for name in ("first.mp4", "second.mov", "third.m4v"):
         (library / name).write_bytes(name.encode())
-    (library / "unsupported.mkv").write_bytes(b"unsupported")
+    (library / "unsupported.avi").write_bytes(b"unsupported")
 
     jobs = DiscoveryService(storage).scan(library, assume_stable=True)
 
