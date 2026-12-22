@@ -168,6 +168,24 @@ struct JobsView: View {
     private static let titles: [(group: JobRecord.Group, title: String)] =
         [(.running, "Working"), (.attention, "Needs attention"), (.queued, "Waiting"), (.done, "Finished")]
 
+    /// One flat list, so a clip that moves from Working to Finished is the same row moving.
+    private enum Entry: Identifiable {
+        case heading(String), job(JobRecord)
+        var id: String {
+            switch self {
+            case let .heading(title): title
+            case let .job(job): "job-\(job.id)"
+            }
+        }
+    }
+
+    private func entries(_ groups: [JobRecord.Group: [JobRecord]]) -> [Entry] {
+        Self.titles.flatMap { item -> [Entry] in
+            guard let jobs = groups[item.group], filter == nil || filter == item.group else { return [] }
+            return [.heading(item.title)] + sorted(jobs, in: item.group).map(Entry.job)
+        }
+    }
+
     private func sorted(_ jobs: [JobRecord], in group: JobRecord.Group) -> [JobRecord] {
         guard group == .done else { return jobs }
         return jobs.sorted { ($0.finishedAt ?? .distantPast, $0.id) > ($1.finishedAt ?? .distantPast, $1.id) }
@@ -203,16 +221,16 @@ struct JobsView: View {
                     }
                     .padding(.bottom, 8)
 
-                    ForEach(Self.titles, id: \.title) { item in
-                        if let jobs = groups[item.group], filter == nil || filter == item.group {
-                            Text(item.title)
+                    ForEach(entries(groups)) { entry in
+                        switch entry {
+                        case let .heading(title):
+                            Text(title)
                                 .font(.vaultHeading(.title3))
                                 .padding(.top, 22).padding(.bottom, 8)
                                 .accessibilityAddTraits(.isHeader)
-                            ForEach(sorted(jobs, in: item.group)) { job in
-                                JobRow(model: model, job: job, expanded: expanded == job.id) {
-                                    expanded = expanded == job.id ? nil : job.id
-                                }
+                        case let .job(job):
+                            JobRow(model: model, job: job, expanded: expanded == job.id) {
+                                expanded = expanded == job.id ? nil : job.id
                             }
                         }
                     }

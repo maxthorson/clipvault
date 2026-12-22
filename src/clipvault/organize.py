@@ -14,7 +14,7 @@ GAME_COLORS = ("mint", "violet", "amber", "sky", "coral", "lime", "blue", "pink"
 # rule, name, icon, color
 MOMENTS = (
     ("moment:wins", "Wins", "trophy", "amber"),
-    ("moment:aces", "Aces and clutches", "star.circle", "violet"),
+    ("moment:aces", "Aces and clutches", "medal", "violet"),
     ("moment:multikills", "Multikills", "bolt", "coral"),
 )
 GAME_MINIMUM, MOMENT_MINIMUM = 3, 2
@@ -22,7 +22,7 @@ MULTIKILLS = {"double kill", "triple kill", "quad kill", "penta kill"}
 STREAK, STREAK_SECONDS = 3, 10
 # Checked in order, before the broader families in games.py.
 ICONS = (
-    ("parachute", ("fortnite", "pubg", "apex legends", "call of duty warzone", "warzone", "naraka bladepoint")),
+    ("figure.fall", ("fortnite", "pubg", "apex legends", "call of duty warzone", "warzone", "naraka bladepoint")),
     ("person.3", ("among us", "goose goose duck", "town of salem", "project winter", "dread hunger", "deceit")),
     ("cube", ("dayz", "vein", "rust", "valheim", "ark", "palworld", "subnautica", "satisfactory", "7 days to die",
               "the forest", "sons of the forest", "grounded", "raft", "project zomboid", "lego fortnite")),
