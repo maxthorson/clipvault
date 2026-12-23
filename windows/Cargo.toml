@@ -1,0 +1,11 @@
+# TEMPORARY. The windows-rust branch owns this file. It only lets cv-app build
+# by itself: keep the other branch's version when merging and add
+# "crates/cv-app" to its members.
+[workspace]
+resolver = "3"
+members = ["crates/cv-app"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
