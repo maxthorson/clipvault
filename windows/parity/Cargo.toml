@@ -1,0 +1,43 @@
+[package]
+name = "parity"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+cv-core.workspace = true
+cv-engine.workspace = true
+cv-library.workspace = true
+cv-rules.workspace = true
+cv-vision.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+
+# One folder for each package. Add cases there, not here.
+[[test]]
+name = "cv-core"
+path = "cv-core/cases.rs"
+
+[[test]]
+name = "cv-vision"
+path = "cv-vision/cases.rs"
+
+[[test]]
+name = "cv-rules"
+path = "cv-rules/cases.rs"
+
+[[test]]
+name = "cv-library"
+path = "cv-library/cases.rs"
+
+[[test]]
+name = "cv-engine"
+path = "cv-engine/cases.rs"

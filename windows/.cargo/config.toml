@@ -1,0 +1,4 @@
+# Cross-building from macOS needs Homebrew's mingw-w64. MSYS2 has the same names on Windows.
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
+ar = "x86_64-w64-mingw32-ar"

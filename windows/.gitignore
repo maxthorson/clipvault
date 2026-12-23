@@ -1,0 +1,7 @@
+# Rust builds, and the tools that native/ compiles or collects.
+/target/
+/native/build/
+/native/out/
+*.exe
+*.dll
+*.pdb

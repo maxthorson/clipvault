@@ -1,0 +1,5 @@
+[toolchain]
+# candle 0.11.1 does not build for x86-64 on 1.90.
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-gnu"]
