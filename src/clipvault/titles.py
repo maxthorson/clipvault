@@ -290,7 +290,10 @@ def _combat(game, on, events, areas):
         # That result closed an earlier match on another map.
         ordered, match = [e for e in ordered if e is not match], None if kills or deaths else match
         if match:
-            return _bare_result(match, match["type"] == "victory", None, None, on, rounds)[1]
+            lead = _bare_result(match, match["type"] == "victory", None, None, on, rounds)[1]
+            # The card shows the map being played now, so name both.
+            now = on.removeprefix(" on ") if on.startswith(" on ") and match["map"] else ""
+            return _fit([f"{lead}, then {now}", lead]) if now and now != match["map"] else lead
     if match and not any(k["start"] <= match["start"] + QUICK for k in kills):
         # Nothing else in the clip outranks the end of the match.
         awards = [e for e in ordered if e["type"] in AWARDS and _owner(e) == "you"]

@@ -185,6 +185,14 @@ def test_private_text_never_reaches_a_log(backend, tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         backend.dispatch("scanFiles", {"paths": [str(folder / "nope.mp4")]})
 
+    # The same error reaches the activity pane, where it must read as plainly.
+    listed = backend.dispatch("listJobs", {})[0]
+    shown = backend.dispatch("getJobActivity", {"jobId": listed["id"]})["job"]
+    assert shown["error_message"] == listed["error_message"] and "cannot encode" in shown["error_message"]
+    assert shown["error_code"] == "RuntimeError" and shown["help"]["action"] == "retryClip"
+    for secret in (SPEECH, SPEECH[:24], "secret plan", PLAYER, str(home), "My Clips", "cache dir"):
+        assert secret not in shown["error_message"], secret
+
     rows = entries(backend)
     failed = next(row for row in rows if row["code"] == "search_failed")
     assert failed["level"] == "error" and failed["filename"] == "round one.mp4"

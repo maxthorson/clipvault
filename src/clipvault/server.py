@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from clipvault import PROTOCOL_VERSION, __version__, activity, hud, logbook, organize
-from clipvault.discovery import DiscoveryService
+from clipvault.discovery import FORMATS, DiscoveryService
 from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia
 from clipvault.model_downloads import ModelDownloadManager
@@ -386,7 +386,8 @@ class Backend:
             )
         except (OSError, ValueError) as error:
             self.log.add("warning", "library", "import_failed",
-                         "The chosen clips could not be added. MP4, MOV and M4V files on a connected drive work.",
+                         f"The chosen clips could not be added. {', '.join(FORMATS[:-1])} and {FORMATS[-1]} files "
+                         "on a connected drive work.",
                          error=error)
             raise
         scanned_at = datetime.now(timezone.utc).isoformat()

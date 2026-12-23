@@ -356,6 +356,13 @@ def test_loading_screen_mode_beats_the_queue_menu():
     assert facts("Marvel Rivals", seen(*after))["modes"] == ["Domination"]
 
 
+def test_only_known_modes_are_kept():
+    menu = {"text": ["MATCH HISTORY ACT RANK", "UNRATED"]}
+    assert facts("Valorant", seen(*[([], dict(menu, text=list(menu["text"]))) for _ in range(5)]))["modes"] == ["Unrated"]
+    menu["text"].pop()
+    assert facts("Valorant", seen(*[([], dict(menu, text=list(menu["text"]))) for _ in range(5)]))["modes"] == []
+
+
 def test_island_name_is_not_a_mode():
     pill = (["pill: @ PILLARS 7786-0958-2481"], {"text": ["Reload"]})
     info = facts("Fortnite", seen(*[(pill[0], dict(pill[1])) for _ in range(5)]))
@@ -375,7 +382,7 @@ def test_summary_map_belongs_to_the_finished_match():
     assert info["map"] == "Breeze" and info["summary_maps"][0]["name"] == "Pearl"
     info["events"] = happened(("defeat", 0, {}), ("buy phase", 45, {}))["events"]
     stored = described("Valorant", info)
-    assert stored["title"] == "Match lost on Pearl" and stored["map_name"] == "Breeze"
+    assert stored["title"] == "Match lost on Pearl, then Breeze" and stored["map_name"] == "Breeze"
     del info["summary_maps"]
     assert "Breeze" not in described("Valorant", info)["title"]
 

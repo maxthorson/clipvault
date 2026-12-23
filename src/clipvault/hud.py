@@ -8,7 +8,7 @@ from pathlib import Path
 
 from clipvault import games, minimap, ocr, places, player_events, screen, titles
 
-VERSION = "hud-8"
+VERSION = "hud-9"
 MAPS = places.MAPS
 # Only literal announcement lines, never arbitrary substring hits.
 BANNERS = {
