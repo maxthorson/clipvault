@@ -1,0 +1,92 @@
+# ClipVault for Windows
+
+The Windows engine and app, written in Rust. Nothing here has run on Windows yet, and most
+functions are still `todo!()`. The Mac app and its Python engine in `src/clipvault` stay
+the reference: the same library must give the same answers in both.
+
+## Layout
+
+| Folder | Holds | May use |
+| --- | --- | --- |
+| `crates/cv-core` | Types, errors, provider traits, Python's JSON and text behaviour | nothing |
+| `crates/cv-rules` | What the evidence means: events, games, maps, titles, tags | cv-core |
+| `crates/cv-vision` | Pictures, map recognition, Tesseract, reading the HUD | cv-core, cv-rules |
+| `crates/cv-library` | Database, files, search, folders, activity, log | cv-core, cv-rules |
+| `crates/cv-engine` | Models, ffmpeg, pipeline, downloads, server, command line | all of them |
+| `parity` | Comparisons with the Python engine | |
+| `native` | Build scripts for ffmpeg, Tesseract, llama.cpp and whisper.cpp | |
+
+`cv-app` and `cv-player` will join `members` in `Cargo.toml` later. Modules carry the names of the
+Python files they port. Every dependency is listed in `[workspace.dependencies]`.
+
+## Build
+
+rustup installs the toolchain that `rust-toolchain.toml` names. On a Mac, building for Windows
+needs `brew install mingw-w64` as well.
+
+```
+cd windows
+cargo build                                      # for this machine
+cargo build --target x86_64-pc-windows-gnu       # for Windows
+./build-release.sh                               # release programs for Windows
+```
+
+Always publish what `build-release.sh` makes. A plain `cargo build --release` writes your home
+folder into the program.
+
+The engine keeps its library in `CLIPVAULT_DATA_DIR`, or in `%LOCALAPPDATA%\Clipvault` without it.
+On other systems the variable is required, so a test build can't open the Mac app's library.
+Tests always use temporary folders.
+
+## Test and compare
+
+```
+cargo test                          # everything, with the public answers from Python
+cargo test -p parity --test cv-rules -- --nocapture
+CLIPVAULT_PARITY_SHOW=1 cargo test -p parity --test cv-rules -- --nocapture
+```
+
+The last one prints both answers where they differ. The answers are in `parity/<package>/golden`,
+one case on each line. To add cases, edit two files in the package's own folder:
+
+- `cases.py` asks Python. `public()` yields `(file name, kind, input, output)`.
+- `cases.rs` asks Rust, with one arm for each kind.
+
+Then record the answers again with the project's Python environment, from the repository root:
+
+```
+.venv/bin/python windows/parity/generate.py cv-rules
+```
+
+Public cases go into git. Use invented names and text, and draw pictures instead of taking them
+from recordings. Key order counts, and so does the difference between `1` and `1.0`.
+
+`private(library)` yields cases from real data. They stay outside git, and a failure prints only
+the case number and sizes. The holdout clips are left out.
+
+```
+export CLIPVAULT_PARITY_DIR=<folder outside git>
+export CLIPVAULT_PARITY_LIBRARY=<backup of clipvault.sqlite3>
+export CLIPVAULT_PARITY_SELECTION=<control_selection.csv>
+export CLIPVAULT_PARITY_FRAMES=<folder of clips' frames>     # optional
+.venv/bin/python windows/parity/generate.py --private cv-rules
+cargo test --release -p parity --test cv-rules -- --nocapture
+```
+
+## Where Rust and Python differ
+
+- **JSON:** write with `cv_core::pyjson`, never with serde. The library stores Python's spacing and
+  escapes, and fingerprints depend on them. NaN reads as null, half a surrogate pair as U+FFFD, and
+  integers beyond 64 bits as floats.
+- **Patterns:** Rust's `\w` also takes combining marks. Use `pytext::WORD` where that matters, and `SPACE`
+  for `\s`. `$` in Python also matches before a final newline. Use `fancy-regex` for look-around.
+- **Text:** use `pytext` for `casefold`, `title`, `capitalize`, `upper`, `split`, `strip` and `splitlines`.
+  Python indexes text by character and Rust by byte.
+- **Numbers:** `round()` and `f"{x:.1f}"` round halves to even. `pytext::round` and `general` match Python.
+- **Order:** `max()` returns the first of equals and Rust's `max_by_key` the last. Use `pytext::first_max`.
+  `Counter` and `Object` keep the order in which keys were added.
+- **Errors:** `EngineError::code` is the name of the Python class. The app reads it.
+- **Panics:** the server must catch them for each request and job. Don't set `panic = "abort"`.
+
+`pillow.rs` ports parts of Pillow (MIT-CMU) and `sift.rs` parts of OpenCV (Apache-2.0). A rotated or slanted
+picture can differ by 1 of 255 in a few places, and about 1 in 100 SIFT descriptors slightly.
