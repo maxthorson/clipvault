@@ -11,7 +11,8 @@ from clipvault.storage import Storage
 
 
 SKIP_DIRECTORIES = {"thumbs", "thumbnail", "thumbnails", ".recycle", "$recycle.bin", "system volume information"}
-SUPPORTED_VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".m4v", ".mkv", ".webm", ".flv", ".ts"})
+FORMATS = ("MP4", "MOV", "M4V", "MKV", "WebM", "FLV", "TS")
+SUPPORTED_VIDEO_EXTENSIONS = frozenset(f".{name.lower()}" for name in FORMATS)
 # These can be read while they are still being written, so half a clip looks whole.
 STREAMED = frozenset({".mkv", ".webm", ".flv", ".ts"})
 STEAM_PIECES = frozenset({".mpd", ".m4s"})

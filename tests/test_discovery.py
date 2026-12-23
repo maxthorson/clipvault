@@ -1,7 +1,11 @@
+import re
 from pathlib import Path
 
-from clipvault.discovery import DiscoveryService
+import pytest
+
+from clipvault.discovery import SUPPORTED_VIDEO_EXTENSIONS, DiscoveryService
 from clipvault.domain import JobState
+from clipvault.server import Backend, fake_provider_factory
 from clipvault.storage import Storage
 
 
@@ -41,6 +45,15 @@ def test_scan_accepts_common_mac_video_containers(tmp_path: Path):
     assert {job["filename"] for job in storage.list_jobs()} == {
         "first.mp4", "second.mov", "third.m4v",
     }
+
+
+def test_the_import_error_names_every_format_discovery_accepts(tmp_path: Path):
+    backend = Backend(Storage(tmp_path / "data"), fake_provider_factory)
+    with pytest.raises(ValueError):
+        backend.dispatch("scanFiles", {"paths": [str(tmp_path / "notes.txt")]})
+    message = backend.dispatch("listLogs", {})["entries"][0]["message"]
+    named = {f".{word.lower()}" for word in re.findall(r"\w+", message)}
+    assert SUPPORTED_VIDEO_EXTENSIONS <= named and ".mkv" in named
 
 
 def test_scan_files_is_bounded_and_returns_existing_jobs(tmp_path: Path):

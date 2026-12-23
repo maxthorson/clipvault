@@ -199,7 +199,9 @@ def test_place_with_the_longest_stay_leads():
 
 def test_result_of_an_earlier_match_keeps_its_own_map():
     lost = event("defeat", 0, map="Pearl", level="match")
-    assert title(lost, event("buy phase", 55), name="Breeze") == "Match lost on Pearl"
+    assert title(lost, event("buy phase", 55), name="Breeze") == "Match lost on Pearl, then Breeze"
+    assert title(lost, event("buy phase", 55), name="Pearl") == "Match lost on Pearl"
+    assert title(lost, event("buy phase", 55), name="") == "Match lost on Pearl"
     assert title(event("defeat", 0, map=""), event("buy phase", 55), name="Breeze") == "Loss"
     assert title(lost, event("buy phase", 55), event("kill", 58), name="Breeze") == "Kill on Breeze"
 

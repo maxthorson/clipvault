@@ -225,6 +225,15 @@ def test_flawless_takes_its_winner_from_the_score_or_none():
         assert found("Valorant", *rows(before, after)) == []
 
 
+def test_flawless_in_the_last_moment_uses_the_score_that_just_changed():
+    def rows(*last):
+        return [*[{"score": (2, 4)}] * 20, *[{"score": s} for s in last], {"text": ["FLAWLESS"], "score": last[-1]}]
+    assert found("Valorant", *rows((3, 4), (3, 4))) == [("victory", 11, "match")]
+    assert found("Valorant", *rows((2, 4), (2, 5), (2, 5))) == [("defeat", 11.5, "match")]
+    assert found("Valorant", *rows((2, 4), (3, 4))) == []
+    assert found("Valorant", *rows((2, 4), (2, 4))) == []
+
+
 def kills(game, *rows):
     return [e["start"] for e in hud.analyze(capture(*rows), game)["events"] if e["type"] == "kill"]
 
@@ -243,6 +252,11 @@ def test_a_valorant_medal_may_be_late_or_missing_but_not_for_a_watched_teammate(
     assert kills("Valorant", {}, row, dict(row, watching="Quiet Fern"), row, row) == []
     # A blank frame does not start the same row again.
     assert kills("Valorant", {}, row, row, {}, {}, row, row) == [.5]
+
+
+def test_the_same_victim_can_die_twice_within_seconds():
+    row, medal = {"kills": [[0, 300, 1]]}, {"kills": [[0, 300, 1]], "medal": True}
+    assert kills("Valorant", {}, row, medal, {}, {}, {}, row, medal) == [.5, 3]
 
 
 def feed_row(sign, *, cover=0):
@@ -354,6 +368,72 @@ def test_an_emptied_fortnite_bar_is_a_death():
     assert found("Fortnite", alive, empty, *[{}] * 7, empty, empty, alive) == [("death", .5, "player")]
     panel = dict(empty, text=["ELIMINATED BY"])
     assert found("Fortnite", alive, empty, panel, panel, panel, alive) == [("death", .5, "player")]
+
+
+def fortnite_bar(ground, bar, *, below=None):
+    """The white cross and an empty health bar over one color of ground."""
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), ground)
+    draw = ImageDraw.Draw(image)
+    if below:
+        draw.rectangle((0, 992, 1919, 1079), fill=below)
+    draw.rectangle((72, 966, 395, 992), fill=bar)
+    draw.rectangle((46, 970, 54, 990), fill="white")
+    return image
+
+
+def test_an_empty_fortnite_bar_is_read_over_bright_ground():
+    empty = player_events.fortnite_health
+    assert empty(fortnite_bar((235, 125, 20), (100, 40, 18))) == "empty"
+    assert empty(fortnite_bar((90, 100, 110), (75, 50, 60))) == "empty"
+    # Dark ground that starts at the height of the bar is no bar.
+    assert empty(fortnite_bar((235, 125, 20), (100, 40, 18), below=(100, 40, 18))) == ""
+    # Neither is plain ground, dark or bright.
+    assert empty(fortnite_bar((100, 40, 18), (100, 40, 18))) == ""
+    assert empty(fortnite_bar((235, 125, 20), (235, 125, 20))) == ""
+
+
+def fortnite_award(caps, heading, *, ground=(250, 200, 90), plate=(30, 30, 40)):
+    """A medal whose red caps and white heading fill these shares of their places."""
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), ground)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((884, 806, 1035, 857), fill=plate)
+    for left in (848, 1036):
+        if caps:
+            draw.rectangle((left, 808, left + 35, 808 + round(50*caps) - 1), fill=(200, 40, 50))
+    draw.rectangle((860, 778, 860 + round(200*heading) - 1, 803), fill="white")
+    return image
+
+
+@pytest.mark.parametrize("caps,heading,seen", [
+    (.4, .12, True), (.22, .24, True),      # a normal medal, and one washed out by bright scenery
+    (.22, .12, False), (.4, .04, False), (.1, .3, False), (0, .3, False),
+])
+def test_a_washed_out_fortnite_medal_needs_a_clear_heading(caps, heading, seen):
+    assert player_events.fortnite_medal(fortnite_award(caps, heading)) is seen
+    assert not player_events.fortnite_medal(fortnite_award(caps, heading, plate=(180, 180, 180)))
+
+
+@pytest.mark.parametrize("words,won", [
+    ("#1 VICTORY ROYALE", True), ("#1 VICTORY rovme", True), ("VICTORY rovai", True),
+    ("VICTORY", False), ("VICTORY round", False), ("VICTORY crown", False),
+    ("rovale", False), ("vicar rovme", False), ("victim rovai", False),
+])
+def test_a_victory_royale_needs_one_clear_word_and_a_trace_of_the_other(words, won):
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), (60, 70, 80))
+    draw = ImageDraw.Draw(image)
+    for x in range(760, 1160, 24):  # strokes that look like lettering
+        draw.rectangle((x, 180, x + 9, 260), fill="white")
+    asked = []
+    lines = player_events.fortnite(image, lambda page, mode: asked.append(page) or [words])
+    assert asked and ("victory royale" in lines) is won
+
+
+def test_one_frame_of_a_royale_banner_is_not_enough():
+    assert found("Fortnite", *[""] * 4, "victory royale", *[""] * 4) == []
+    assert found("Fortnite", *[""] * 4, *["victory royale"] * 2, *[""] * 4) == [("victory", 2, "match")]
 
 
 def test_rivals_rows_are_told_apart_by_their_left_edge():

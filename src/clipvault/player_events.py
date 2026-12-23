@@ -258,7 +258,7 @@ def feed_rows(samples, field):
         used = []
         for index, seam, sure in sorted(_rows(sample.get(field) or [])):
             known = [k for k in tracks if k["at"] >= index and not any(k is u for u in used)
-                     and abs(k["seam"]-seam) <= 6 and i-k["last"] <= (6 if seam else 2)]
+                     and abs(k["seam"]-seam) <= 6 and i-k["last"] <= (3 if seam else 2)]
             track = min(known, key=lambda k: k["at"], default=None)
             if track is None:
                 track = dict(first=i, seen=0)
@@ -307,7 +307,8 @@ def flawless(samples):
             ranked = seen.most_common(2)
             settled = ranked and ranked[0][1] >= 2 and (len(ranked) == 1 or ranked[0][1] > 3*ranked[1][1])
             return ranked[0][0] if settled else None
-        before, after = score(start-20, start-4), score(start, start+8)
+        # The score changes just before the word, so a clip that ends there still shows it.
+        before, after = score(start-20, start-4), score(start, start+8) or score(start-1, start+8)
         if before and after and sorted(b-a for a, b in zip(before, after)) == [0, 1]:
             yield start, "victory" if after[0] > before[0] else "defeat"
 
@@ -319,8 +320,10 @@ def fortnite_medal(image):
     patch = np.asarray(image.crop((840, 778, 1080, 858)), dtype=np.int16)
     r, g, b = patch.transpose(2, 0, 1)
     red = (r > 124) & (r-g > 58) & (r-b > 41)
-    return bool(red[30:, 8:44].mean() > .26 and red[30:, 196:232].mean() > .26
-                and (patch[:26, 20:220].min(axis=2) > 185).mean() > .09
+    # Bright scenery washes out the caps. The heading then has to be clearer.
+    caps = min(red[30:, 8:44].mean(), red[30:, 196:232].mean())
+    heading = (patch[:26, 20:220].min(axis=2) > 185).mean()
+    return bool((caps > .26 and heading > .09 or caps > .2 and heading > .2)
                 and (patch[35:, 48:184].mean(axis=2) < 105).mean() > .42)
 
 
@@ -337,6 +340,11 @@ def fortnite_health(image):
     red = (a[:, 52:376, 0] - a[:, 52:376, 1]).astype(float)
     step = red[18:21].mean(axis=0) - red[11:14].mean(axis=0) > 6
     dark = (r < 135) & (g < 75) & (r >= g)
+    # Over bright red or orange ground the bar only darkens, above and below alike.
+    bar = np.median(a[18:42, 52:376, 1], axis=0)
+    edge = np.minimum(a[11:13, 52:376, 1].min(axis=0), a[47:50, 52:376, 1].min(axis=0)) - bar > 45
+    if dark.mean() > .98 and edge.mean() > .95:
+        return "empty"
     return "empty" if dark.mean() > .88 and step.mean() > .75 and red[18:42].mean() > 7 else ""
 
 
@@ -420,7 +428,11 @@ def fortnite(image, read):
     banner = image.crop((580, 80, 1340, 360)).rotate(-6, Image.Resampling.BICUBIC)
     page = read(_upright(ink(banner, 195, (608, 224))), 6) if _lettered(banner, 195, .02) else ()
     words = re.findall(r"[a-z]{4,9}", " ".join(page).casefold())
-    if any(alike(w, "victory") >= .6 for w in words) and any(alike(w, "royale") >= .6 for w in words):
+    # A bright sky eats into the second word, so a clear first word may carry it.
+    victory = max((alike(w, "victory") for w in words), default=0)
+    royale = max((alike(w, "royale") for w in words), default=0)
+    if victory >= .6 and royale >= .6 or victory >= .85 and any(
+            re.match(r"ro\w{3}", w) and alike(w, "royale") >= .5 for w in words):
         lines.append("victory royale")
     return lines
 

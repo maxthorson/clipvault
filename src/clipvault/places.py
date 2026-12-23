@@ -204,8 +204,6 @@ def read(game, samples, counts):
             if any("ratatoskr from being rescued" in line for line in lines):
                 objectives["Central Park"] += 1
         if game == "valorant":
-            if any("match history act rank" in line for line in lines):
-                modes["match history"] += 1
             for line in lines:
                 # The match summary names the map that was just played.
                 result = re.match(r"map ([a-z]+)\b( \d+ (?:defeat|victory)\b)?", line)
@@ -286,7 +284,7 @@ def read(game, samples, counts):
                 days=extra.get("days") or [day for day,n in days.items() if n>=3],
                 positions=extra.get("positions") or [pos for pos,n in coordinates.items() if n>=2][:5],
                 island_code=code,
-                modes=sorted(m.title() for m in seen), race_name=extra.get("race_name", ""), **facts)
+                modes=sorted(m.title() for m in seen if m in MODES.get(game, ())), race_name=extra.get("race_name", ""), **facts)
 
 
 def describe(game, name, info):

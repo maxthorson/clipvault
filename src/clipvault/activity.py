@@ -320,6 +320,11 @@ def job_rows(storage, states=(), job_id=None):
         title, moments = _headline(row["game"], row.pop("facts"))
         row.update(title=title, moment_count=moments, favorite=bool(row["favorite"]),
                    help=help_for(row["state"], row["error_code"], row["error_message"], row.pop("problem") or ""))
+        if row["error_message"]:
+            # The engine's own notes hold no speech, and a lost drive can hold thousands of clips.
+            plain = row["error_code"] in {"source_missing", "interrupted"}
+            private = () if plain else logbook.private_text(storage, row["clip_id"])
+            row["error_message"] = logbook.redact(row["error_message"], row, private)
     return rows
 
 
