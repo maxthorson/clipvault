@@ -1,0 +1,33 @@
+[package]
+name = "cv-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "clipvault-engine"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+cv-core.workspace = true
+cv-library.workspace = true
+cv-rules.workspace = true
+cv-vision.workspace = true
+candle-core.workspace = true
+candle-nn.workspace = true
+candle-transformers.workspace = true
+chrono.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+tokenizers.workspace = true
+ureq.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

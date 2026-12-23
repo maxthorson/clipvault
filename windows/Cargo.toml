@@ -1,0 +1,88 @@
+[workspace]
+resolver = "3"
+# Listed one by one, so a new crate is always a visible change.
+# cv-app and cv-player come from their own branch and are added when it merges.
+members = [
+    "crates/cv-core",
+    "crates/cv-vision",
+    "crates/cv-rules",
+    "crates/cv-library",
+    "crates/cv-engine",
+    "parity",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+# Every dependency of the engine, so packages never edit the same lines or the lock file.
+[workspace.dependencies]
+cv-core = { path = "crates/cv-core" }
+cv-vision = { path = "crates/cv-vision" }
+cv-rules = { path = "crates/cv-rules" }
+cv-library = { path = "crates/cv-library" }
+cv-engine = { path = "crates/cv-engine" }
+
+# Data. Without float_roundtrip, serde_json reads some numbers one digit off.
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+indexmap = "2"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+sha2 = "0.11.3"
+
+# Text. fancy-regex is only for patterns with lookaround.
+regex = "1"
+fancy-regex = "0.22.0"
+unicode-normalization = "0.1.26"
+unicode-general-category = "1"
+icu_casemap = "2.4.0"
+
+# Pictures.
+zune-jpeg = "0.5.19"
+zip = { version = "8", default-features = false, features = ["deflate"] }
+half = "2"
+
+# Network and dates.
+ureq = "3.6.0"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+# Search vectors on the processor.
+candle-core = { version = "0.11.1", default-features = false }
+candle-nn = { version = "0.11.1", default-features = false }
+candle-transformers = { version = "0.11.1", default-features = false }
+tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
+
+# Windows only. Use it under [target.'cfg(windows)'.dependencies].
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_JobObjects",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Tests.
+tempfile = "3"
+
+# Packages list what they will need before they use it. Remove this once nothing is a stub.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# The pixel code is far too slow to test without optimization.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev.package.cv-vision]
+opt-level = 2
