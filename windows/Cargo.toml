@@ -1,13 +1,14 @@
 [workspace]
 resolver = "3"
 # Listed one by one, so a new crate is always a visible change.
-# cv-app and cv-player come from their own branch and are added when it merges.
 members = [
     "crates/cv-core",
     "crates/cv-vision",
     "crates/cv-rules",
     "crates/cv-library",
     "crates/cv-engine",
+    "crates/cv-player",
+    "crates/cv-app",
     "parity",
 ]
 
