@@ -121,6 +121,13 @@ class Engine:
             if said.get("event") == event and said["payload"].get("state") == state:
                 return
 
+    def next_event(self, event):
+        while True:
+            said = self.lines.get(timeout=60)
+            self.events.append(said)
+            if said.get("event") == event:
+                return said
+
 
 def session(command, work, clips):
     """Every question, its answer, the events and the rows left behind."""
@@ -215,6 +222,7 @@ def session(command, work, clips):
     ask("shutdown")
     engine.process.stdin.close()
     said.append(["exit", None, engine.process.wait(timeout=30)])
+    events = engine.events + second_start(command, work, clips, said)
     rows = {}
     with sqlite3.connect(work / "data" / "clipvault.sqlite3") as db:
         db.row_factory = sqlite3.Row
@@ -223,7 +231,49 @@ def session(command, work, clips):
     # Python makes the empty model folder at once, Rust with the first download.
     files = sorted(name for name in (path.relative_to(work).as_posix() for path in work.rglob("*"))
                    if "sqlite3" not in name and name not in ("data/models", "data/models/huggingface"))
-    return {"said": said, "events": engine.events, "rows": rows, "files": files}
+    return {"said": said, "events": events, "rows": rows, "files": files}
+
+
+def second_start(command, work, clips, said):
+    """A new version of the app opens the library: other rules, and pictures that are lost or black."""
+    from PIL import Image
+    pictures = work / "data" / "thumbnails"
+    with sqlite3.connect(work / "data" / "clipvault.sqlite3") as db:
+        done = [row[0] for row in db.execute("SELECT clip_id FROM jobs WHERE state='complete' ORDER BY clip_id")]
+        lost, black, stopped, away, *_ = done
+        db.execute("UPDATE artifacts SET prompt_version='older' WHERE stage='rules' AND clip_id<>?", (done[-1],))
+        db.execute("UPDATE artifacts SET prompt_version='older' WHERE stage='game-identification' AND clip_id=?", (lost,))
+        db.execute("UPDATE jobs SET state='transcribing' WHERE clip_id=?", (stopped,))
+        db.execute("DELETE FROM settings WHERE key IN ('clipsFolder','picturesChecked')")
+        path = Path(db.execute("SELECT filepath FROM clips WHERE id=?", (away,)).fetchone()[0])
+    db.close()
+    (pictures / f"{lost}.jpg").unlink()
+    Image.new("RGB", (640, 360)).save(pictures / f"{black}.jpg")
+    path.rename(work / "away.mp4")
+    engine = Engine(command, work / "data")
+
+    def ask(method, params=None):
+        said.append([method, params, engine.ask(method, params)])
+    ask("handshake")
+    ask("listJobs")
+    said.append(["pictures", None, engine.next_event("libraryChanged")])
+    said.append(["shown", None, [Image.open(pictures / f"{clip}.jpg").convert("L").getextrema()[1] > 99
+                                 for clip in (lost, black)]])
+    make(["-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=5", "-pix_fmt", "yuv420p"], clips / "newer.mp4")
+    os.utime(clips / "newer.mp4", (1_780_000_100,) * 2)
+    ask("scanFiles", {"paths": [str(clips / "newer.mp4")], "assumeStable": True})
+    ask("startInitialIndexAsync")
+    engine.until("batchChanged", "finished")
+    for clip in (*done, done[-1] + 1):
+        ask("getClip", {"clipId": clip})
+        ask("getJobActivity", {"jobId": clip})
+    ask("processQueueNow")
+    ask("listClips")
+    ask("listLogs", {"limit": 200})
+    ask("shutdown")
+    engine.process.stdin.close()
+    said.append(["exit", None, engine.process.wait(timeout=30)])
+    return engine.events
 
 
 def steady(value, folder, key=""):
@@ -241,6 +291,7 @@ def steady(value, folder, key=""):
             except ValueError:
                 pass
         value = value.replace(str(folder), "<work>")
+        value = re.sub(r"(synthesis-v[^|]*\|)[^|]+\|[^|]+", r"\1<models>", value)  # Each has its own files of the same two.
         value = DATE.sub("<time>", value)
         value = value.split("\nTraceback (most recent call last)")[0]  # Rust has none.
         value = value.replace("It took under ", "It took ")

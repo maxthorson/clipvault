@@ -69,6 +69,36 @@ SERIES = {
     "mortal kombat": "Mortal Kombat", "red dead redemption": "Red Dead Redemption", "fortnite": "Fortnite",
 }
 
+# Widely played games. They tell a title from other words in a file name, in an answer
+# and on the screen. The list is general knowledge, and any game can be named without it.
+TITLES = tuple(" ".join(name.split()) for name in """
+    Age of Empires II|Age of Empires IV|Alan Wake 2|Among Us|Animal Crossing New Horizons|Apex Legends|ARC Raiders
+    |ARK Survival Ascended|ARK Survival Evolved|Arma 3|Arma Reforger|Assetto Corsa Competizione|Astroneer|Baldur's Gate 3
+    |Balatro|Battlefield 1|Battlefield 2042|Battlefield 6|Beat Saber|BeamNG.drive|Black Desert|Black Myth Wukong
+    |Bloodborne|Bloons TD 6|Borderlands 3|Borderlands 4|Brawl Stars|Brawlhalla|Call of Duty Black Ops 6
+    |Call of Duty Modern Warfare II|Call of Duty Modern Warfare III|Call of Duty Warzone|Celeste|Chained Together
+    |Cities Skylines|Cities Skylines II|Clair Obscur Expedition 33|Clash Royale|Clone Hero|Content Warning|Cuphead
+    |Cyberpunk 2077|Dark Souls III|Dark Souls Remastered|DayZ|Dead by Daylight|Dead Cells|Deep Rock Galactic|Destiny 2
+    |Deadlock|Diablo IV|Dying Light 2|Dragon's Dogma 2|EA Sports FC 25|EA Sports FC 26|Elden Ring|Elden Ring Nightreign
+    |Enshrouded|Escape from Tarkov|Escape the Backrooms|Euro Truck Simulator 2|Factorio|Fall Guys|Fallout 4|Fallout 76
+    |Farming Simulator 25|Final Fantasy XIV|Five Nights at Freddy's|Forza Horizon 4|Forza Horizon 5|Forza Horizon 6
+    |Garry's Mod|Genshin Impact|Geometry Dash|Ghost of Tsushima|God of War|Golf It|Golf With Your Friends|Gorilla Tag
+    |Grounded|Guilty Gear Strive|Guild Wars 2|Hades|Hades II|Half-Life 2|Halo Infinite|Hearthstone|Heartopia|Helldivers 2
+    |Hogwarts Legacy|Hollow Knight|Hollow Knight Silksong|Honkai Star Rail|Human Fall Flat|Hunt Showdown|It Takes Two
+    |Jackbox Party Pack|Just Cause 3|Kingdom Come Deliverance II|League of Legends|Left 4 Dead 2|Lethal Company
+    |Liar's Bar|Lies of P|Lost Ark|Madden NFL 25|Marathon|Mario Kart 8 Deluxe|Mario Kart World|Marvel's Spider-Man
+    |Minecraft Dungeons|Monster Hunter Wilds|Monster Hunter World|Mordhau|Mortal Kombat 1|NBA 2K25|NBA 2K26
+    |No Man's Sky|Once Human|Osu|Outer Wilds|Overcooked 2|Palworld|Path of Exile|Path of Exile 2|Payday 2|Payday 3
+    |Phasmophobia|Planet Coaster 2|Planet Zoo|Plate Up|Portal 2|Project Zomboid|R.E.P.O.|Raft|Ready or Not
+    |Red Dead Redemption 2|Rematch|Resident Evil 4|Risk of Rain 2|Roblox|RuneScape|Rust|Satisfactory|Schedule I
+    |Sea of Thieves|Sekiro Shadows Die Twice|Skate|Skyrim|Slay the Spire|Smash Bros Ultimate|Split Fiction|Splatoon 3
+    |Splitgate 2|Squad|Star Citizen|Star Wars Battlefront II|Star Wars Jedi Survivor|Stardew Valley|Starfield
+    |Street Fighter 6|Stumble Guys|Subnautica|Subnautica Below Zero|Super Smash Bros Ultimate|Supermarket Together
+    |Team Fortress 2|Tekken 8|Terraria|The Binding of Isaac|The Crew Motorfest|The Finals|The Forest|The Last of Us
+    |The Sims 4|The Witcher 3|Titanfall 2|Total War Warhammer III|Trackmania|Ultrakill|Undertale|Unturned|V Rising
+    |Valheim|VRChat|War Thunder|Warframe|Warhammer 40000 Space Marine 2|Wobbly Life|World of Tanks|World of Warcraft
+    |World of Warships|Wuthering Waves|XDefiant|Zenless Zone Zero|7 Days to Die""".split("|"))
+
 
 def _plain(name):
     text = re.sub(r"[™®©]|\((?:tm|r|c)\)", "", str(name), flags=re.I)

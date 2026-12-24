@@ -304,13 +304,11 @@ def said(rng):
         yield "has words", [text]
     for names in layouts:
         for text in ("", "...", "hello", None):
-            for version in ("", speech.VERSION, "speech-v1:en"):
-                yield "usable", [{"text": text, "segments": [], "tracks": 2, "language": "en"}, version, 2, names]
+            yield "usable", [{"text": text, "segments": [], "tracks": 2, "language": "en"}, len(names)]
     whole = {"text": "hello", "segments": [], "tracks": 2, "language": "en"}
     for change in ({"tracks": 1}, {"unread": [1]}, {"unread": []}, {"language": "de"}):
-        for version in ("", speech.VERSION):
-            yield "usable", [whole | change, version, 2, ["Game", "Mic"]]
-    yield "usable", [{"text": "hello", "tracks": 2}, "", 2, []]
+        yield "usable", [whole | change, 2]
+    yield "usable", [{"text": "hello", "tracks": 2}, 2]
     for change in ({}, {"text": "..."}, {"text": ""}, {"tracks": 0, "text": ""}, {"unread": [0]}, {"unread": [0], "text": ""}):
         for mark in ("x", "y"):
             for state in ("complete", "failed_retryable", "queued", ""):
@@ -509,7 +507,7 @@ class Script:
         "scan": scan,
         "repair": lambda self: fake_mode.repair(self.db, self.log),
         "refusal": lambda self: fake_mode.refusal(self.db),
-        "unidentified": lambda self, version: self.db.unidentified_jobs(version),
+        "outdated": lambda self, rules: self.db.outdated_jobs(rules),
     }
 
 
@@ -643,10 +641,12 @@ def repairs(rng):
                 ["artifact", n, "synthesis", "x", "real:pipeline", {}, f"v7|{provider(model)[0]}|{model}", None]]
         if rng.random() < .3:
             steps = [step for step in steps if step[:3] != ["artifact", n, "game-identification"]]
+        if rng.random() < .7:
+            steps.append(["artifact", n, "rules", "x", "real:pipeline", {}, rng.choice(("rules 1", "rules 2")), None])
         steps += [["complete", n, {
             "game": rng.choice(("Unknown", "Valorant")), "duration": 12.5, "summary": "A clip", "tags": "fps",
             "transcript": "words", "onscreen_text": "ACE", "thumbnail_path": "", "highlights": {"title": f"Clip {n}"}}],
-            ["job", n, rng.choice(("complete", "complete", "failed_retryable", "unavailable")), "", "", False]]
+            ["job", n, rng.choice(("complete", "complete", "failed_retryable", "unavailable", "transcribing")), "", "", False]]
         if rng.random() < .3:
             steps.append(["run", n, [1.25], [["enter", "audio"], ["work"], ["sound", rng.randint(0, 3), {
                 str(track): kind for track, kind in enumerate(("silent", "partial", "unread")) if rng.random() < .6}],
@@ -654,7 +654,7 @@ def repairs(rng):
     if rng.random() < .4:
         steps.append(["remove", rng.choice(names)])
     steps += [["write", rng.choice(names), rng.choice((60, 77))]] * (rng.random() < .5)
-    return steps + [["refusal"], ["unidentified", "game-id-v4"], ["repair"], ["unidentified", "game-id-v4"], ["refusal"],
+    return steps + [["refusal"], ["outdated", "rules 2"], ["repair"], ["outdated", "rules 2"], ["open"], ["refusal"],
                     ["write", "Clips/five.mp4", 50], ["scan", "Clips"], ["scan", "Clips"], ["repair"], ["generate"]]
 
 

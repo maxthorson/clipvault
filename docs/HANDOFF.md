@@ -73,8 +73,8 @@ can remove them. The packaged configuration omits those optional dependencies.
 | Headless entry | `clipvault` runs `cli.py` for status, configure, scan, index, jobs, search and models. `clipvault-engine` or `python -m clipvault` starts `server.py` on JSONL protocol v1. Reserve worker stdout for protocol messages. |
 | Intake | `discovery.py`, `monitoring.py` and `storage.py` handle file stability, fingerprints, jobs, recovery and source availability. Selected games block background processing through a 60-second post-exit cooldown. |
 | Evidence | `pipeline.py` coordinates versioned, resumable stages. `media.py` and `recording.py` probe streams, read recorder metadata and extract samples. Inspect the full timeline at 0.5-second intervals. Preserve segment checkpoints and cancellation. |
-| Models | `providers/mlx.py` runs Qwen2.5-VL 7B 4-bit, Whisper large-v3-turbo and BGE Small locally. `model_downloads.py` handles readiness. `taxonomy.py` and `decision_providers.py` handle controlled tags and the optional BGE/Laya/GLiClass council. |
-| Context | `games.py` combines recorder, filename, visual layout and vision votes. `hud.py`, `player_events.py`, `places.py` and `minimap.py` check timed evidence. `synthesis.py` assembles searchable text. |
+| Models | `providers/mlx.py` runs Qwen3.5 9B 4-bit, Whisper large-v3-turbo and BGE Small locally. `model_downloads.py` handles readiness. `taxonomy.py` and `decision_providers.py` handle controlled tags and the optional BGE/Laya/GLiClass council. |
+| Context | `games.py` combines recorder, filename, vision and on-screen text. `hud.py`, `player_events.py`, `places.py` and `minimap.py` check timed evidence. `synthesis.py` assembles searchable text. |
 | Retrieval | `storage.py` owns SQLite schema 5 including optional highlights, folders, run timings and logs. `search.py` and `filters.py` combine text, vectors, structured filters and timed matches. `details.py` groups properties for display. |
 | Organizing | `organize.py` holds the rules for automatic folders. `activity.py` records stage timings, explains failures and builds the activity view. `logbook.py` writes the log. |
 
@@ -153,7 +153,8 @@ file contains local paths, so keep it out of the repository.
 - Validate `my kills`, `my deaths`, `my ace`, `my clutch` and ordinary match
   awards separately. A feed change, someone's speech or a free-form caption
   alone cannot establish a personal event. Valorant uses a local row marker,
-  onset, persistence and a medal for kills. Check spectator views, events already
+  onset, persistence and a medal for kills. [Game context](GAME_CONTEXT.md)
+  lists what counts in each game. Check spectator views, events already
   visible at cut-in and teammate awards. Fortnite has separate elimination cues.
   Unfamiliar games have a narrower set of supported announcements.
 - The mark is drawn in code by `VaultMark.swift`. After changing it run
@@ -168,6 +169,12 @@ file contains local paths, so keep it out of the repository.
   HUD version bump, reindex with the source drive connected. Score a library
   backup with `python tools/score_events.py path/to/clipvault.sqlite3`, which
   reads development clips only. Reviews omit some visible kills and deaths.
+- The vision model invents likely phrases, such as "First blood" on a quiet
+  screen. Its text never becomes an event, title, tag or search text by itself.
+  An event that OCR did not classify also needs a line of on-screen text close to
+  the notice at that moment (`hud._traced`), and none is made without Tesseract.
+- A crop that Tesseract can't read counts as blank. The clip keeps its other
+  text and events. If most crops fail, the clip is read again at the next start.
 - `ocr.py` runs Tesseract for the HUD reader. Crops of several frames share one
   process and an identical crop is read once. This changes the speed, never the
   text. After changing it, compare the raw samples of a replay, not only events.
@@ -175,15 +182,21 @@ file contains local paths, so keep it out of the repository.
   spectator or objective. Search proximity does not establish the player's
   exact position. Do not force an ambiguous map. Test racing, sandbox and sports
   examples alongside shooters. Only show relevant populated properties.
+- The vision model is pinned by revision in `providers/mlx.py`, with its reasoning
+  switched off so the 320 tokens go to the answer. Put a replaced model in
+  `RETIRED_MODELS`, which keeps its name on old clips and explains the new
+  download. Search needs only the search model.
+- Finished clips are read again when the rules change, so old and new clips turn out
+  the same. `pipeline.rules()` joins every rule version and the two model names, and a
+  finished clip stores it under the stage `rules`. `Storage.outdated_jobs` lists the
+  others. The next scan or background run takes them after all new clips, starting with
+  those that have no game or no events. A clip keeps its earlier result until the new
+  one is complete, also after a failure or a stop. Steps whose own version did not
+  change are reused. A new vision model or prompt repeats the slow part for the whole
+  library, about 100 seconds per clip on the owner's Mac.
 - [Game context](GAME_CONTEXT.md) documents the sources and rebuild procedures.
   The 16-map Valorant callout classifier uses simulated observations. Minimap
-  matching uses geometric checks on numeric descriptors. The separate
-  `game_layouts.npz` holds linear weights and a threshold per game. Rebuilding
-  it requires local frames with checked games. The repository ships usable weights.
-  After a `games.VERSION` bump, list a version in `COMPATIBLE` only if its agreed
-  results still stand. Cached vision survives unless the game name changes.
-  A bump also gives each finished clip with an unknown game one more look at the
-  next scan.
+  matching uses geometric checks on numeric descriptors.
   Changing evidence rules or reference data requires reviewing checkpoint
   versions and testing reimport of an older clip.
 

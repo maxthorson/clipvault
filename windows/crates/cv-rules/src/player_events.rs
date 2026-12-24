@@ -221,7 +221,7 @@ pub(crate) fn owner(samples: &[Sample], start: f64, end: f64) -> String {
     }
     let died = || {
         let mut near = samples.iter().filter(|s| within(s, start - 6.0, start + 0.5));
-        near.any(|s| rows(s, "deaths").iter().any(|row| row[2] != 0))
+        near.any(|s| rows(s, "deaths").iter().any(|row| row.2 != 0))
     };
     match sides.pop_first() {
         Some(side) if sides.is_empty() && !(side == "you" && died()) => side,
@@ -229,17 +229,13 @@ pub(crate) fn owner(samples: &[Sample], start: f64, end: f64) -> String {
     }
 }
 
-/// Rows as [index, seam, sure]. Artifacts before hud-7 only kept a count.
-fn rows(sample: &Sample, field: &str) -> Vec<[i64; 3]> {
+/// Rows as (place, seam, sure). Artifacts before hud-7 only kept a count.
+fn rows(sample: &Sample, field: &str) -> Vec<(f64, i64, i64)> {
     match sample.signals.get(field) {
-        Some(Json::Array(rows)) => rows
-            .iter()
-            .map(|row| {
-                let row = integers(row);
-                [row[0], row[1], row[2]]
-            })
-            .collect(),
-        Some(count) => (0..number(Some(count)) as i64).map(|i| [i, 0, 1]).collect(),
+        Some(Json::Array(rows)) => {
+            rows.iter().map(|row| (number(row.get(0)), number(row.get(1)) as i64, number(row.get(2)) as i64)).collect()
+        }
+        Some(count) => (0..number(Some(count)) as i64).map(|i| (i as f64, 0, 1)).collect(),
         None => vec![],
     }
 }
@@ -247,10 +243,12 @@ fn rows(sample: &Sample, field: &str) -> Vec<[i64; 3]> {
 pub(crate) struct Row {
     first: usize,
     last: usize,
-    at: i64,
+    at: f64,
     seam: i64,
+    /// Samples with a clear outline, and with one that was only hinted at.
     seen: i64,
-    medal: bool,
+    faint: i64,
+    medals: usize,
 }
 
 /// Follow each local row. It only moves up, and new rows land below it.
@@ -259,54 +257,78 @@ pub(crate) fn feed_rows(samples: &[Sample], field: &str) -> Vec<Row> {
     for (i, sample) in samples.iter().enumerate() {
         let mut used = vec![];
         let mut visible = rows(sample, field);
-        visible.sort();
-        for [index, seam, sure] in visible {
+        visible.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+        for (at, seam, sure) in visible {
             let gap = if seam != 0 { 3 } else { 2 };
             let known = tracks.iter().enumerate().filter(|(k, track)| {
-                track.at >= index && !used.contains(k) && (track.seam - seam).abs() <= 6 && i - track.last <= gap
+                track.at >= at - 0.3 && !used.contains(k) && (track.seam - seam).abs() <= 6 && i - track.last <= gap
             });
-            let k = known.min_by_key(|(_, track)| track.at).map(|(k, _)| k).unwrap_or_else(|| {
-                tracks.push(Row { first: i, last: i, at: index, seam, seen: 0, medal: false });
+            let k = known.min_by(|a, b| a.1.at.total_cmp(&b.1.at)).map(|(k, _)| k).unwrap_or_else(|| {
+                tracks.push(Row { first: i, last: i, at, seam, seen: 0, faint: 0, medals: 0 });
                 tracks.len() - 1
             });
             used.push(k);
             let track = &mut tracks[k];
-            *track = Row { at: index, seam, last: i, seen: track.seen + sure, ..*track };
+            (track.at, track.seam, track.last) = (at, seam, i);
+            track.seen += sure;
+            track.faint += i64::from(sure == 0);
         }
     }
-    let firsts: Vec<usize> = tracks.iter().map(|track| track.first).collect();
+    let firsts = |clear: bool| -> Vec<usize> {
+        tracks.iter().filter(|track| !clear || track.seen != 0).map(|track| track.first).collect()
+    };
+    let (all, clear) = (firsts(false), firsts(true));
     for track in &mut tracks {
         // A medal can come late, but once another row lands it belongs to that one.
-        let next = firsts.iter().copied().filter(|first| *first > track.first).min();
+        let others = if track.seen != 0 { &all } else { &clear };
+        let next = others.iter().copied().filter(|first| *first > track.first).min();
         let end = (track.first + 5).min(next.unwrap_or(usize::MAX)).min(samples.len());
-        track.medal = samples[track.first..end].iter().any(|sample| is_set(sample, "medal"));
+        track.medals = samples[track.first..end].iter().filter(|sample| is_set(sample, "medal")).count();
     }
-    tracks.retain(|track| track.seen != 0);
+    // An outline that never came out clearly needs a lasting row and a lasting medal of
+    // its own, with no clear row that could have earned it.
+    tracks.retain(|track| {
+        track.seen != 0
+            || field == "kills"
+                && track.faint >= 3
+                && track.medals >= 2
+                && clear.iter().all(|first| track.first.abs_diff(*first) > 4)
+    });
     tracks
 }
 
-/// Samples in which a lasting kill row begins that no medal confirms.
+/// Samples in which a lasting kill row begins that needs proof that it is the player's.
 pub fn unproven(samples: &[Sample]) -> Vec<usize> {
     let rows = feed_rows(samples, "kills").into_iter();
-    rows.filter(|row| row.first > 0 && row.seen >= 3 && !row.medal).map(|row| row.first).collect()
+    let doubtful = |row: &Row| row.first > 0 && (row.seen == 0 || row.seen >= 3 && row.medals == 0);
+    rows.filter(doubtful).map(|row| row.first).collect()
+}
+
+/// Whether a followed row is the player's own kill or death.
+///
+/// A kill also needs the player's medal. Weapon skins redraw it, so a row that stays up
+/// without one counts unless a teammate is being watched.
+fn proven(row: &Row, field: &str, near: &[Sample]) -> bool {
+    if field == "deaths" {
+        return row.seen >= 2;
+    }
+    if row.seen != 0 && row.medals > 0 {
+        return row.seen + row.faint >= 2;
+    }
+    (row.seen >= 3 || row.seen == 0) && !near.iter().any(|sample| is_set(sample, "watching"))
 }
 
 /// Valorant kills and deaths. `cv_vision::hud::collect` reads names around the deaths.
 ///
-/// A row already visible at cut-in isn't new. A kill also needs the player's medal. Weapon
-/// skins redraw it, so a row that stays up without one counts unless a teammate is watched.
+/// A row already visible at cut-in isn't new.
 pub fn transitions(samples: &[Sample]) -> Vec<Json> {
     let mut events = vec![];
-    for (field, kind, source) in
-        [("deaths", "death", "local victim marker"), ("kills", "kill", "personal award")]
-    {
+    for (field, kind, source) in [("deaths", "death", "local victim marker"), ("kills", "kill", "personal award")] {
         for row in feed_rows(samples, field) {
             let near = &samples[row.first..samples.len().min(row.first + 5)];
-            let watching = || near.iter().any(|sample| is_set(sample, "watching"));
-            if row.first == 0 || row.seen < 2 || (kind == "kill" && !row.medal && (row.seen < 3 || watching())) {
-                continue;
+            if row.first > 0 && proven(&row, field, near) {
+                events.push(event(kind, samples[row.first].time, source));
             }
-            events.push(event(kind, samples[row.first].time, source));
         }
     }
     events.sort_by(|a, b| number(a.get("start")).total_cmp(&number(b.get("start"))));
@@ -390,10 +412,8 @@ pub(crate) fn fortnite_kills(samples: &[Sample]) -> Vec<Json> {
         let mut names = BTreeSet::new();
         for line in &sample.text {
             let line = squeeze(&re!(search, r"[^\w' -]").replace(&casefold(line), " "));
-            let killed = re!(
-                full,
-                r"you (?:killed|eliminated)(?: (\S.*))?|eliminated (?!(?:[b8e]y?|sy|bv)\b)([\w-]{2,24})"
-            );
+            let killed =
+                re!(full, r"you (?:killed|eliminated)(?: (\S.*))?|eliminated (?!(?:[b8e]y?|sy|bv)\b)([\w-]{2,24})");
             if line == "you knocked down" {
                 knocks.push(t);
             } else if let Some(found) = killed.find(&line) {
@@ -455,9 +475,9 @@ pub(crate) fn fortnite_kills(samples: &[Sample]) -> Vec<Json> {
             first = *begin;
         }
         // The feed line lands with the kill, also when the notice is unreadable.
-        let landed = onsets.iter().rfind(|t| {
-            first - 1.5 <= **t && **t < first && starts.iter().all(|start| (*t - start).abs() > 0.5)
-        });
+        let landed = onsets
+            .iter()
+            .rfind(|t| first - 1.5 <= **t && **t < first && starts.iter().all(|start| (*t - start).abs() > 0.5));
         starts.push(landed.copied().unwrap_or(first));
     }
     // One swing can defeat two players, but the notice names one of them.
@@ -558,8 +578,8 @@ pub(crate) fn credits(samples: &[Sample]) -> Vec<Json> {
     counted.map(|track| event(track.kind, track.first, "personal award")).collect()
 }
 
-/// A row's left edge depends on the victim's name, so it tells rows apart.
-pub(crate) fn rivals_kills(samples: &[Sample]) -> Vec<Json> {
+/// When each feed row landed. Its left edge depends on the names in it, so it tells rows apart.
+fn onsets(samples: &[Sample], field: &str, least: usize) -> Vec<f64> {
     struct Track {
         first: f64,
         last: f64,
@@ -570,7 +590,7 @@ pub(crate) fn rivals_kills(samples: &[Sample]) -> Vec<Json> {
     for sample in samples {
         let t = sample.time;
         let mut used = vec![];
-        for left in sample.signals.get("feed").map(integers).unwrap_or_default() {
+        for left in sample.signals.get(field).map(integers).unwrap_or_default() {
             let same = |(k, track): (usize, &Track)| {
                 (track.left - left).abs() <= 5 && t - track.last <= 2.0 && !used.contains(&k)
             };
@@ -583,8 +603,30 @@ pub(crate) fn rivals_kills(samples: &[Sample]) -> Vec<Json> {
             tracks[k].last = t;
         }
     }
-    let counted = tracks.iter().filter(|track| track.seen >= 2 && track.first > samples[0].time);
-    counted.map(|track| event("kill", track.first, "personal award")).collect()
+    let counted = tracks.iter().filter(|track| track.seen >= least && track.first > samples[0].time);
+    counted.map(|track| track.first).collect()
+}
+
+pub(crate) fn rivals_kills(samples: &[Sample]) -> Vec<Json> {
+    onsets(samples, "feed", 2).into_iter().map(|start| event("kill", start, "personal award")).collect()
+}
+
+/// Kills and deaths by feed row. A watched teammate gets the same red frame, so after the
+/// player's death nothing counts until a new round begins.
+pub(crate) fn counter_strike_events(samples: &[Sample]) -> Vec<Json> {
+    let deaths = onsets(samples, "fallen", 3);
+    let begins = re!(full_any_case, r"\W*(?:buy phase|round start|warmup.*|match start.*)\W*");
+    let fresh = samples.iter().filter(|s| s.text.iter().any(|line| begins.matches(line)));
+    let fresh: Vec<f64> = fresh.map(|sample| sample.time).collect();
+    let playing = |t: &f64| {
+        let last = deaths.iter().copied().filter(|death| death < t).reduce(f64::max);
+        last.is_none_or(|last| t - last >= 60.0 || fresh.iter().any(|begin| last < *begin && begin <= t))
+    };
+    let died = deaths.iter().filter(|t| playing(t)).map(|t| event("death", *t, "local victim marker"));
+    let killed = onsets(samples, "feed", 2).into_iter().filter(playing);
+    let mut events: Vec<Json> = died.chain(killed.map(|t| event("kill", t, "personal award"))).collect();
+    events.sort_by(|a, b| number(a.get("start")).total_cmp(&number(b.get("start"))));
+    events
 }
 
 /// A killer or cause that repeats across frames and outweighs other readings.

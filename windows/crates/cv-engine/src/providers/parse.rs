@@ -41,15 +41,13 @@ fn json_object(text: &str) -> Result<Object> {
         candidate = candidate.split_once('\n').map_or(candidate, |(_, rest)| rest);
         candidate = pytext::strip(candidate.rsplit_once("```").map_or(candidate, |(before, _)| before));
     }
-    let starts = || candidate.match_indices('{').map(|(start, _)| start);
-    for start in starts() {
+    for (start, _) in candidate.match_indices('{') {
         if let Ok((Json::Object(found), _)) = pyjson::raw_decode(candidate, start) {
             return Ok(found);
         }
-    }
-    // If generation hit its token limit inside the final field, keep only the complete
-    // top-level fields. This cannot invent data.
-    for start in starts() {
+        // If generation hit its token limit inside the final field, keep only the complete
+        // top-level fields. This cannot invent data. Do this before looking further in, where
+        // a nested object would pass for the whole answer.
         for boundary in boundaries(candidate, start).into_iter().rev() {
             let complete = format!("{}}}", pytext::rstrip(&candidate[start..boundary]));
             if let Ok(Json::Object(found)) = pyjson::loads(&complete) {

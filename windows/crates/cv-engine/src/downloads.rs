@@ -123,6 +123,11 @@ pub fn model_names() -> Vec<(&'static str, &'static str)> {
     names
 }
 
+/// The name shown for a model id, or the id itself.
+pub fn model_name(id: &str) -> &str {
+    model_names().into_iter().find(|(known, _)| *known == id).map_or(id, |(_, name)| name)
+}
+
 /// A finished vision model, for `LlamaVision`.
 #[derive(Clone, Debug)]
 pub struct VisionFiles {
@@ -159,6 +164,12 @@ impl Downloads {
 
     fn specs(&self) -> Vec<ModelSpec> {
         self.specs.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// The models that decide what a clip turns into: video, then speech.
+    pub fn deciding(&self) -> Vec<&'static str> {
+        let decides = |spec: &&ModelSpec| spec.key != "embedding";
+        self.specs().iter().filter(decides).map(|spec| spec.repository).collect()
     }
 
     fn spec(&self, key: &str) -> Result<ModelSpec> {

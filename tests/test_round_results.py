@@ -9,8 +9,13 @@ def segments(*groups):
     return [ClipEvidence(onscreen_text=list(lines)) for lines in groups]
 
 
-def results(groups, events=(), game="valorant"):
-    facts = {"events": list(events), "observations": [], "game": game}
+def printed(*lines, frames=60):
+    """On-screen text that stayed up for the whole clip, as the HUD artifact stores it."""
+    return hud.pack([{"time": i/2, "text": list(lines)} for i in range(frames)])
+
+
+def results(groups, events=(), game="valorant", text=("R0UND TEAM ELIMINATI0N", "TEAM ELIMINATFD")):
+    facts = {"events": list(events), "observations": [], "game": game, "raw": printed(*text)}
     found = hud.corroborate(facts, segments(*groups), 3)["events"]
     return [(e["type"], e["start"], e["scope"]) for e in found]
 
@@ -41,6 +46,39 @@ def test_round_result_is_valorant_only_and_defers_to_hud_text():
     assert results([["WON"], ["WON"]], game="fortnite") == []
     seen = hud._event("defeat", 2.0, "match", "HUD")
     assert results([["WON"], ["WON"]], [seen]) == [("defeat", 2.0, "match")]
+
+
+@pytest.mark.parametrize("groups,label,text", [
+    ([["WON", "ENEMY TEAM ELIMINATED"]], "victory", "ENEMV TEAM ELIMINATFD"),
+    ([["LOST"], ["LOST"]], "defeat", "TEAM ELIMNATED"),
+    ([["BUY PHASE"], ["BUY PHASE"]], "buy phase", "BUV PHASF"),
+    ([["MATCH REPLAY"], ["MATCH REPLAY"]], "match replay", "MATE H REPLAY"),
+])
+def test_vision_alone_never_makes_an_event(groups, label, text):
+    """The model can invent a likely phrase, even in two groups running."""
+    assert [event[0] for event in results(groups, text=[text])] == [label]
+    assert results(groups, text=["SPONSORED CASE", "ONE OF THE TEAMS"]) == []
+    # Without the on-screen reader there is nothing to check against.
+    facts = {"events": [], "observations": [], "game": "valorant", "ocr": False}
+    assert hud.corroborate(facts, segments(*groups), 3)["events"] == []
+
+
+@pytest.mark.parametrize("groups,label,text", [
+    ([["MATCH REPLAY"], ["MATCH REPLAY"]], "match replay", "MATCH REPLAY 01:22 / 14:30"),
+    ([["BUY PHASE"], ["BUY PHASE"]], "buy phase", "BUY PHASE - PRESS B TO OPEN SHOP"),
+])
+def test_a_phrase_printed_inside_a_longer_line_is_a_trace(groups, label, text):
+    assert [event[0] for event in results(groups, text=[text])] == [label]
+
+
+def test_one_word_inside_a_longer_line_is_no_trace():
+    assert results([["WON"], ["WON"]], text=["we won that one easily"]) == []
+
+
+def test_a_trace_from_another_moment_is_no_support():
+    rows = [{"time": i/2, "text": ["TEAM ELIMINATED"] if i > 40 else []} for i in range(60)]
+    facts = {"events": [], "observations": [], "game": "valorant", "raw": hud.pack(rows)}
+    assert hud.corroborate(facts, segments(["LOST"], ["LOST"]), 3)["events"] == []
 
 
 @pytest.mark.skipif(not hud.ocr_path(), reason="Tesseract is not installed")

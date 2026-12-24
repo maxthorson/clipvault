@@ -4,7 +4,6 @@ use cv_core::{Json, Object, pyjson};
 
 pub const PLACES: &str = include_str!("../../../../src/clipvault/places.json");
 pub const MAP_CONTEXT: &str = include_str!("../../../../src/clipvault/map_context.json");
-pub const GAME_PROFILES: &str = include_str!("../../../../src/clipvault/game_profiles_v1.json");
 
 /// One of the files above.
 pub(crate) fn parse(file: &str) -> Object {

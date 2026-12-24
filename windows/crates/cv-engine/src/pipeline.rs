@@ -24,6 +24,27 @@ pub const VISION_CHUNK_SIZE: usize = 6;
 pub const SYNTHESIS_VERSION: &str = "synthesis-v7-context";
 pub const PROBE_VERSION: &str = "media-v3:";
 
+/// Marks a clip that was finished without its on-screen text, so that it is tried again.
+const WITHOUT_TEXT: &str = "|no-text";
+
+/// Every rule that decides what a clip turns into. `models` are those for video and speech.
+///
+/// A finished clip remembers the rules it was read with. When they change it is read
+/// again, so clips from before and after end up the same.
+pub fn rules(models: &[&str]) -> String {
+    let versions = [
+        PROBE_VERSION,
+        games::VERSION,
+        synthesis::VISION_PROMPT_VERSION,
+        speech::VERSION,
+        hud::VERSION,
+        places::VERSION,
+        taxonomy::VERSION,
+        SYNTHESIS_VERSION,
+    ];
+    [&versions, models].concat().join("|")
+}
+
 const SEGMENT_SECONDS: f64 = VISION_CHUNK_SIZE as f64 * TIMELINE_SAMPLE_INTERVAL_SECONDS;
 
 /// `time.monotonic`
@@ -40,6 +61,8 @@ pub struct IndexEngine<'a> {
     pub progress: &'a (dyn Fn(Json) + Sync),
     pub cancel: &'a dyn Cancel,
     pub log: &'a Logbook,
+    /// What `rules` says about the models in use.
+    pub rules: &'a str,
 }
 
 /// One job on its way through the stages.
@@ -71,10 +94,16 @@ impl<'a> IndexEngine<'a> {
             folder: self.storage.data_dir.join("temp").join(format!("job-{job}")),
             run: Run::new(self.storage, &found, self.log, monotonic()),
         };
+        // A clip that is read again keeps its earlier result if this run does not finish.
+        let finished = text("state") == JobState::Complete.as_str();
         let ended = match self.stages(&mut work) {
             Ok(()) => Ok(()),
             Err(error) if error.is("IndexingCancelled") => {
-                self.transition(job, JobState::Cancelled, "", "", false).map(|()| work.run.cancelled())
+                let state = if finished { JobState::Complete } else { JobState::Cancelled };
+                self.transition(job, state, "", "", false).map(|()| work.run.cancelled())
+            }
+            Err(error) if finished => {
+                self.transition(job, JobState::Complete, "", "", false).map(|()| work.run.failed(&error))
             }
             Err(error) => self
                 .transition(job, JobState::FailedRetryable, error.code, &error.message, false)
@@ -135,7 +164,15 @@ impl<'a> IndexEngine<'a> {
         self.cancel.check()?;
         let name = paths::name(&work.source);
         let probe = self.probe(work, &name)?;
-        let mut thumbnail = self.storage.data_dir.join("thumbnails").join(format!("{}.jpg", work.clip));
+        let thumbnail = self.storage.thumbnail_file(work.clip);
+        if !thumbnail.exists() {
+            // First, so that the clip has a picture even if a later stage fails.
+            // A clip without one is still worth finding, so this never stops it.
+            match self.media.extract_thumbnail(&work.source, &thumbnail, probe.duration) {
+                Err(error) if error.is("MediaError") || error.is("OSError") => work.run.no_picture(&error),
+                made => made?,
+            }
+        }
 
         work.run.enter("game");
         let mut frames = None;
@@ -146,8 +183,8 @@ impl<'a> IndexEngine<'a> {
         work.run.enter("vision");
         let mut vision_version = vision_version(&game, self.media.frame_width);
         // Results made before the question changed stay valid.
-        let naming = unnamed
-            && self.kept(work, "vision", &self.providers.vision.identity(), &vision_version)?.is_none();
+        let naming =
+            unnamed && self.kept(work, "vision", &self.providers.vision.identity(), &vision_version)?.is_none();
         let about = if naming {
             vision_version += "|naming";
             format!("{} {} ", games::NAME_IT, games::instruction(&game))
@@ -158,7 +195,7 @@ impl<'a> IndexEngine<'a> {
                  Use that game value or Unknown; do not substitute another title. "
             )
         };
-        let (evidence, segments) = self.describe(work, &probe, &about, &vision_version, frames, &mut thumbnail)?;
+        let (evidence, segments) = self.describe(work, &probe, &about, &vision_version, frames)?;
         if unnamed {
             identification = games::from_segments(identification, &segments);
             game = string(&identification, "game");
@@ -171,18 +208,16 @@ impl<'a> IndexEngine<'a> {
         self.cancel.check()?;
         let (vision, speech) = (self.providers.vision.identity(), self.providers.transcription.identity());
         let taxonomy_version = taxonomy_version(&vision, &vision_version, &game);
-        let tags = self.tags(work, &evidence, &game, &taxonomy_version)?;
+        let tags = self.tags(work, &evidence, &taxonomy_version)?;
 
         work.run.enter("hud");
         self.cancel.check()?;
         // The vision version still says that the game is unknown.
-        let named = if unnamed && game != "Unknown" {
-            format!(":game={}", pytext::casefold(&game))
-        } else {
-            String::new()
-        };
+        let named =
+            if unnamed && game != "Unknown" { format!(":game={}", pytext::casefold(&game)) } else { String::new() };
         let facts = self.hud(work, &probe, &game, &segments, &vision_version, &named)?;
-        let mut facts = hud::corroborate(&facts, &segments, SEGMENT_SECONDS);
+        let facts = hud::corroborate(&facts, &segments, SEGMENT_SECONDS);
+        let mut facts = hud::recorded(&facts, &probe.recording);
         facts.insert("game_source".into(), identification.get("source").cloned().unwrap_or_default());
 
         work.run.enter("synthesis");
@@ -206,9 +241,6 @@ impl<'a> IndexEngine<'a> {
                 work.run.work();
                 self.cancel.check()?;
                 self.enter(work, JobState::Synthesizing)?;
-                if !thumbnail.exists() {
-                    thumbnail = self.media.extract_thumbnail(&work.source, &thumbnail, probe.duration)?;
-                }
                 let picture = thumbnail.to_string_lossy();
                 let metadata = synthesis::synthesize(
                     &work.filename,
@@ -243,6 +275,11 @@ impl<'a> IndexEngine<'a> {
             self.keep(work, "embedding", &identity, &size, &version, Some(&vector))?;
         }
         self.storage.complete_clip(work.clip, &metadata, &vector)?;
+        let read = facts.get("ocr").is_some_and(pytext::truthy);
+        let used = format!("{}{}", self.rules, if read { "" } else { WITHOUT_TEXT });
+        if self.kept(work, "rules", &system(), &used)?.is_none() {
+            self.keep(work, "rules", &system(), &Object::new(), &used, None)?;
+        }
         self.enter(work, JobState::Complete)?;
         work.run.complete(&metadata);
         Ok(())
@@ -250,14 +287,7 @@ impl<'a> IndexEngine<'a> {
 
     fn probe(&self, work: &mut Work, name: &str) -> Result<ProbeResult> {
         let version = format!("{PROBE_VERSION}{name}");
-        let mut kept = self.kept(work, "probe", &system(), &version)?;
-        if kept.is_none() {
-            // Recorder support changed how other apps' files are read. SteelSeries
-            // files read the same, so their older results stand.
-            let older = self.kept(work, "probe", &system(), &format!("media-v2:{name}"))?;
-            kept = older.filter(|probe| probe["recording"]["media"]["recorder"] == "SteelSeries Moments");
-        }
-        if let Some(kept) = kept {
+        if let Some(kept) = self.kept(work, "probe", &system(), &version)? {
             return Ok(ProbeResult {
                 duration: kept.get("duration").and_then(Json::as_f64).unwrap_or_default(),
                 audio_streams: kept.get("audio_streams").and_then(Json::as_u64).unwrap_or_default() as usize,
@@ -291,24 +321,6 @@ impl<'a> IndexEngine<'a> {
         if let Some(kept) = self.kept(work, "game-identification", &identity, &version)? {
             return Ok(kept);
         }
-        // An older result of the same footage still says what the model saw.
-        let mut earlier = None;
-        for older in games::COMPATIBLE {
-            let unmarked = *older == "game-id-v2"; // The oldest versions did not mark the label.
-            let plain = format!("{older}{suffix}");
-            let marked = if unmarked { plain.clone() } else { format!("{plain}{label}") };
-            if let Some(kept) = self.kept(work, "game-identification", &identity, &marked)? {
-                if games::settled(&kept, older) {
-                    return Ok(kept);
-                }
-                earlier = Some(kept);
-                break;
-            }
-            earlier = self.kept(work, "game-identification", &identity, &plain)?;
-            if earlier.is_some() {
-                break;
-            }
-        }
         work.run.work();
         self.cancel.check()?;
         self.enter(work, JobState::ExtractingFrames)?;
@@ -319,10 +331,9 @@ impl<'a> IndexEngine<'a> {
             filename: name,
             recording: &probe.recording,
             folders: &recorders::nearest_folders(&work.source),
-            layout: &cv_vision::games::visual_vote(frames)?,
             pictures: &Frames { media: self.media, source: &work.source, folder: work.folder.join("game"), frames },
         };
-        let found = games::identify(&clip, &*self.providers.vision, self.cancel, earlier.as_ref())?;
+        let found = games::identify(&clip, &*self.providers.vision, self.cancel)?;
         self.keep(work, "game-identification", &identity, &found, &version, None)?;
         Ok(found)
     }
@@ -335,7 +346,6 @@ impl<'a> IndexEngine<'a> {
         about: &str,
         version: &str,
         frames: Option<Vec<PathBuf>>,
-        thumbnail: &mut PathBuf,
     ) -> Result<(ClipEvidence, Vec<ClipEvidence>)> {
         let identity = self.providers.vision.identity();
         let stage = |index: usize| format!("vision-segment-{index:06}");
@@ -359,7 +369,6 @@ impl<'a> IndexEngine<'a> {
                 frames
             }
         };
-        *thumbnail = self.media.extract_thumbnail(&work.source, thumbnail, probe.duration)?;
         let count = frames.len().div_ceil(VISION_CHUNK_SIZE);
         let mut segments = vec![];
         for (index, group) in (1..).zip(frames.chunks(VISION_CHUNK_SIZE)) {
@@ -404,13 +413,9 @@ impl<'a> IndexEngine<'a> {
     fn listen(&self, work: &mut Work, probe: &ProbeResult) -> Result<String> {
         let identity = self.providers.transcription.identity();
         let names = speech::texts(probe.recording.get("tracks"));
-        if let Some(found) = self.storage.get_artifact(work.clip, "transcript")? {
-            let version = string(&found, "prompt_version");
-            let same = matches(&found, &work.fingerprint, &identity, &version);
-            let kept = payload(found);
-            if same && speech::usable(&kept, &version, probe.audio_streams, &names) {
-                return Ok(speech::text(&kept));
-            }
+        let kept = self.kept(work, "transcript", &identity, speech::VERSION)?;
+        if let Some(kept) = kept.filter(|kept| speech::usable(kept, probe.audio_streams)) {
+            return Ok(speech::text(&kept));
         }
         work.run.work();
         self.cancel.check()?;
@@ -442,14 +447,14 @@ impl<'a> IndexEngine<'a> {
         Ok(text)
     }
 
-    fn tags(&self, work: &mut Work, evidence: &ClipEvidence, game: &str, version: &str) -> Result<Vec<String>> {
+    fn tags(&self, work: &mut Work, evidence: &ClipEvidence, version: &str) -> Result<Vec<String>> {
         let identity = ProviderIdentity::new("clipvault-taxonomy", taxonomy::DECISION_PROVIDER);
         let kept = self.kept(work, "taxonomy", &identity, version)?;
         let found = match kept.filter(|kept| kept.contains_key("assignments")) {
             Some(kept) => kept,
             None => {
                 work.run.work();
-                let found = taxonomy::classify(evidence, game);
+                let found = taxonomy::classify(evidence);
                 let rows = |key: &str| found.get(key).and_then(Json::as_array).cloned().unwrap_or_default();
                 self.storage.register_taxonomy(taxonomy::VERSION, &taxonomy::definition())?;
                 self.storage.replace_tag_assignments(work.clip, taxonomy::VERSION, &rows("assignments"))?;
@@ -482,7 +487,13 @@ impl<'a> IndexEngine<'a> {
         }
         work.run.work();
         let mut facts = object(json!({"events": [], "map": "", "ocr": false}));
-        if reader {
+        if let Some(raw) = self.text_read(work, game)? {
+            // Reading the text is slow and does not depend on the vision model. Only the
+            // rules that compare the two run again.
+            let samples = hud::unpack(&raw, TIMELINE_SAMPLE_INTERVAL_SECONDS);
+            facts = hud::analyze(&samples, game, None, segments, SEGMENT_SECONDS);
+            facts.insert("raw".into(), raw.into());
+        } else if reader {
             (self.progress)(json!({"phase": "hud", "jobId": work.id}));
             let media = Media::with(self.media.ffmpeg.clone(), self.media.ffprobe.clone(), 1920);
             let samples = media.extract_frames(&work.source, &work.folder.join("hud"), probe.duration)?;
@@ -501,6 +512,17 @@ impl<'a> IndexEngine<'a> {
             self.keep(work, "hud", &system(), &facts, &version, None)?;
         }
         Ok(facts)
+    }
+
+    /// `_hud_text_matches`: the on-screen text already read from this file, if it can be used again.
+    fn text_read(&self, work: &Work, game: &str) -> Result<Option<Object>> {
+        let Some(found) = self.storage.get_artifact(work.clip, "hud")? else { return Ok(None) };
+        let same = string(&found, "input_fingerprint") == work.fingerprint
+            && string(&found, "prompt_version").starts_with(&format!("{}:{}:", hud::VERSION, places::VERSION));
+        let mut kept = payload(found);
+        let read = kept.get("ocr").is_some_and(pytext::truthy) && string(&kept, "game") == pytext::casefold(game);
+        let raw = kept.shift_remove("raw").map(object).filter(|raw| !raw.is_empty());
+        Ok(raw.filter(|_| same && read))
     }
 }
 

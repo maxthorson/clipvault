@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use cv_core::pytext::Counter;
 use cv_core::{ClipEvidence, NeverCancel, Object, ProviderIdentity, Result, Sample, VisionProvider};
 use cv_rules::game_names::{self, Support};
-use cv_rules::{details, games, hud, organize, places, player_events, screen, synthesis, taxonomy, titles};
+use cv_rules::{details, games, hud, notices, organize, places, player_events, screen, synthesis, taxonomy, titles};
 use serde_json::{Value, json};
 
 #[test]
@@ -131,10 +131,9 @@ fn identify(row: &Value) -> Value {
         filename: text(&row["filename"]),
         recording: object(&row["recording"]),
         folders: text_or_none(&row["folders"]),
-        layout: text(&row["layout"]),
         pictures: &pictures,
     };
-    let found = games::identify(&clip, &vision, &NeverCancel, row["previous"].as_object()).unwrap();
+    let found = games::identify(&clip, &vision, &NeverCancel).unwrap();
     json!([found, vision.asked.into_inner().unwrap(), pictures.asked.into_inner().unwrap()])
 }
 
@@ -143,9 +142,10 @@ fn finish(row: &Value, facts: &Object) -> Object {
     let (filename, game) = (text(&row["filename"]), text(&row["game"]));
     let duration = row["duration"].as_f64().unwrap();
     let mut facts = hud::corroborate(facts, &parts, row["interval"].as_f64().unwrap());
+    facts = hud::recorded(&facts, object(&row["recording"]));
     facts.insert("game_source".into(), "recorder".into());
     let merged = synthesis::merge_clip_evidence(&parts);
-    let tags = taxonomy::classify(&merged, game);
+    let tags = taxonomy::classify(&merged);
     let governed = strings(&tags["tags"]);
     let transcript = text(&row["transcript"]);
     let metadata =
@@ -160,8 +160,7 @@ fn finish(row: &Value, facts: &Object) -> Object {
 }
 
 fn clip(row: &Value) -> Value {
-    let (game, parts, interval) =
-        (text(&row["game"]), segments(&row["segments"]), row["interval"].as_f64().unwrap());
+    let (game, parts, interval) = (text(&row["game"]), segments(&row["segments"]), row["interval"].as_f64().unwrap());
     let samples = samples(&row["samples"]);
     let raw = hud::pack(&samples);
     let mut facts = hud::analyze(&samples, game, counts(&row["callouts"]).as_ref(), &parts, interval);
@@ -185,12 +184,10 @@ fn answer(kind: &str, input: &Value) -> Value {
             input["interval"].as_f64().unwrap(),
         )
         .into(),
-        "corroborate" => hud::corroborate(
-            object(&input["hud"]),
-            &segments(&input["segments"]),
-            input["interval"].as_f64().unwrap(),
-        )
-        .into(),
+        "corroborate" => {
+            hud::corroborate(object(&input["hud"]), &segments(&input["segments"]), input["interval"].as_f64().unwrap())
+                .into()
+        }
         "describe" => hud::describe(
             object(&input["metadata"]),
             text(&input["game"]),
@@ -200,6 +197,8 @@ fn answer(kind: &str, input: &Value) -> Value {
         )
         .into(),
         "identify" => identify(input),
+        "recorded" => hud::recorded(object(&input[0]), object(&input[1])).into(),
+        "notice" => json!([notices::victim(at(0), at(1)), notices::meaning(at(0), at(1), input[2] == true)]),
         "pack" => hud::pack(&samples(input)),
         "unpack" => {
             let row = |s: Sample| json!({"time": s.time, "text": s.text, "signals": s.signals});
@@ -214,7 +213,8 @@ fn answer(kind: &str, input: &Value) -> Value {
         "icon" => organize::game_icon(text(input)).into(),
         "won" => organize::match_won(object(&input[0]), at(1)).into(),
         "definition" => taxonomy::definition(),
-        "tags" => taxonomy::classify(&ClipEvidence::from_object(object(&input[0])), at(1)).into(),
+        // The game has no say in the tags.
+        "tags" => taxonomy::classify(&ClipEvidence::from_object(object(&input[0]))).into(),
         "sections" => details::sections(object(input)).into(),
         "game name" => synthesis::game_from_filename(text(input)).into(),
         "synthesize" => {
@@ -235,7 +235,6 @@ fn answer(kind: &str, input: &Value) -> Value {
             ])
         }
         "same" => games::same(at(0), at(1)).into(),
-        "settled" => games::settled(object(&input[0]), at(1)).into(),
         "answer" => games::answer(text_or_none(input)).into(),
         "known titles" => games::known_titles().into(),
         "from segments" => {

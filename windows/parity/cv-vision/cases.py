@@ -44,10 +44,9 @@ def packed(array):
 
 
 def public():
-    from clipvault import games, minimap, player_events
+    from clipvault import minimap, player_events
 
-    yield "data", "layouts", None, [str(label) for label in games._layouts()["labels"]]
-    for name in ("game_layouts.npz", "score_digits.npz", "minimap_features.npz"):
+    for name in ("score_digits.npz", "minimap_features.npz"):
         path = player_events.__file__.replace("player_events.py", name)
         with np.load(path, allow_pickle=False) as data:
             yield "data", "npz", name, [[key, list(data[key].shape), content(data[key])] for key in data.files]
@@ -208,6 +207,20 @@ def scenes():
     yield "forza horizon 5", scene([90, 90, 90], [[0, 0, 1920, 100, 10, 10, 10], [1832, 210, 1870, 236, 240, 220, 40]])
     yield "marathon", scene(plain, [[830 + 14 * k, 92, 838 + 14 * k, 110, 190, 230, 40] for k in range(12)])
     yield "among us", scene(plain, [[760 + 14 * k, 975, 768 + 14 * k, 1005, *white] for k in range(20)])
+    # Counter-Strike: a red frame around a kill, a dark red row for a death, and a plain row.
+    def dark(top, left, fill, outline=None):
+        lines = [[left, top, 1911, top + 2], [left, top + 29, 1911, top + 31], [left, top, left + 2, top + 31],
+                 [1909, top, 1911, top + 31]] if outline else []
+        names = [[left + x, top + 9, left + x + 50, top + 21, 200, 200, 210] for x in (12, 130, 220)]
+        return [[left, top, 1911, top + 31, *fill]] + [[*line, *outline] for line in lines] + names
+    for ground in ([70, 80, 90], [196, 170, 128]):
+        shade = [round(c * .3) for c in ground]
+        yield "counter strike", scene(ground, dark(75, 1500, shade) + dark(109, 1560, shade, [225, 0, 0])
+                                      + dark(143, 1480, shade, [225, 0, 0]) + dark(177, 1600, [90, 25, 25]))
+    # The same rows a little lower, as another screen shape puts them.
+    lower = [[x0, y0 + 13, x1, y1 + 13, *color] for x0, y0, x1, y1, *color in feed]
+    yield "valorant", scene(plain, lower + medal)
+    yield "marvel rivals", scene(plain, plate(51, blue, crimson) + plate(96, blue, crimson))
     yield "gamble with your friends", scene(plain, [[1790 + 14 * k, 38, 1798 + 14 * k, 55, *white] for k in range(6)])
 
 
@@ -241,7 +254,7 @@ class Said:
 
 def drawn():
     """Every reader on every scene it could meet. Rust has to ask for the same crops."""
-    from clipvault import games, hud, pixelfont, player_events, screen
+    from clipvault import hud, pixelfont, player_events, screen
     texts = [(name.removesuffix(" other"), said) for name, said in SAID.items()]
     readers = {name: getattr(player_events, name) for name in (
         "valorant_feed", "valorant_owner", "valorant_spectated", "valorant_killer", "fortnite",
@@ -251,7 +264,8 @@ def drawn():
         yield "scenes", "frame", spec, pixels(image)
         yield "scenes", "signals", spec, [
             player_events.valorant(image), player_events.fortnite_health(image),
-            player_events.fortnite_feed(image), player_events.rivals_feed(image)]
+            player_events.fortnite_feed(image), player_events.rivals_feed(image),
+            [player_events.counter_strike(image)[key] for key in ("feed", "fallen")]]
         yield "scenes", "numbers", spec, [pixelfont.read(image, box, size) for box, size in (
             ((168, 205, 440, 255), 3.75), ((1640, 284, 1912, 326), 1.5), ((250, 252, 440, 300), 3.75))]
         general = shows in ("noise", "plain", "white")
@@ -273,10 +287,6 @@ def drawn():
         yield "scenes", "position", text, pixelfont.position(text)
     for code in ("Straße 9", "K\u0130LL", "A-b c"):
         yield "scenes", "letters", code, "".join(c for c in code.casefold() if "a" <= c <= "z")
-    model = games._layouts()
-    for i in range(len(model["labels"])):
-        rows = np.stack([model["mean"] + .3 * model["weights"][i] + .05] * 4).astype(np.float32)
-        yield "scenes", "decide", [i, games.decide(rows, model)], True
 
 
 def saved(image):
@@ -315,6 +325,7 @@ def still():
     from tempfile import TemporaryDirectory
     from PIL import Image
     from clipvault import games, hud, ocr
+    from clipvault.media import picture_detail
     small = [jpeg(picture(160, 90, 3, seed)) for seed in (11, 12)]
     known = {}
     for shows, spec in scenes():
@@ -323,13 +334,13 @@ def still():
              ("fortnite", known["fortnite"], [2, 2, 0, 0, 0, 1, 3]),
              ("minecraft", known["minecraft"], [1, 1, 0]), ("chess", known["plain"], [0])]
     with TemporaryDirectory() as folder:
-        order = [0, 1] * 5
-        rows = games.feature(files(folder, small, order))
-        yield "clips", "feature", [small, order, packed(rows.astype(np.float32))], True
-        yield "clips", "vote", [small, order], games.visual_vote(files(folder, small, order))
         looks = [*small, jpeg(picture(1280, 720, 3, 13)), jpeg(Image.new("RGB", (320, 180), (90, 90, 90)))]
         looks += [jpeg(Image.open(BytesIO(base64.b64decode(looks[2]))).point(lambda p: min(255, p + 4))),
                   base64.b64encode(b"not a picture").decode()]
+        shades = [*looks, jpeg(Image.new("RGB", (640, 360), (0, 0, 0)))]
+        for path in files(folder, shades, range(len(shades))):
+            shown = shades[int(path.stem[6:]) - 1]
+            yield "clips", "detail", [shown, picture_detail(path)], True
         for order in ([0, 0, 1, 1, 0], [3, 2, 3, 2, 4, 2], [5, 0, 5, 0], [i // 9 % 3 for i in range(130)], []):
             paths = files(folder, looks, order)
             yield "clips", "distinct", [looks, order], [paths.index(path) for path in games.distinct_frames(paths)]
@@ -387,24 +398,16 @@ def private(library):
     Pictures are not stored, only where they are. What Tesseract said is stored under a hash
     of the crop, so Rust gets an answer only for exactly the same crop.
     """
-    from clipvault import games, hud, minimap, ocr
+    from clipvault import hud, minimap, ocr
 
     titles = dict(library.db.execute("SELECT filename,game FROM clips"))
     for clip, files in library.frames():
         game = titles.get(clip, "")
         for file in files[::20]:
             yield "maps", "map of", [clip, file.name], minimap.match(hud._load(file))
-        if len(files) >= games.MIN_FRAMES:
-            yield "layouts of clips", "layout of", [clip, *layout(files)], games.visual_vote(files)
         with recorded(ocr) as said:
             samples, callouts = hud.collect(files, game)
         yield "clips", "clip", [clip, game, said, samples, list(callouts.items())], True
-
-
-def layout(files):
-    from clipvault import games
-    rows = games.feature(files)
-    return packed(rows.astype(np.float32)), games.decide(rows, games._layouts())
 
 
 @contextmanager
