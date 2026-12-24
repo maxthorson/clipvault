@@ -33,6 +33,12 @@ pub fn line(p: &Painter, side: Side, x: f32, y: f32, max: f32, text: &str, t: Ty
     rect
 }
 
+/// [`line`] in letters of one width, from the left.
+pub fn mono_line(p: &Painter, x: f32, y: f32, text: &str, t: Type, color: Color32) {
+    let g = p.layout_job(LayoutJob::single_section(text.to_owned(), theme::mono(t, color)));
+    p.add(TextShape::new(pos2(x, y + 0.378 * t.size - baseline(&g)), g, color));
+}
+
 /// A number whose digits are all as wide as a zero: SwiftUI's
 /// `monospacedDigit`. Inter has such digits, but egui cannot ask for them.
 pub fn number(p: &Painter, side: Side, x: f32, y: f32, text: &str, kind: Type, color: Color32) -> Rect {
@@ -63,6 +69,34 @@ pub fn paragraph(p: &Painter, side: Side, x: f32, top: f32, max: f32, rows: usiz
     bounds
 }
 
+/// Text that can be selected and copied, wrapped from `top` down. `format` is
+/// [`theme::format`] or [`theme::mono`] of the same type.
+pub fn selectable(ui: &mut Ui, at: Pos2, max: f32, text: &str, t: Type, format: egui::TextFormat) -> Rect {
+    let mut job = LayoutJob::single_section(text.to_owned(), egui::TextFormat { line_height: Some(t.line_height()), ..format });
+    // A path is one long word, so it may break anywhere.
+    job.wrap = TextWrapping { max_width: max.max(1.0), ..Default::default() };
+    let g = ui.painter().layout_job(job);
+    let place = Rect::from_min_size(at + vec2(0.0, t.line_height() / 2.0 + 0.378 * t.size - baseline(&g)), g.size());
+    ui.scope_builder(egui::UiBuilder::new().max_rect(place).id_salt((text, place.min.y as i32)), |ui| ui.add(egui::Label::new(g).selectable(true)));
+    Rect::from_min_size(at, place.size())
+}
+
+/// `text` with its middle left out when it is wider than `max`.
+pub fn middle(p: &Painter, text: &str, t: Type, max: f32) -> String {
+    if width(p, text, t) <= max { return text.to_owned() }
+    let letters: Vec<char> = text.chars().collect();
+    let cut = |keep: usize| -> String {
+        let head = keep.div_ceil(2);
+        letters[..head].iter().chain(&['…']).chain(&letters[letters.len() - (keep - head)..]).collect()
+    };
+    let (mut low, mut high) = (0, letters.len());
+    while low < high {
+        let keep = (low + high).div_ceil(2);
+        if width(p, &cut(keep), t) <= max { low = keep } else { high = keep - 1 }
+    }
+    cut(low)
+}
+
 /// The same as [`paragraph`], but inside egui's own layout. For pages that
 /// stack things from top to bottom.
 pub fn label(ui: &mut Ui, text: &str, t: Type, color: Color32) -> Response {
@@ -74,15 +108,19 @@ pub fn label(ui: &mut Ui, text: &str, t: Type, color: Color32) -> Response {
     r
 }
 
-/// How much Inter is stretched to stand in for SF Pro Expanded Bold. No crate
-/// ships a wide open typeface, so it is laid out larger and squashed. With
-/// Mona Sans in the binary, [`wide`] becomes a line with `wdth` set to 125.
-pub const STRETCH: f32 = 1.25;
+/// SF Pro Expanded Bold is wider than Mona Sans at the end of its width axis,
+/// and its capitals are lower. Mona Sans is laid out this much larger and
+/// brought back to SF's height, and the rest is letter spacing.
+const STRETCH: f32 = 1.06;
+/// SF's capitals over Mona Sans's.
+const CAPS: f32 = 0.7046 / 0.729;
 
 fn wide_galley(p: &Painter, text: &str, size: f32, color: Color32, max: f32, rows: usize) -> Arc<Galley> {
-    let mut format = theme::format(Type { size: size * STRETCH, weight: 760.0 }, color);
-    format.coords = egui::epaint::text::VariationCoords::new([(*b"wght", 760.0), (*b"opsz", 32.0)]);
-    format.extra_letter_spacing = size * (0.012 + 0.4 / size);
+    let mut format = theme::format(Type { size: size * STRETCH, weight: 780.0 }, color);
+    format.font_id.family = egui::FontFamily::Name(theme::WIDE.into());
+    format.coords = egui::epaint::text::VariationCoords::new([(*b"wght", 780.0), (*b"wdth", 125.0)]);
+    // Fitted to the Mac app's own headings, from 15 to 26 points.
+    format.extra_letter_spacing = (1.11 - 0.041 * size).max(-0.4);
     let mut job = LayoutJob::single_section(text.to_owned(), format);
     job.wrap = TextWrapping { max_width: max, max_rows: rows, break_anywhere: false, overflow_character: Some('…') };
     let mut g = p.layout_job(job);
@@ -91,7 +129,7 @@ fn wide_galley(p: &Painter, text: &str, size: f32, color: Color32, max: f32, row
         let base = placed.row.glyphs.first().map_or(0.0, |glyph| glyph.pos.y);
         placed.pos.y = i as f32 * wide_line(size);
         let row = Arc::make_mut(&mut placed.row);
-        for v in &mut row.visuals.mesh.vertices { v.pos.y = (v.pos.y - base) / STRETCH + size * 0.967 }
+        for v in &mut row.visuals.mesh.vertices { v.pos.y = (v.pos.y - base) * CAPS / STRETCH + size * 0.967 }
     }
     g
 }

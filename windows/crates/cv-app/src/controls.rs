@@ -147,8 +147,9 @@ pub fn segments<T: PartialEq + Copy>(ui: &mut Ui, width: f32, options: &[(T, &st
     all
 }
 
-/// A capsule for filters. `count` follows the title in a quieter colour.
-pub struct Pill<'a> { pub title: &'a str, pub count: Option<usize>, pub selected: bool, pub menu: bool }
+/// A capsule for filters. `count` follows the title in a quieter colour, and
+/// `unit` says what was counted to a screen reader.
+pub struct Pill<'a> { pub title: &'a str, pub count: Option<usize>, pub unit: (&'a str, &'a str), pub selected: bool, pub menu: bool }
 
 impl Pill<'_> {
     pub const HEIGHT: f32 = 28.0;
@@ -159,7 +160,7 @@ impl Pill<'_> {
     pub fn at(self, ui: &mut Ui, rect: Rect) -> Response {
         let t = Theme::of(ui.ctx());
         let r = ui.interact(rect, ui.scope_id().with(("pill", self.title, self.menu)), Sense::click());
-        let name = self.count.map_or(self.title.to_owned(), |n| format!("{}, {n} clips", self.title));
+        let name = self.count.map_or(self.title.to_owned(), |n| format!("{}, {}", self.title, ink::plural(n, self.unit.0, self.unit.1)));
         let r = state(r, Role::Button, &name, Some(self.selected), true);
         let hover = spring(ui.ctx(), r.id.with("hover"), r.hovered() as u8 as f32, PRESS);
         pressable(ui, &r, 0.97, |ui, _| {
@@ -303,11 +304,18 @@ pub fn panel_frame(ctx: &Context, padding: i8) -> Frame {
 /// VaultSectionHeader for pages laid out by egui: the page title, and a quiet
 /// detail at the far end.
 pub fn page_header(ui: &mut Ui, title: &str, detail: Option<&str>) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
+    page_header_at(ui, rect.min, rect.width(), title, detail);
+}
+/// The same for pages that place everything themselves. It is 31 high.
+pub fn page_header_at(ui: &mut Ui, o: egui::Pos2, width: f32, title: &str, detail: Option<&str>) {
     let t = Theme::of(ui.ctx());
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
-    r.widget_info(|| WidgetInfo::labeled(Role::Heading, true, title));
-    ink::wide(ui.painter(), rect.left(), rect.top() + 16.0, rect.width() - 160.0, title, theme::heading::LARGE, t.text(), 1);
-    if let Some(detail) = detail { line(ui.painter(), Side::Right, rect.right(), rect.top() + 21.0, 160.0, detail, theme::CALLOUT, t.secondary()); }
+    let r = ink::wide(ui.painter(), o.x, o.y + 16.0, width - 160.0, title, theme::heading::LARGE, t.text(), 1);
+    ink::spoken(ui, r, Role::Heading, title);
+    if let Some(detail) = detail {
+        let r = line(ui.painter(), Side::Right, o.x + width, o.y + 21.0, 160.0, detail, theme::CALLOUT, t.secondary());
+        ink::spoken(ui, r, Role::Label, detail);
+    }
 }
 
 /// An icon, a title and a line of help, centred on `top` for empty pages.

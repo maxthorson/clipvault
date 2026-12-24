@@ -1,6 +1,6 @@
 //! Icons, named after the SF Symbols the Mac app uses. Most come from
 //! Phosphor. A few have no close match there and are drawn here.
-use crate::theme::{BOLD, FILL, REGULAR};
+use crate::theme::{BOLD, FILL, REGULAR, Theme};
 use eframe::egui::{self, Color32, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, epaint::TextShape, pos2, vec2};
 use egui_phosphor::regular as ph;
 
@@ -15,6 +15,14 @@ pub enum Icon {
     Dpad,
     /// `rectangle.stack`: a box with two edges behind it.
     Stack,
+    /// `xmark.octagon.fill`
+    Octagon,
+    /// `arrow.uturn.backward.circle`
+    Reused,
+    /// `play.rectangle`
+    PlayBox,
+    /// `target`
+    Target,
 }
 use Icon::Glyph;
 
@@ -36,7 +44,6 @@ icons! {
     STOP = FILL STOP;
     PLAY = FILL PLAY;
     PAUSE = FILL PAUSE;
-    PLAY_BOX = REGULAR MONITOR_PLAY;
     FILM = REGULAR FILM_STRIP;
     CLOSE = BOLD X;
     CLEAR = FILL X_CIRCLE;
@@ -56,6 +63,16 @@ icons! {
     ERROR = FILL X_CIRCLE;
     INFO = REGULAR INFO;
     CLOCK = REGULAR CLOCK;
+    TRAY = REGULAR TRAY;
+    STOPPED = REGULAR STOP_CIRCLE;
+    WORKING = BOLD CIRCLE_DASHED;
+    SKIPPED = REGULAR MINUS_CIRCLE;
+    PENDING = REGULAR CIRCLE;
+    ONE = REGULAR NUMBER_CIRCLE_ONE;
+    TWO = REGULAR NUMBER_CIRCLE_TWO;
+    DOWNLOAD = REGULAR ARROW_CIRCLE_DOWN;
+    MEMORY = REGULAR MEMORY;
+    MEMORY_FILL = FILL MEMORY;
     SPEAKER = REGULAR SPEAKER_HIGH;
     MUTED = REGULAR SPEAKER_SLASH;
 }
@@ -64,7 +81,7 @@ icons! {
 /// Symbols, because the engine stores them and both apps read them.
 pub const FOLDER_ICONS: [(&str, Icon); 32] = [
     ("folder", Glyph(ph::FOLDER, FILL)), ("star", STAR_FILL), ("heart", Glyph(ph::HEART, FILL)), ("trophy", Glyph(ph::TROPHY, FILL)),
-    ("medal", Glyph(ph::MEDAL, FILL)), ("crown", Glyph(ph::CROWN, FILL)), ("flag.checkered", Glyph(ph::FLAG_CHECKERED, FILL)), ("target", Glyph(ph::TARGET, BOLD)),
+    ("medal", Glyph(ph::MEDAL, FILL)), ("crown", Glyph(ph::CROWN, FILL)), ("flag.checkered", Glyph(ph::FLAG_CHECKERED, FILL)), ("target", Icon::Target),
     ("scope", Icon::Scope), ("bolt", Glyph(ph::LIGHTNING, FILL)), ("flame", Glyph(ph::FIRE, FILL)), ("shield", Glyph(ph::SHIELD, FILL)),
     ("figure.fall", Glyph(ph::PERSON_SIMPLE_THROW, BOLD)), ("airplane", Glyph(ph::AIRPLANE, FILL)), ("car.side", Glyph(ph::CAR_PROFILE, FILL)), ("steeringwheel", Glyph(ph::STEERING_WHEEL, FILL)),
     ("gamecontroller", Glyph(ph::GAME_CONTROLLER, FILL)), ("dpad", Icon::Dpad), ("cube", Glyph(ph::CUBE, FILL)), ("hammer", Glyph(ph::HAMMER, FILL)),
@@ -109,6 +126,23 @@ impl Icon {
                 for (x, y, w, h) in [(-2.4, -7.5, 4.8, 5.6), (-2.4, 1.9, 4.8, 5.6), (-7.5, -2.4, 5.6, 4.8), (1.9, -2.4, 5.6, 4.8)] {
                     p.rect_filled(rect(x, y, w, h), 1.4 * u, color);
                 }
+            }
+            Icon::Octagon => {
+                Glyph(ph::OCTAGON, FILL).paint(p, center, size, color);
+                let cut = Stroke::new(1.6 * u, Theme::of(p.ctx()).raised());
+                for (a, b) in [(-1.0, -1.0), (-1.0, 1.0)] { p.line_segment([at(2.3 * a, 2.3 * b), at(-2.3 * a, -2.3 * b)], cut); }
+            }
+            Icon::PlayBox => {
+                p.rect_stroke(rect(-8.6, -6.6, 17.2, 13.2), 1.8 * u, Stroke::new(1.1 * u, color), StrokeKind::Inside);
+                Glyph(ph::PLAY, FILL).paint(p, center, size * 0.5, color);
+            }
+            Icon::Target => {
+                for r in [7.0, 4.3] { p.circle_stroke(center, r * u, stroke); }
+                p.circle_filled(center, 1.9 * u, color);
+            }
+            Icon::Reused => {
+                p.circle_stroke(center, 6.0 * u, Stroke::new(1.1 * u, color));
+                Glyph(ph::ARROW_U_UP_LEFT, BOLD).paint(p, center, size * 0.52, color);
             }
             Icon::Stack => {
                 p.rect_stroke(rect(-7.6, -3.2, 15.2, 11.0), 2.0 * u, stroke, StrokeKind::Inside);

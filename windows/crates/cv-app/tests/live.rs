@@ -83,6 +83,33 @@ fn pictures() {
         until(&mut h, "results", |a| a.model.searched);
         save(&mut h, &format!("search-{tone}"));
 
+        app(&mut h).model.go(Destination::Jobs);
+        until(&mut h, "the jobs", |a| !a.model.jobs.is_empty());
+        save(&mut h, &format!("activity-{tone}"));
+        // A scan tries the clip that did not finish again, so its row comes first.
+        for (name, part) in [("failed", "Try again"), ("done", ", Finished · ")] {
+            app(&mut h).pages.activity = Default::default();
+            h.run_steps(30);
+            let Some(row) = h.query_all_by_label_contains(part).max_by_key(|n| n.rect().top() as i32 * if name == "done" { -1 } else { 1 }) else { continue };
+            // The words of a row are far left of its button.
+            let y = row.rect().center().y;
+            let at = eframe::egui::pos2(400.0, y);
+            h.hover_at(at);
+            h.drag_at(at);
+            h.step();
+            h.drop_at(at);
+            h.run_steps(10);
+            until(&mut h, "the steps", |a| a.model.job_activity.is_some());
+            save(&mut h, &format!("activity-{name}-{tone}"));
+        }
+
+        app(&mut h).model.go(Destination::Logs);
+        h.run_steps(30);
+        until(&mut h, "the logs", |_| true);
+        save(&mut h, &format!("logs-{tone}"));
+        app(&mut h).model.go(Destination::Settings);
+        until(&mut h, "the models", |a| !a.model.model_statuses.is_empty());
+        save(&mut h, &format!("settings-{tone}"));
         app(&mut h).model.go(Destination::Library);
         app(&mut h).pages.scan = scan::State::with_sheen(0.5);
         h.get_by_label("Scan library").click();

@@ -108,8 +108,8 @@ pub const FOLDER_COLORS: [(&str, &str); 10] = [
 pub struct Type { pub size: f32, pub weight: f32 }
 impl Type {
     pub const fn weight(self, weight: f32) -> Self { Self { weight, ..self } }
-    /// SF's line height at this size.
-    pub fn line_height(self) -> f32 { (self.size * 1.193).round() }
+    /// The line height the Mac's text styles have at this size.
+    pub fn line_height(self) -> f32 { if self.size == 10.0 { 13.0 } else { (self.size * 1.193).ceil() } }
 }
 pub const CAPTION: Type = Type { size: 10.0, weight: 400.0 };
 pub const SECTION: Type = Type { size: 11.0, weight: 600.0 };
@@ -131,6 +131,8 @@ pub mod heading {
 pub const REGULAR: &str = "ph";
 pub const BOLD: &str = "ph-bold";
 pub const FILL: &str = "ph-fill";
+/// Mona Sans, for headings. Its licence is in assets/OFL.txt.
+pub const WIDE: &str = "mona";
 
 /// Inter's letters are 3.2% taller than SF's at the same size.
 const INTER_TO_SF: f32 = 0.968;
@@ -142,6 +144,7 @@ pub fn install_fonts(ctx: &Context) {
     };
     let inter = FontTweak { scale: INTER_TO_SF, hinting: Some(cfg!(windows)), ..Default::default() };
     add("inter", damascene_fonts_inter::INTER_VARIABLE, inter);
+    add(WIDE, include_bytes!("../assets/MonaSans.ttf"), FontTweak { hinting: Some(false), ..Default::default() });
     let icon = FontTweak { hinting: Some(false), ..Default::default() };
     add(REGULAR, egui_phosphor::Variant::Regular.font_bytes(), icon.clone());
     add(BOLD, egui_phosphor::Variant::Bold.font_bytes(), icon.clone());
@@ -156,12 +159,22 @@ pub fn install_fonts(ctx: &Context) {
         }
     }
     text.push(REGULAR.into());
-    for family in [FontFamily::Proportional, FontFamily::Monospace] { fonts.families.insert(family, text.clone()); }
+    // SF Mono's place: the first of these that this computer has.
+    let mono = MONO.iter().find_map(|path| std::fs::read(path).ok()).map(|bytes| {
+        fonts.font_data.insert("mono".into(), FontData::from_owned(bytes).into());
+        "mono".to_owned()
+    });
+    fonts.families.insert(FontFamily::Monospace, mono.into_iter().chain(text.clone()).collect());
+    fonts.families.insert(FontFamily::Proportional, text.clone());
+    let wide = std::iter::once(WIDE.to_owned()).chain(text).collect();
+    fonts.families.insert(FontFamily::Name(WIDE.into()), wide);
     for name in [REGULAR, BOLD, FILL] {
         fonts.families.insert(FontFamily::Name(name.into()), vec![name.into(), "inter".into()]);
     }
     ctx.set_fonts(fonts);
 }
+
+const MONO: [&str; 4] = [r"C:\Windows\Fonts\CascadiaMono.ttf", r"C:\Windows\Fonts\consola.ttf", "/System/Library/Fonts/SFNSMono.ttf", "/System/Library/Fonts/Menlo.ttc"];
 
 fn system_fallbacks() -> Vec<(&'static str, &'static str)> {
     if !cfg!(windows) { return vec![] }
@@ -182,6 +195,17 @@ pub fn format(t: Type, color: Color32) -> TextFormat {
         extra_letter_spacing: t.size * tracking(t),
         color,
         coords: VariationCoords::new([(*b"wght", t.weight), (*b"opsz", 14.0)]),
+        valign: Align::BOTTOM,
+        ..Default::default()
+    }
+}
+
+/// Letters of one width, for paths, model names and raw output.
+pub fn mono(t: Type, color: Color32) -> TextFormat {
+    TextFormat {
+        font_id: FontId::new(t.size, FontFamily::Monospace),
+        color,
+        coords: VariationCoords::new([(*b"wght", t.weight)]),
         valign: Align::BOTTOM,
         ..Default::default()
     }
