@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from clipvault import games, hud
 from clipvault.domain import ClipEvidence
+from clipvault.domain import ProviderIdentity
 from clipvault.fingerprint import fingerprint_file
 from clipvault.media import FFmpegMedia, MediaError
 from clipvault.pipeline import IndexEngine
@@ -63,7 +64,18 @@ CASES = {
 VIDEOS = tempfile.TemporaryDirectory()
 
 
+class Ears(FakeTranscriptionProvider):
+    identity = ProviderIdentity("scripted", "ears")
+
+
+class Words(FakeEmbeddingProvider):
+    identity = ProviderIdentity("scripted", "words")
+
+
 class Eyes(FakeVisionProvider):
+    # A real engine throws away whatever the "fake" provider made.
+    identity = ProviderIdentity("scripted", "eyes")
+
     def __init__(self, looks, parts):
         self.looks, self.parts = list(looks), [parts] if isinstance(parts, str) else list(parts)
         self.asked, self.segments, self.widths = 0, 0, []
@@ -107,7 +119,7 @@ def index(folder, name, looks, parts, eyes=Eyes, **scene):
     path = Path(shutil.copy(video(**scene), folder / name))
     clip_id, job, _ = db.discover_clip(path, fingerprint_file(path))
     model = eyes(looks, parts)
-    engine = IndexEngine(db, FFmpegMedia(), model, FakeTranscriptionProvider(), FakeEmbeddingProvider())
+    engine = IndexEngine(db, FFmpegMedia(), model, Ears(), Words())
     done = engine.run_job(job)
     assert done["state"] == "complete", done["error_message"]
     return db, clip_id, job, model, engine
@@ -193,7 +205,7 @@ def test_an_unknown_game_is_looked_at_once_more(tmp_path):
     age(db, clip_id, model, {"game": U, "family": "general", "source": "unresolved", "layout": ""})
     assert db.unidentified_jobs(games.VERSION) == [job]
 
-    backend = Backend(db, lambda: (model, FakeTranscriptionProvider(), FakeEmbeddingProvider()))
+    backend = Backend(db, lambda: (model, Ears(), Words()))
     model.asked = model.segments = 0
     assert db.list_clips()[0]["state"] == "complete"  # It stays in the library until its turn.
     done = backend.process_queue({})

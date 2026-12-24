@@ -44,6 +44,8 @@ struct ClipRecord: Identifiable, Hashable {
     let tags: [String]
     let transcript: String
     let transcriptSegments: [TranscriptSegment]
+    /// Why the clip has the transcript it has. Empty from an engine that does not say.
+    let transcriptStatus: String
     let moments: [ClipMoment]
     let notable: [String]
     let updatedAt: String
@@ -70,6 +72,16 @@ struct ClipRecord: Identifiable, Hashable {
         if mapName.isEmpty { return "" }
         return mapName + (mapInferred ? " (inferred)" : "")
     }
+    /// What to show in place of an empty transcript.
+    var missingTranscript: (title: String, detail: String) {
+        switch transcriptStatus {
+        case "pending": return ("Not transcribed yet", "Scan the library to transcribe this clip.")
+        case "failed": return ("Transcription failed", "Retry this clip from the Activity page.")
+        case "partial": return ("Some sound could not be read", "No speech was found in the rest. The Logs page says which track.")
+        case "no_audio": return ("No sound", "This clip was recorded without audio.")
+        default: return ("No speech detected", "No timed speech was found in the indexed audio.")
+        }
+    }
     var captureLabel: String {
         recordedAt.isEmpty ? "Date unknown" : String(recordedAt.prefix(19)).replacingOccurrences(of: "T", with: "  ")
     }
@@ -92,6 +104,7 @@ struct ClipRecord: Identifiable, Hashable {
         transcript = value["transcript"] as? String ?? ""
         transcriptSegments = (value["transcript_segments"] as? [[String: Any]] ?? [])
             .compactMap(TranscriptSegment.init)
+        transcriptStatus = value["transcript_status"] as? String ?? ""
         // Lists carry raw events. Only the detail response renames them.
         moments = (value["moments"] as? [[String: Any]] ?? value["events"] as? [[String: Any]] ?? [])
             .enumerated().compactMap { ClipMoment($1, index: $0) }
