@@ -1,4 +1,5 @@
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -146,3 +147,49 @@ def test_embedding_preserves_tail_at_and_beyond_context_boundary(monkeypatch):
     provider._model = SimpleNamespace(tokenizer=tokenizer, model=infer)
     a, b = provider.embed(["480", "510"]).vectors
     assert a == [1., 0.] and b[1] > 0 and np.isclose(np.linalg.norm(b), 1.)
+
+
+def test_two_threads_never_import_the_model_libraries_together(tmp_path, monkeypatch):
+    """A search made as a scan starts once failed the clip, because both imported transformers."""
+    (tmp_path / "shared_by_models.py").write_text(
+        "import threading, time\nbusy = threading.Lock()\nclashes = []\n"
+        "def importing(name):\n"
+        "    if not busy.acquire(blocking=False):\n        clashes.append(name)\n        return\n"
+        "    time.sleep(.2)\n    busy.release()\n")
+    for package, module, body in (
+        ("mlx_vlm", "utils", "load_config = lambda path: {}"),
+        ("mlx_embedding_models", "embedding",
+         "from types import SimpleNamespace\nEmbeddingModel = SimpleNamespace("
+         "from_pretrained=lambda path: SimpleNamespace(tokenizer=SimpleNamespace(batch_encode_plus=None)))"),
+    ):
+        folder = tmp_path / package
+        folder.mkdir()
+        (folder / "__init__.py").write_text(
+            f"import shared_by_models\nshared_by_models.importing({package!r})\nload = lambda path: (1, 1)\n")
+        (folder / f"{module}.py").write_text(body)
+    for name in [name for name in sys.modules if name.split(".")[0] in {"mlx_vlm", "mlx_embedding_models"}]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    together, failed = threading.Barrier(2), []
+
+    def load(provider):
+        together.wait()
+        try:
+            provider.load()
+        except Exception as error:
+            failed.append(error)
+
+    threads = [threading.Thread(target=load, args=(provider,))
+               for provider in (MLXVisionProvider("vision"), MLXEmbeddingProvider("search"))]
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        import shared_by_models
+        assert not failed
+        assert shared_by_models.clashes == []
+    finally:
+        for name in [name for name in sys.modules
+                     if name.split(".")[0] in {"mlx_vlm", "mlx_embedding_models", "shared_by_models"}]:
+            del sys.modules[name]

@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from clipvault.providers.base import EmbeddingProvider
+from clipvault.providers.base import LOADING, EmbeddingProvider
 from clipvault.taxonomy import CandidateScore, EvidenceContext, TagDecision, TagDefinition
 
 
@@ -120,7 +120,8 @@ class LayaMLXDecisionProvider:
             if self._agent is not None:
                 return
             try:
-                import laya_mlx as laya
+                with LOADING:
+                    import laya_mlx as laya
             except ImportError as error:
                 raise RuntimeError(
                     "Laya-MLX is not installed; install Clipvault's decision-model extra"
@@ -212,8 +213,9 @@ class GLiClassDecisionProvider:
             if self._pipeline is not None:
                 return
             try:
-                from gliclass import GLiClassModel, ZeroShotClassificationPipeline
-                from transformers import AutoTokenizer
+                with LOADING:
+                    from gliclass import GLiClassModel, ZeroShotClassificationPipeline
+                    from transformers import AutoTokenizer
             except ImportError as error:
                 raise RuntimeError(
                     "GLiClass is not installed; install Clipvault's decision-model extra"

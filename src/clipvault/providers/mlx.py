@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from clipvault.domain import ClipEvidence, EmbeddingBatch, ProviderIdentity, Transcript
-from clipvault.providers.base import no_event
+from clipvault.providers.base import LOADING, no_event
 
 
 VISION_MODEL = "lmstudio-community/Qwen3.5-9B-MLX-4bit"
@@ -124,8 +124,9 @@ class MLXVisionProvider(_Reporting):
         with self._load_lock:
             if self._model is not None:
                 return
-            from mlx_vlm import load
-            from mlx_vlm.utils import load_config
+            with LOADING:
+                from mlx_vlm import load
+                from mlx_vlm.utils import load_config
 
             began = time.monotonic()
             self._model, self._processor = load(self._model_path)
@@ -149,8 +150,9 @@ class MLXVisionProvider(_Reporting):
             self._report("unloaded", model=VISION_MODEL)
 
     def analyze(self, images: list[Path], prompt: str) -> ClipEvidence:
-        from mlx_vlm import generate
-        from mlx_vlm.prompt_utils import apply_chat_template
+        with LOADING:
+            from mlx_vlm import generate
+            from mlx_vlm.prompt_utils import apply_chat_template
 
         self._ensure_loaded()
         image_paths = [str(path) for path in images]
@@ -248,8 +250,9 @@ class MLXTranscriptionProvider(_Reporting):
         return self._loaded
 
     def load(self) -> None:
-        import mlx.core as mx
-        from mlx_whisper.transcribe import ModelHolder
+        with LOADING:
+            import mlx.core as mx
+            from mlx_whisper.transcribe import ModelHolder
 
         began, loaded = time.monotonic(), self._loaded
         ModelHolder.get_model(self._model_path, mx.float16)
@@ -269,7 +272,8 @@ class MLXTranscriptionProvider(_Reporting):
         self._report("unloaded", model=WHISPER_MODEL)
 
     def transcribe(self, audio: Path, language: str = "en") -> Transcript:
-        import mlx_whisper
+        with LOADING:
+            import mlx_whisper
 
         self.load()
         result = mlx_whisper.transcribe(
@@ -312,7 +316,8 @@ class MLXEmbeddingProvider(_Reporting):
         with self._load_lock:
             if self._model is not None:
                 return
-            from mlx_embedding_models.embedding import EmbeddingModel
+            with LOADING:
+                from mlx_embedding_models.embedding import EmbeddingModel
 
             began = time.monotonic()
             self._model = EmbeddingModel.from_pretrained(self._model_path)
