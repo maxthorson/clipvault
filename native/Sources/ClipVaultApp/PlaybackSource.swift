@@ -28,11 +28,14 @@ enum PlaybackSource {
     }
 
     /// The VP9 decoder PlayStation clips need is off until an app asks for it.
-    private static let vp9: Void = VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
+    private nonisolated static let vp9: Void = VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
+
+    /// Not on the main actor, because the first use loads the decoder.
+    private nonisolated static func prepareDecoders() async { _ = vp9 }
 
     static func item(for clip: ClipRecord, model: AppModel) async throws -> AVPlayerItem {
-        _ = vp9
-        let original = URL(fileURLWithPath: clip.filepath)
+        await prepareDecoders()
+        let original = DriveAccess.file(clip.filepath)
         let opens = ["mp4", "mov", "m4v"].contains(original.pathExtension.lowercased())
         var problem = opens ? try await self.problem(with: original) : nil
         var url = original
@@ -64,7 +67,7 @@ enum PlaybackSource {
         }
     }
 
-    static func problem(with url: URL) async throws -> Problem? {
+    nonisolated static func problem(with url: URL) async throws -> Problem? {
         guard let track = try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
               try await !track.load(.isDecodable) else { return nil }
         let code = try await track.load(.formatDescriptions).first.map { CMFormatDescriptionGetMediaSubType($0) } ?? 0

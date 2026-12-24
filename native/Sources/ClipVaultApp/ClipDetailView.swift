@@ -4,7 +4,7 @@ import AVKit
 import SwiftUI
 
 struct ClipDetailView: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     let backTitle: String
     let close: () -> Void
     @Environment(\.vaultAccent) private var accent
@@ -56,7 +56,7 @@ struct ClipDetailView: View {
                     }
                         .keyboardShortcut("d", modifiers: .command)
                         .help(clip.favorite ? "Remove from Favorites (⌘D)" : "Add to Favorites (⌘D)")
-                    Button { reveal(clip) } label: { Label("Show in Finder", systemImage: "folder") }
+                    Button { model.reveal(path: clip.filepath) } label: { Label("Show in Finder", systemImage: "folder") }
                     Button { model.export(clip) } label: { Label("Export", systemImage: "square.and.arrow.up") }
                         .keyboardShortcut("e", modifiers: .command)
                         .help("Export the original file (⌘E)")
@@ -280,7 +280,7 @@ struct ClipDetailView: View {
         audioIDs = []
         audioWarning = ""
         guard !clip.filepath.isEmpty else { return }
-        let url = URL(fileURLWithPath: clip.filepath)
+        let url = DriveAccess.file(clip.filepath)
         playerLoadTask = Task { @MainActor in
             let item: AVPlayerItem
             do {
@@ -300,11 +300,6 @@ struct ClipDetailView: View {
             playback.load(item)
         }
     }
-
-    private func reveal(_ clip: ClipRecord) {
-        guard !clip.filepath.isEmpty else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: clip.filepath)])
-    }
 }
 
 enum LayeredAudioPlayerItem {
@@ -317,6 +312,19 @@ enum LayeredAudioPlayerItem {
     /// selecting only the container's default audio stream.
     @MainActor
     static func make(for url: URL) async throws -> AVPlayerItem {
+        let source = try await layers(of: url)
+        let item = AVPlayerItem(asset: source.composition)
+        if !source.audioIDs.isEmpty { item.audioMix = mix(ids: source.audioIDs, muted: []) }
+        return item
+    }
+
+    private struct Layers: @unchecked Sendable {
+        let composition: AVMutableComposition
+        let audioIDs: [CMPersistentTrackID]
+    }
+
+    /// Away from the main actor. Inserting a track can read the file, which waits for the drive.
+    private static func layers(of url: URL) async throws -> Layers {
         let asset = AVURLAsset(url: url)
         async let videoTracks = asset.loadTracks(withMediaType: .video)
         async let audioTracks = asset.loadTracks(withMediaType: .audio)
@@ -347,11 +355,7 @@ enum LayeredAudioPlayerItem {
 
         guard !composition.tracks.isEmpty else { throw BuildError.noPlayableTracks }
 
-        let item = AVPlayerItem(asset: composition)
-        if !compositionAudioTracks.isEmpty {
-            item.audioMix = mix(ids: compositionAudioTracks.map { $0.trackID }, muted: [])
-        }
-        return item
+        return Layers(composition: composition, audioIDs: compositionAudioTracks.map { $0.trackID })
     }
 
     static func mix(ids: [CMPersistentTrackID], muted: Set<Int>) -> AVAudioMix {

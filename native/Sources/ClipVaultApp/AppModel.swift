@@ -1,62 +1,79 @@
 import AppKit
 import Foundation
+import Observation
 import UniformTypeIdentifiers
 
-@MainActor
-final class AppModel: ObservableObject {
+/// Views redraw only for the properties they read, so a progress message does not
+/// redraw the library.
+@MainActor @Observable
+final class AppModel {
     private static let requiredModelKeys: Set<String> = ["vision", "transcription", "embedding"]
-    @Published var selectedDestination: SidebarDestination = .library
-    @Published var clips: [ClipRecord] = []
-    @Published var selectedClip: ClipRecord?
-    @Published var jobs: [JobRecord] = []
-    @Published var folders: [FolderRecord] = []
-    @Published var searchText = "" {
+    var selectedDestination: SidebarDestination = .library
+    var clips: [ClipRecord] = [] { didSet { clipsRevision += 1 } }
+    /// Changes whenever `clips` does.
+    private(set) var clipsRevision = 0
+    var selectedClip: ClipRecord?
+    var jobs: [JobRecord] = []
+    var folders: [FolderRecord] = []
+    var searchText = "" {
         didSet {
             if oldValue != searchText { invalidateSearch() }
         }
     }
-    @Published var searching = false
-    @Published var searchResults: [ClipRecord] = []
-    @Published var searchNotice = ""
-    @Published var searched = false
-    @Published var batchNotice = "" { didSet { batchNeedsAttention = false } }
-    private var scanNotice = ""
-    private var searchRequest = 0
-    private var libraryRequest = 0
-    @Published var status = "Starting Clipvault…"
-    @Published var diagnostic = ""
-    @Published var clipsFolder = ""
-    @Published var gameApplications: [URL] = []
-    @Published var isGameRunning = false
-    @Published var indexedClipCount = 0
-    @Published var lastScanAt = ""
-    @Published var isIndexing = false
-    @Published var indexProgress: Double?
-    @Published var indexingDetail = ""
-    @Published var batchNeedsAttention = false
-    @Published private(set) var scan = ScanProgress()
-    @Published var modelStatuses: [ModelStatusRecord] = []
-    @Published var modelDownloadStatus = ""
-    @Published var isDownloadingModels = false
-    @Published var modelRuntimeState = "unloaded"
-    @Published var loadedModelCount = 0
-    @Published var modelRuntimeMessage = ""
-    @Published var isChangingModelRuntime = false
-    @Published private(set) var logs: [LogEntry] = []
-    @Published private(set) var logCounts: [String: Int] = [:]
-    @Published private(set) var moreLogs = false
+    var searching = false
+    var searchResults: [ClipRecord] = []
+    var searchNotice = ""
+    var searched = false
+    var batchNotice = "" { didSet { batchNeedsAttention = false } }
+    @ObservationIgnored private var scanNotice = ""
+    @ObservationIgnored private var searchRequest = 0
+    @ObservationIgnored private var libraryRequest = 0
+    @ObservationIgnored private var openRequest = 0
+    @ObservationIgnored private var shownRequest = 0
+    var status = "Starting Clipvault…"
+    /// The last part of what the engine printed.
+    private(set) var diagnostic = ""
+    var clipsFolder = ""
+    var gameApplications: [URL] = []
+    var isGameRunning = false
+    var indexedClipCount = 0
+    var lastScanAt = ""
+    var isIndexing = false
+    var indexProgress: Double?
+    var indexingDetail = ""
+    var batchNeedsAttention = false
+    private(set) var scan = ScanProgress()
+    var modelStatuses: [ModelStatusRecord] = []
+    var modelDownloadStatus = ""
+    var isDownloadingModels = false
+    var modelRuntimeState = "unloaded"
+    var loadedModelCount = 0
+    var modelRuntimeMessage = ""
+    var isChangingModelRuntime = false
+    private(set) var logs: [LogEntry] = []
+    private(set) var logCounts: [String: Int] = [:]
+    private(set) var moreLogs = false
     /// Errors and warnings that arrived since the Logs page was last open.
-    @Published private(set) var newProblems = 0
-    @Published private(set) var folderNotice = ""
-    @Published private(set) var createdFolders: [FolderRecord] = []
-    @Published private(set) var isGeneratingFolders = false
+    private(set) var newProblems = 0
+    private(set) var folderNotice = ""
+    private(set) var createdFolders: [FolderRecord] = []
+    private(set) var isGeneratingFolders = false
 
     private let backend = BackendClient()
     private let gameMonitor = GameActivityMonitor()
-    private var started = false
+    @ObservationIgnored private var started = false
+    /// Every clip passes through about eight stages, for hours, and each one reports.
+    @ObservationIgnored private var jobRefreshes: Coalescer?
+    @ObservationIgnored private var libraryRefreshes: Coalescer?
 
     init() {
-        backend.onDiagnostic = { [weak self] text in self?.diagnostic.append(text) }
+        jobRefreshes = Coalescer(every: .milliseconds(500)) { [weak self] done in
+            if let self { self.refreshJobs(done: done) } else { done() }
+        }
+        libraryRefreshes = Coalescer(every: .seconds(1)) { [weak self] done in
+            if let self { self.refreshAfterClip(done: done) } else { done() }
+        }
+        backend.onDiagnostic = { [weak self] text in self?.diagnostic = text }
         backend.onTermination = { [weak self] code in
             self?.isIndexing = false
             self?.status = "Backend stopped (\(code))"
@@ -64,7 +81,7 @@ final class AppModel: ObservableObject {
         }
         backend.onEvent = { [weak self] event, payload in
             guard let self else { return }
-            if event == "libraryChanged" { self.refresh() }
+            if event == "libraryChanged" { self.receiveLibraryChange() }
             if event == "batchChanged" { self.receiveBatchChange(payload) }
             if event == "modelDownloadProgress" { self.receiveModelProgress(payload) }
             if event == "indexProgress" { self.receiveIndexProgress(payload) }
@@ -114,25 +131,31 @@ final class AppModel: ObservableObject {
             backendEnvironment["PYTHONPATH"] = URL(fileURLWithPath: repository)
                 .appendingPathComponent("src").path
         }
-        do {
-            try backend.launch(
-                executable: URL(fileURLWithPath: python), arguments: ["-m", "clipvault"],
-                environment: backendEnvironment
-            )
-            backend.send(method: "handshake", params: ["protocolVersion": BackendClient.protocolVersion]) { [weak self] result in
-                switch result {
-                case .success:
-                    self?.status = "Ready"
-                    self?.loadSettings()
-                    self?.refreshModelStatus()
-                    self?.refreshModelRuntimeStatus()
-                    self?.refresh()
-                case let .failure(error): self?.status = error.localizedDescription
-                }
-            }
-        } catch {
-            status = error.localizedDescription
+        backend.launch(
+            executable: URL(fileURLWithPath: python), arguments: ["-m", "clipvault"],
+            environment: backendEnvironment
+        ) { [weak self] error in
+            if let error { self?.status = error.localizedDescription } else { self?.greetEngine() }
         }
+    }
+
+    private func greetEngine() {
+        backend.send(method: "handshake", params: ["protocolVersion": BackendClient.protocolVersion]) { [weak self] result in
+            switch result {
+            case .success:
+                self?.status = "Ready"
+                self?.loadSettings()
+                self?.refresh()
+                self?.refreshModelStatus()
+                self?.refreshModelRuntimeStatus()
+            case let .failure(error): self?.status = error.localizedDescription
+            }
+        }
+    }
+
+    /// Assigning redraws every view that reads the property, even with the same value.
+    private func update<Value: Equatable>(_ property: ReferenceWritableKeyPath<AppModel, Value>, to value: Value) {
+        if self[keyPath: property] != value { self[keyPath: property] = value }
     }
 
     func loadSettings() {
@@ -152,15 +175,39 @@ final class AppModel: ObservableObject {
         refreshLibraryStats()
     }
 
-    private func refreshJobs() {
-        backend.send(method: "listJobs") { [weak self] result in
-            if case let .success(values as [[String: Any]]) = result {
-                self?.jobs = values.compactMap(JobRecord.init)
-            }
+    private func refreshJobs(done: @escaping () -> Void = {}) {
+        backend.send(method: "listJobs", decode: { value in
+            (value as? [[String: Any]])?.compactMap { JobRecord($0) }
+        }) { [weak self] result in
+            if case let .success(jobs) = result { self?.update(\.jobs, to: jobs) }
+            done()
         }
     }
 
-    func refreshClipsForSelection() {
+    /// New files can arrive one after another while a folder is being copied.
+    private func receiveLibraryChange() {
+        jobRefreshes?.request()
+        libraryRefreshes?.request()
+        switch selectedDestination {
+        case .search, .logs: refreshClipsForSelection()
+        default: break
+        }
+    }
+
+    /// One finished clip can add a row, a folder count and a total.
+    private func refreshAfterClip(done: @escaping () -> Void) {
+        refreshLibraryStats()
+        switch selectedDestination {
+        case .library, .folder:
+            refreshFolders()
+            refreshClipsForSelection(done: done)
+        default: refreshFolders(done: done)
+        }
+    }
+
+    func refreshClipsForSelection() { refreshClipsForSelection(done: {}) }
+
+    private func refreshClipsForSelection(done: @escaping () -> Void) {
         libraryRequest += 1
         let request = libraryRequest
         let params: [String: Any]
@@ -170,32 +217,37 @@ final class AppModel: ObservableObject {
         case .library: params = ["limit": 100_000]
         case .search:
             if searched { search() }
+            done()
             return
-        case .jobs: refreshJobs(); return
-        case .settings: return
-        case .logs: loadLogs(); return
+        case .jobs: refreshJobs(done: done); return
+        case .settings: done(); return
+        case .logs: loadLogs(); done(); return
         }
-        backend.send(method: "listClips", params: params) { [weak self] result in
-            guard self?.libraryRequest == request else { return }
-            if case let .success(values as [[String: Any]]) = result {
-                self?.clips = values.compactMap(ClipRecord.init)
-            }
+        backend.send(method: "listClips", params: params, decode: { value in
+            (value as? [[String: Any]])?.compactMap { ClipRecord($0) }
+        }) { [weak self] result in
+            defer { done() }
+            guard let self, self.libraryRequest == request, case let .success(clips) = result else { return }
+            self.update(\.clips, to: clips)
         }
     }
 
-    func refreshFolders() {
+    func refreshFolders() { refreshFolders(done: {}) }
+
+    private func refreshFolders(done: @escaping () -> Void) {
         backend.send(method: "listFolders") { [weak self] result in
             if case let .success(values as [[String: Any]]) = result {
-                self?.folders = values.compactMap(FolderRecord.init)
+                self?.update(\.folders, to: values.compactMap(FolderRecord.init))
             }
+            done()
         }
     }
 
     func refreshLibraryStats() {
         backend.send(method: "getLibraryStats") { [weak self] result in
-            guard case let .success(value as [String: Any]) = result else { return }
-            self?.indexedClipCount = (value["clipCount"] as? NSNumber)?.intValue ?? 0
-            self?.lastScanAt = value["lastScanAt"] as? String ?? ""
+            guard let self, case let .success(value as [String: Any]) = result else { return }
+            self.update(\.indexedClipCount, to: (value["clipCount"] as? NSNumber)?.intValue ?? 0)
+            self.update(\.lastScanAt, to: value["lastScanAt"] as? String ?? "")
         }
     }
 
@@ -330,7 +382,7 @@ final class AppModel: ObservableObject {
     }
 
     private func receiveIndexProgress(_ payload: [String: Any]) {
-        isIndexing = true
+        update(\.isIndexing, to: true)
         let phase = payload["phase"] as? String ?? ""
         let job = (payload["jobId"] as? NSNumber)?.intValue ?? 0
         if phase == "hud" {
@@ -349,16 +401,9 @@ final class AppModel: ObservableObject {
         }
         guard phase == "jobStage", let state = payload["state"] as? String else { return }
         scan.update(job: job, stage: state)
-        refreshJobs()
-        if state == "complete" {
-            refreshLibraryStats()
-            refreshFolders()
-            switch selectedDestination {
-            case .library, .folder: refreshClipsForSelection()
-            default: break
-            }
-        }
-        indexProgress = nil
+        jobRefreshes?.request()
+        if state == "complete" { libraryRefreshes?.request() }
+        update(\.indexProgress, to: nil)
         indexingDetail = switch state {
         case "probing": "Reading clip metadata…"
         case "extracting_frames": "Sampling the video timeline…"
@@ -440,10 +485,14 @@ final class AppModel: ObservableObject {
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }
-        gameApplications = panel.urls
-        let identifiers = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
-        gameMonitor.configure(bundleIDs: identifiers)
-        backend.send(method: "updateSettings", params: ["gameBundleIDs": identifiers]) { _ in }
+        let applications = panel.urls
+        gameApplications = applications
+        Task {
+            // A game can be installed on an external drive.
+            let identifiers = await DriveAccess.read { applications.compactMap { Bundle(url: $0)?.bundleIdentifier } }
+            gameMonitor.configure(bundleIDs: identifiers)
+            backend.send(method: "updateSettings", params: ["gameBundleIDs": identifiers]) { _ in }
+        }
     }
 
     func scanAndIndex() {
@@ -603,7 +652,7 @@ final class AppModel: ObservableObject {
                     guard let path = (value as? [String: Any])?["path"] as? String else {
                         return .failure(BackendClientError.malformedResponse)
                     }
-                    return .success(URL(fileURLWithPath: path))
+                    return .success(DriveAccess.file(path))
                 })
             }
         }
@@ -768,7 +817,7 @@ final class AppModel: ObservableObject {
         guard let entry = LogEntry([
             "id": -1, "at": ISO8601DateFormatter().string(from: Date()), "level": "error", "source": "engine",
             "message": "The indexing engine stopped. Quit and reopen Clipvault to start it again. Finished work is saved.",
-            "detail": "Exit code \(code)\n" + String(diagnostic.suffix(2_000)).replacingOccurrences(of: home, with: "~"),
+            "detail": "Exit code \(code)\n" + String(backend.latestDiagnostic.suffix(2_000)).replacingOccurrences(of: home, with: "~"),
         ]) else { return }
         receive(entry)
     }
@@ -803,12 +852,17 @@ final class AppModel: ObservableObject {
     func open(clipID: Int) { fetchClip(clipID) { [weak self] in self?.open($0) } }
 
     func reveal(clipID: Int) {
-        fetchClip(clipID) { [weak self] clip in
-            guard FileManager.default.fileExists(atPath: clip.filepath) else {
-                self?.batchNotice = "Source unavailable. Reconnect the drive to see this file."
+        fetchClip(clipID) { [weak self] in self?.reveal(path: $0.filepath) }
+    }
+
+    func reveal(path: String) {
+        guard !path.isEmpty else { return }
+        Task {
+            guard await DriveAccess.exists(path) else {
+                batchNotice = "Source unavailable. Reconnect the drive to see this file."
                 return
             }
-            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: clip.filepath)])
+            NSWorkspace.shared.activateFileViewerSelecting([DriveAccess.file(path)])
         }
     }
 
@@ -847,11 +901,34 @@ final class AppModel: ObservableObject {
         folders.first(where: { $0.id == id })?.name ?? "Folder"
     }
 
+    /// Opens the clip once its file is found. A sleeping drive takes seconds to answer,
+    /// so the page opens after a moment anyway and closes again if the file is gone.
     func open(_ clip: ClipRecord) {
-        guard FileManager.default.fileExists(atPath: clip.filepath) else {
-            batchNotice = "Source unavailable. Reconnect the drive to play this clip."
-            return
+        openRequest += 1
+        let request = openRequest
+        let page = selectedDestination
+        let patience = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled { show(clip, for: request, from: page) }
         }
+        Task {
+            let found = await DriveAccess.exists(clip.filepath)
+            patience.cancel()
+            guard openRequest == request else { return }
+            if found { return show(clip, for: request, from: page) }
+            if shownRequest == request && selectedClip?.id == clip.id { selectedClip = nil }
+            batchNotice = "Source unavailable. Reconnect the drive to play this clip."
+        }
+    }
+
+    /// Once per request, and not after the person went somewhere else meanwhile.
+    private func show(_ clip: ClipRecord, for request: Int, from page: SidebarDestination) {
+        guard openRequest == request, shownRequest != request, selectedDestination == page else { return }
+        shownRequest = request
+        show(clip)
+    }
+
+    private func show(_ clip: ClipRecord) {
         selectedClip = clip
         backend.send(method: "getClip", params: ["clipId": clip.id]) { [weak self] result in
             guard let self,
@@ -869,7 +946,7 @@ final class AppModel: ObservableObject {
         panel.title = "Export clip"
         panel.prompt = "Export"
         panel.nameFieldStringValue = clip.filename
-        let sourceExtension = URL(fileURLWithPath: clip.filepath).pathExtension
+        let sourceExtension = (clip.filepath as NSString).pathExtension
         panel.allowedContentTypes = [UTType(filenameExtension: sourceExtension) ?? .movie]
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let destination = panel.url else { return }
@@ -888,16 +965,17 @@ final class AppModel: ObservableObject {
         }
     }
 
-    var lastScanLabel: String {
-        guard !lastScanAt.isEmpty else { return "Not scanned yet" }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = formatter.date(from: lastScanAt) ?? ISO8601DateFormatter().date(from: lastScanAt)
-        guard let date else { return "Last scan recorded" }
-        if abs(date.timeIntervalSinceNow) < 60 { return "Scanned just now" }
+    private static let relativeDate: RelativeDateTimeFormatter = {
         let relative = RelativeDateTimeFormatter()
         relative.unitsStyle = .abbreviated
-        return "Scanned \(relative.localizedString(for: date, relativeTo: Date()))"
+        return relative
+    }()
+
+    static func scanLabel(_ lastScanAt: String) -> String {
+        guard !lastScanAt.isEmpty else { return "Not scanned yet" }
+        guard let date = engineDate(lastScanAt) else { return "Last scan recorded" }
+        if abs(date.timeIntervalSinceNow) < 60 { return "Scanned just now" }
+        return "Scanned \(relativeDate.localizedString(for: date, relativeTo: Date()))"
     }
 
     private func invalidateSearch() {
@@ -913,16 +991,21 @@ final class AppModel: ObservableObject {
         guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let request = searchRequest
         searching = true
-        backend.send(method: "searchWithStatus", params: ["query": searchText]) { [weak self] result in
+        backend.send(method: "searchWithStatus", params: ["query": searchText], decode: { value in
+            (value as? [String: Any]).map { payload in
+                (clips: (payload["clips"] as? [[String: Any]] ?? []).compactMap { ClipRecord($0) },
+                 warning: payload["warning"] as? String ?? "")
+            }
+        }) { [weak self] result in
             guard let self, request == self.searchRequest else { return }
             self.searching = false
             self.searched = true
             switch result {
-            case let .success(payload as [String: Any]):
-                self.searchResults = (payload["clips"] as? [[String: Any]] ?? []).compactMap(ClipRecord.init)
-                self.searchNotice = payload["warning"] as? String ?? ""
+            case let .success(found):
+                self.searchResults = found.clips
+                self.searchNotice = found.warning
+            case .failure(BackendClientError.malformedResponse): self.searchNotice = "Could not read search results."
             case let .failure(error): self.searchNotice = error.localizedDescription
-            default: self.searchNotice = "Could not read search results."
             }
         }
     }
