@@ -15,7 +15,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
-from clipvault import PROTOCOL_VERSION, __version__, activity, hud, logbook, organize
+from clipvault import PROTOCOL_VERSION, __version__, activity, games, hud, logbook, organize
 from clipvault.discovery import FORMATS, DiscoveryService
 from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia
@@ -502,14 +502,18 @@ class Backend:
         self.storage.set_setting("paused", paused)
         return {"paused": paused}
 
+    def _jobs_to_run(self) -> list[int]:
+        """Waiting clips first, then finished ones whose unknown game deserves another look."""
+        jobs = [int(job["id"]) for job in self.storage.list_jobs(PENDING)]
+        if isinstance(self.media, FFmpegMedia):  # Only real footage is identified.
+            jobs += self.storage.unidentified_jobs(games.VERSION)
+        return jobs
+
     def process_queue(self, params: dict[str, Any]) -> dict[str, Any]:
-        jobs = self.storage.list_jobs(PENDING)
-        return self._process_job_ids(
-            [int(job["id"]) for job in jobs], background=bool(params.get("background")))
+        return self._process_job_ids(self._jobs_to_run(), background=bool(params.get("background")))
 
     def start_initial_index_async(self, _: dict[str, Any]) -> dict[str, Any]:
-        jobs = self.storage.list_jobs(PENDING)
-        return self._start_async_batch([int(job["id"]) for job in jobs])
+        return self._start_async_batch(self._jobs_to_run())
 
     def process_jobs(self, params: dict[str, Any]) -> dict[str, Any]:
         return self._process_job_ids(self._validated_job_ids(params))

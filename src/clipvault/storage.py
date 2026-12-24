@@ -399,6 +399,22 @@ class Storage:
         return activity.job_rows(
             self, [str(getattr(state, "value", state)) for state in states or ()], job_id)
 
+    def unidentified_jobs(self, version: str) -> list[int]:
+        """Finished clips whose game is unknown and was last looked for by an older version.
+
+        They stay finished, and so stay in the library, until their turn comes. A
+        look saves its version, so each clip is listed once per version. One whose
+        file is away is left out, because running it would only hide the clip.
+        """
+        with self.connect() as connection:
+            rows = connection.execute(
+                """SELECT j.id,c.filepath,(SELECT prompt_version FROM artifacts WHERE clip_id=c.id
+                    AND stage='game-identification' ORDER BY id DESC LIMIT 1) AS looked
+                FROM jobs j JOIN clips c ON c.id=j.clip_id
+                WHERE j.state=? AND c.game='Unknown' ORDER BY j.id""", (JobState.COMPLETE.value,)).fetchall()
+        return [row["id"] for row in rows
+                if not (row["looked"] or "").startswith(version + ":") and Path(row["filepath"]).exists()]
+
     def transition_job(
         self, job_id: int, state: JobState, *, error_code: str = "", error_message: str = "",
         increment_attempt: bool = False,
