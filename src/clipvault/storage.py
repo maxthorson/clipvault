@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import struct
@@ -9,8 +10,9 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
-from clipvault import PIPELINE_VERSION, activity, details, organize
+from clipvault import PIPELINE_VERSION, activity, details, organize, speech
 from clipvault.domain import JobState, ProviderIdentity
+from clipvault.media import CLEAR_PICTURE, picture_detail
 
 
 SCHEMA_VERSION = 5
@@ -32,6 +34,13 @@ RUNNING_STATES = (
     JobState.PROBING, JobState.EXTRACTING_FRAMES, JobState.ANALYZING_VISION, JobState.EXTRACTING_AUDIO,
     JobState.TRANSCRIBING, JobState.SYNTHESIZING, JobState.EMBEDDING,
 )
+
+
+def _filled(path: Path) -> bool:
+    try:
+        return path.stat().st_size > 0
+    except OSError:
+        return False
 
 
 class Storage:
@@ -248,6 +257,41 @@ class Storage:
                     PRAGMA user_version=5;
                 """)
 
+    def thumbnail_file(self, clip_id: int) -> Path:
+        return self.data_dir / "thumbnails" / f"{clip_id}.jpg"
+
+    def with_pictures(self, rows: list[dict], key: str = "id") -> list[dict]:
+        """Point each row at its picture as it is on disk now, or at nothing.
+
+        The stored path goes stale when the library's folder is moved or renamed.
+        """
+        if len(rows) < 20:
+            names = {row[key] for row in rows if _filled(self.thumbnail_file(row[key]))}
+        else:
+            with os.scandir(self.data_dir / "thumbnails") as found:
+                names = {int(entry.name[:-4]) for entry in found
+                         if re.fullmatch(r"\d+\.jpg", entry.name) and entry.stat().st_size}
+        for row in rows:
+            if row[key] in names:
+                row["thumbnail_path"] = str(self.thumbnail_file(row[key]))
+            elif row["thumbnail_path"] and not _filled(Path(row["thumbnail_path"])):
+                row["thumbnail_path"] = ""
+        return rows
+
+    def _pictured(self) -> list[dict[str, Any]]:
+        with self.connect() as connection:
+            return self.with_pictures([dict(row) for row in connection.execute(
+                """SELECT id,filepath,fingerprint,duration,thumbnail_path FROM clips
+                ORDER BY updated_at DESC,id DESC""")])
+
+    def clips_without_picture(self) -> list[dict[str, Any]]:
+        return [row for row in self._pictured() if not row["thumbnail_path"]]
+
+    def dark_pictures(self) -> list[dict[str, Any]]:
+        """Clips whose picture shows one shade, such as a black loading screen."""
+        return [row for row in self._pictured()
+                if row["thumbnail_path"] and picture_detail(Path(row["thumbnail_path"])) < CLEAR_PICTURE]
+
     def with_highlights(self, rows: list[dict]) -> list[dict]:
         if not rows:
             return rows
@@ -282,13 +326,17 @@ class Storage:
                 f"""SELECT c.id,c.filename,c.filepath FROM jobs j JOIN clips c ON c.id=j.clip_id
                 WHERE j.state IN ({placeholders}) ORDER BY j.id""", values)]
             connection.execute("UPDATE runs SET outcome='interrupted' WHERE outcome='running'")
+            # A clip that was being read again keeps its earlier result. Only finished clips are searchable.
+            again = connection.execute(
+                f"""UPDATE jobs SET state=?,updated_at=CURRENT_TIMESTAMP WHERE state IN ({placeholders})
+                AND clip_id IN (SELECT clip_id FROM clips_fts)""", (JobState.COMPLETE.value, *values)).rowcount
             cursor = connection.execute(
                 f"""UPDATE jobs SET state=?,error_code='interrupted',
                 error_message='Indexing was interrupted; retry will resume from saved checkpoints.',
                 updated_at=CURRENT_TIMESTAMP WHERE state IN ({placeholders})""",
                 (JobState.FAILED_RETRYABLE.value, *values),
             )
-            return cursor.rowcount
+            return cursor.rowcount + again
 
     def set_setting(self, key: str, value: Any) -> None:
         with self.connect() as connection:
@@ -339,7 +387,7 @@ class Storage:
                 connection.execute(
                     """UPDATE jobs SET state=?,error_code='',error_message='',
                     updated_at=CURRENT_TIMESTAMP WHERE clip_id=?""", (JobState.QUEUED.value, clip_id))
-                (self.data_dir / "thumbnails" / f"{clip_id}.jpg").unlink(missing_ok=True)
+                self.thumbnail_file(clip_id).unlink(missing_ok=True)
             elif there:
                 # Another known clip took this name. Its old owner is found again by
                 # fingerprint if it turns up elsewhere.
@@ -398,6 +446,22 @@ class Storage:
     ) -> list[dict[str, Any]]:
         return activity.job_rows(
             self, [str(getattr(state, "value", state)) for state in states or ()], job_id)
+
+    def outdated_jobs(self, rules: str) -> list[int]:
+        """Finished clips that were read with other rules, those with the least to show first.
+
+        They stay finished, and so stay in the library, until their turn comes. One whose
+        file is away is left out, because running it would only hide the clip.
+        """
+        with self.connect() as connection:
+            rows = connection.execute(
+                """SELECT j.id,c.filepath,(SELECT prompt_version FROM artifacts WHERE clip_id=c.id AND stage='rules'
+                    AND input_fingerprint=c.fingerprint ORDER BY id DESC LIMIT 1) AS used
+                FROM jobs j JOIN clips c ON c.id=j.clip_id LEFT JOIN highlights h ON h.clip_id=c.id
+                WHERE j.state=? ORDER BY c.game<>'Unknown',
+                    COALESCE(json_array_length(h.facts,'$.events'),0)>0, c.id DESC""",
+                (JobState.COMPLETE.value,)).fetchall()
+        return [row["id"] for row in rows if row["used"] != rules and Path(row["filepath"]).exists()]
 
     def transition_job(
         self, job_id: int, state: JobState, *, error_code: str = "", error_message: str = "",
@@ -708,12 +772,12 @@ class Storage:
             sql += " WHERE j.state=? ORDER BY c.updated_at DESC,c.id DESC LIMIT ? OFFSET ?"
             params.extend((JobState.COMPLETE.value, limit, offset))
             rows = connection.execute(sql, params).fetchall()
-        return self.with_highlights([dict(row) for row in rows])
+        return self.with_highlights(self.with_pictures([dict(row) for row in rows]))
 
     def get_clip(self, clip_id: int) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute("SELECT * FROM clips WHERE id = ?", (clip_id,)).fetchone()
-            return dict(row) if row else None
+            return self.with_pictures([dict(row)])[0] if row else None
 
     def get_clip_detail(self, clip_id: int) -> dict[str, Any] | None:
         clip = self.get_clip(clip_id)
@@ -722,8 +786,14 @@ class Storage:
         transcript = self.get_artifact(clip_id, "transcript")
         vision = self.get_artifact(clip_id, "vision")
         clip["transcript_segments"] = (
-            transcript["payload"].get("segments", []) if transcript else []
+            [part for part in transcript["payload"].get("segments", []) if speech.has_words(part.get("text"))]
+            if transcript else []
         )
+        if not speech.has_words(clip["transcript"]):
+            clip["transcript"] = ""
+        with self.connect() as connection:
+            job = connection.execute("SELECT state FROM jobs WHERE clip_id=?", (clip_id,)).fetchone()
+        clip["transcript_status"] = speech.status(transcript, clip["fingerprint"], job["state"] if job else "")
         self.with_highlights([clip])
         clip["moments"] = clip.get("events", vision["payload"].get("moments", []) if vision else [])
         for segment in clip["transcript_segments"]:
@@ -746,7 +816,7 @@ class Storage:
                 JOIN jobs j ON j.clip_id=c.id AND j.state='complete' WHERE clips_fts MATCH ?
                 ORDER BY fts_score LIMIT ?""", (match, limit),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return self.with_pictures([dict(row) for row in rows])
 
     def embeddings(self) -> list[tuple[int, list[float]]]:
         with self.connect() as connection:
@@ -772,4 +842,4 @@ class Storage:
                 f"SELECT * FROM clips WHERE id IN ({','.join('?' for _ in ids)})", ids
             ).fetchall()
         by_id = {row["id"]: dict(row) for row in rows}
-        return [by_id[clip_id] for clip_id in ids if clip_id in by_id]
+        return self.with_pictures([by_id[clip_id] for clip_id in ids if clip_id in by_id])

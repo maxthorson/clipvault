@@ -20,7 +20,13 @@ final class Playback {
     private(set) var failure = ""
     var volume: Float = 1 { didSet { player.volume = volume } }
 
-    @ObservationIgnored let player = AVPlayer()
+    /// Made on first use. SwiftUI creates and drops a `Playback` each time it redraws the
+    /// parent of the clip page, and a player is far too expensive for that.
+    @ObservationIgnored private(set) lazy var player: AVPlayer = {
+        let player = AVPlayer()
+        player.actionAtItemEnd = .pause
+        return player
+    }()
     @ObservationIgnored private var target: Double?
     @ObservationIgnored private var seeking = false
     /// Work for an earlier clip checks this and stops.
@@ -28,8 +34,6 @@ final class Playback {
     @ObservationIgnored private var ticker: Any?
     @ObservationIgnored private var watches: [NSKeyValueObservation] = []
     @ObservationIgnored private var ending: NSObjectProtocol?
-
-    init() { player.actionAtItemEnd = .pause }
 
     var isAtEnd: Bool { duration > 0 && time >= duration - 0.05 }
 

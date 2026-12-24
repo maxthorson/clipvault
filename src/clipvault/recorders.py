@@ -163,15 +163,17 @@ def _above(path):
     return "/" + "/".join(part.strip("/") for part in parts if part != "/") + "/"
 
 
+def nearest_folders(path, count=2):
+    """The names of the folders right above a clip."""
+    return " ".join([part for part in _above(path).split("/") if part][-count:])
+
+
 def _squash(name):
     return games.key(name).replace(" ", "")
 
 
 def _known_titles():
-    model = games._layouts()
-    labels = [str(label) for label in model["labels"]] if model else []
-    names = [n for group in games.FAMILIES.values() for n in group]
-    return {_squash(n): games.canonical(n) for n in [*names, *games.ALIASES, *games.ALIASES.values(), *labels] if n}
+    return {_squash(n): games.canonical(n) for n in [*games.known_titles(), *games.ALIASES] if n}
 
 
 def _separate(name):

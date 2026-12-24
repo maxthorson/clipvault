@@ -282,6 +282,68 @@ def test_a_valorant_death_under_an_overlay_is_still_read():
     assert len(covered["deaths"]) == 1 and not covered["kills"]
 
 
+def shown(image, *, down=0, scale=1.0, height=1080):
+    """The same feed lower on the screen, in another HUD size or a smaller video."""
+    from PIL import Image
+    corner = image.crop((1300, 40, 1920, 300))
+    corner = corner.resize((round(620*scale), round(260*scale)), Image.Resampling.LANCZOS)
+    page = Image.new("RGB", (1920, 1080), (70, 80, 90))
+    page.paste(corner, (1920-corner.width, 40+down))
+    return page.resize((height*16//9, height), Image.Resampling.LANCZOS).resize((1920, 1080))
+
+
+@pytest.mark.parametrize("sign,key", [(1, "kills"), (-1, "deaths")])
+@pytest.mark.parametrize("change", [
+    *[{"down": n} for n in range(-10, 39, 4)], {"scale": .9}, {"scale": 1.1}, {"scale": 1.2}, {"height": 720}])
+def test_a_valorant_row_is_found_wherever_the_feed_puts_it(sign, key, change):
+    rows = player_events.valorant(shown(feed_row(sign), **change))
+    assert [row[2] for row in rows[key]] == [1] and not rows["deaths" if sign > 0 else "kills"]
+
+
+def test_a_valorant_row_that_belongs_to_someone_else_stays_out_wherever_it_is():
+    from PIL import Image
+    import numpy as np
+    image = np.asarray(feed_row(1)).copy()
+    image[(image == (235, 235, 110)).all(axis=2)] = (80, 190, 160)
+    for down in range(-10, 39, 4):
+        rows = player_events.valorant(shown(Image.fromarray(image), down=down))
+        assert not rows["kills"] and not rows["deaths"]
+
+
+def test_a_faint_valorant_row_counts_only_with_a_lasting_medal_of_its_own():
+    faint = {"kills": [[0, 300, 0]]}
+    medal = dict(faint, medal=True)
+    assert kills("Valorant", {}, faint, medal, medal) == [.5]
+    assert kills("Valorant", {}, faint, faint, medal) == []
+    assert kills("Valorant", {}, medal, medal) == []
+    assert kills("Valorant", {}, faint, dict(medal, watching="Quiet Fern"), medal, medal) == []
+    # The medal belongs to the clear row beside it.
+    both = {"kills": [[0, 300, 1], [1, 340, 0]], "medal": True}
+    assert kills("Valorant", {}, both, both, both) == [.5]
+    one = {"kills": [[0, 300, 0]], "medal": True}
+    assert kills("Valorant", {}, one, {"kills": [[0, 300, 1]], "medal": True}) == [.5]
+
+
+def rivals_row(*, down=0, scale=1.0, sign=1):
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (620, 300), (60, 66, 74))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((260, 38, 560, 63), fill=(226, 227, 231))
+    for left, ink in zip((275, 445), ((30, 50, 110), (170, 30, 40))[::sign]):
+        for x in range(left, left+90, 12):
+            draw.rectangle((x, 44, x+6, 56), fill=ink)
+    image = image.resize((round(620*scale), round(300*scale)), Image.Resampling.LANCZOS)
+    page = Image.new("RGB", (1920, 1080), (60, 66, 74))
+    page.paste(image, (1920-image.width, down))
+    return page
+
+
+@pytest.mark.parametrize("change", [*[{"down": n} for n in range(-10, 40, 5)], {"scale": .9}, {"scale": 1.15}])
+def test_a_rivals_knockout_is_found_wherever_the_feed_puts_it(change):
+    assert len(player_events.rivals_feed(rivals_row(**change))) == 1
+    assert player_events.rivals_feed(rivals_row(sign=-1, **change)) == []
+
+
 def lettering(text, box, size, color="white", ground=(60, 70, 80)):
     from PIL import Image, ImageDraw, ImageFont
     image = Image.new("RGB", (1920, 1080), ground)
@@ -492,3 +554,45 @@ def test_the_white_overwatch_notice_dates_a_death_before_the_kill_cam():
 def test_a_short_round_separates_two_buy_phases():
     rows = ["", *["BUY PHASE"] * 30, *[""] * 24, *["BUY PHASE"] * 4]
     assert [t for _, t, _ in found("Valorant", *rows)] == [.5, 27.5]
+
+
+def counter_strike_feed(*rows, ground=(70, 80, 90)):
+    """Kill feed rows as (kind, left edge), from the top right corner down."""
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), ground)
+    draw = ImageDraw.Draw(image)
+    for i, (kind, left) in enumerate(rows):
+        top = 75 + 34*i
+        fill = (90, 25, 25) if kind == "death" else tuple(round(c*.3) for c in ground)
+        draw.rectangle((left, top, 1910, top+30), fill=fill)
+        if kind == "kill":
+            draw.rectangle((left, top, 1910, top+30), outline=(225, 0, 0), width=2)
+        for x in (left+12, left+130, left+220):
+            draw.rectangle((x, top+9, x+50, top+20), fill=(200, 200, 210))
+    return image
+
+
+@pytest.mark.parametrize("ground", [(70, 80, 90), (196, 170, 128), (150, 190, 225), (150, 80, 65)])
+def test_only_the_players_own_counter_strike_rows_are_read(ground):
+    image = counter_strike_feed(("plain", 1500), ("kill", 1560), ("kill", 1480), ("plain", 1650), ground=ground)
+    rows = player_events.counter_strike(image)
+    assert [round((left+1100)/10) for left in rows["feed"]] == [156, 148] and rows["fallen"] == []
+    small = image.resize((1280, 720), 1).resize((1920, 1080))
+    assert len(player_events.counter_strike(small)["feed"]) == 2
+
+
+def test_a_counter_strike_death_is_a_dark_red_row():
+    rows = player_events.counter_strike(counter_strike_feed(("plain", 1500), ("death", 1600)))
+    assert rows["feed"] == [] and len(rows["fallen"]) == 1
+    assert player_events.counter_strike(counter_strike_feed()) == {"feed": [], "fallen": []}
+
+
+def test_counter_strike_counts_no_kill_of_a_watched_teammate():
+    first, second, death = {"feed": [460]}, {"feed": [460, 380]}, {"fallen": [500]}
+    def events(*rows):
+        return [(e["type"], e["start"]) for e in hud.analyze(capture(*rows), "Counter-Strike 2")["events"]
+                if e["scope"] == "player"]
+    assert events({}, first, first, second, second) == [("kill", .5), ("kill", 1.5)]
+    assert events(first, first, first) == []
+    assert events({}, death, death, death, first, first) == [("death", .5)]
+    assert events({}, death, death, death, "BUY PHASE", "BUY PHASE", first, first) == [("death", .5), ("kill", 3)]

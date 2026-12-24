@@ -7,9 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from clipvault import games, minimap, ocr, places, player_events, screen, titles
+from clipvault import games, minimap, notices, ocr, places, player_events, screen, titles
 
-VERSION = "hud-9"
+VERSION = "hud-10"
 MAPS = places.MAPS
 # Only literal announcement lines, never arbitrary substring hits.
 BANNERS = {
@@ -18,14 +18,15 @@ BANNERS = {
     "team ace": r"team ace",
     "clutch": r"clutch(?: victory)?|you clutched",
     # A bare "eliminated" is usually "eliminated by" with its last word unread.
-    "kill": r"you (?:killed|eliminated|have slain(?: an enemy)?)(?: [\w-]{2,24})?|eliminated (?!(?:[b8e]y?|sy|bv)\b)[\w-]{2,24}",
+    "kill": rf"you (?:killed|eliminated|have slain(?: an enemy)?)(?: (?!(?:{'|'.join(sorted(notices.SPEECH))})\b)[\w-]{{2,24}})?|eliminated (?!(?:[b8e]y?|sy|bv)\b)[\w-]{{2,24}}",
     "double kill": r"double kill|doublekill|double elim(?:ination)?",
     "triple kill": r"triple kill|triplekill|triple elim(?:ination)?",
     "quad kill": r"quad(?:ra)? ?kill|quad elim(?:ination)?",
     "team wipe": r"enemy team wiped",
     "victory": r"victory(?: royale)?|(?:round |match )?won|you win|winner winner chicken dinner",
     "defeat": r"defeat|(?:round |match )?lost|you lose",
-    "death": r"(?:you (?:died|were eliminated|have been slain|were killed)|killed by|eliminated by)(?: [\w-]{2,24})?",
+    "death": r"(?:you (?:died|have died|were (?:eliminated|killed|slain)|have been (?:slain|killed|eliminated|defeated))"
+             r"|killed by|eliminated by)(?: [\w-]{2,24})?",
     "match point": r"match point",
     # The loading screen names the mode. A bare "quick match" is a lobby button.
     "quick match": r"quick match[ -]+(?:convergence|convoy|domination|conquest|clash|resource rumble)",
@@ -63,7 +64,7 @@ def classify(text):
     text = normalize(text)
     if re.search(r"\b(?:assist|assisted|assists|streak)\b", text) and not re.fullmatch(BANNERS["assist"], text):
         return None
-    if re.match(r"^(?:eliminated by|killed by|defeated by|you were (?:killed|eliminated) by)\b", text):
+    if re.match(r"^(?:(?:you were |you have been )?(?:eliminated|killed|slain)|defeated) by\b", text):
         return "death"
     return next((label for label, pattern in BANNERS.items() if re.fullmatch(pattern, text)), None)
 
@@ -122,6 +123,8 @@ def _observe(frame, game, read=ocr.read, panel=False):
         lines.extend(read(image.crop((20, 15, 560, 135)), 7))
         killer = player_events.rivals_killer(image, read)
         signals["feed"] = player_events.rivals_feed(image)
+    if games.key(game).startswith("counter strike"):
+        signals.update(player_events.counter_strike(image))
     if killer is not None:
         # Fixed player panels. The name is optional, the death is not.
         lines.append("killed by")
@@ -286,7 +289,7 @@ def _scope(game, family, label, line):
         return ""
     if label in {"goal", "save"} and family != "sports":
         return ""
-    if family in {"sandbox", "sports"} and label in COMBAT:
+    if family in {"sandbox", "sports"} and label in COMBAT and not (family == "sandbox" and notices.victim(game, line)):
         return ""
     if label.startswith("spike ") and game != "valorant":
         return ""
@@ -295,7 +298,8 @@ def _scope(game, family, label, line):
     if (label in {"kill", "death", "save", "assist", "advancement", "achievement"}
             or line.startswith("you ") or (label == "goal" and line.startswith("goal "))
             # Fortnite prints these only over the player's own elimination medal.
-            or (game == "fortnite" and label in {"double kill", "triple kill", "quad kill"})):
+            or (label in {"double kill", "triple kill", "quad kill"}
+                and (game == "fortnite" or games.key(game).startswith(notices.MEDALS)))):
         return "player"
     return "match"
 
@@ -352,7 +356,12 @@ def _personal_awards(segment, texts, family, events, t):
     for marker in segment.notable:
         label, _, phrase = marker.partition("|")
         label, phrase = normalize(label), normalize(phrase)
-        if not phrase or phrase not in read or phrase not in texts or label not in PERSONAL:
+        if not phrase or phrase not in read or label not in PERSONAL:
+            continue
+        # One wrong letter in a long notice is a misread, not a contradiction.
+        if phrase not in texts and not (len(phrase) >= 8 and any(
+                text.split()[0] == phrase.split()[0] and not re.search(r"\b(?:were|been|got|are|by|team)\b", text)
+                and SequenceMatcher(None, text, phrase).ratio() >= .85 for text in texts if text)):
             continue
         if classify(phrase) not in {None, label}:
             continue
@@ -385,6 +394,10 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
         events = player_events.rivals_kills(samples)
     elif game == "fortnite":
         events, down = player_events.fortnite_kills(samples), player_events.fortnite_deaths(samples)
+    elif games.key(game).startswith("counter strike"):
+        events = player_events.counter_strike_events(samples)
+    if not game.startswith(notices.READ):
+        events += notices.kills(samples, game, normalize)
     names, races, targets = Counter(), Counter(), Counter()
     if callouts is None:
         callouts = Counter(s.get("callout", "") for s in samples)
@@ -396,7 +409,8 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
         labels = {"death": "player"} if t in down else {}
         result = ""
         lines = sorted(set(normalize(s) for s in sample["text"]))
-        shouted = {classify(s) for s in sample["text"] if not re.search(r"[a-z]", s)}
+        capitals = {normalize(s) for s in sample["text"] if not re.search(r"[a-z]", s)}
+        shouted = set(map(classify, capitals))
         if family == "racing":
             for raw in set(sample["text"]):
                 if re.fullmatch(r"target \d{1,2}:[0-5]\d(?:\.\d{3})?", raw):
@@ -427,8 +441,12 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
                     continue  # Credited by name in player_events.
             if label in ROUND_AWARDS and label not in shouted and not line.startswith("you "):
                 continue
-            if label and (scope := _scope(game, family, label, line)):
+            if scope := _scope(game, family, label, line) if label else "":
                 labels[label] = scope
+            elif label := notices.meaning(game, line, line in capitals):
+                if family in {"racing", "sports"}:
+                    continue
+                labels[label] = "player" if label in MOMENTS else "match"
         reasons = sample.get("cause") or [name for raw in set(sample["text"]) if (name := _killer(raw))]
         causes.append({"time": t, "cause": reasons})
         index = int(t // interval)
@@ -464,6 +482,10 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
                     events.append(_event(label, first, scope, "HUD", extra))
                 seen = True
             recent[key] = t, first, seen
+    # A kill counted by its victim replaces the plain reading of the same notice.
+    by_name = [e["start"] for e in events if e["type"] == "kill" and e["source"] == "personal award"]
+    events = [e for e in events if e["type"] != "kill" or e["source"] != "HUD"
+              or all(abs(e["start"]-t) > 2 for t in by_name)]
     _attach(events, observations, samples, causes)
     if game not in MAPS and not context["map"] and (name := _confirmed(names)):
         context.update(map=name, map_source="HUD")
@@ -580,7 +602,9 @@ def _traced(hud, label, start, end):
 def corroborate(hud, segments, seconds_per_segment):
     """A short flash counts only if both readers agree on the same announcement."""
     events = [dict(e) for e in hud["events"]]
-    seen, runs = [{classify(s) for s in segment.onscreen_text} for segment in segments], {}
+    game = hud.get("game", "")
+    seen, runs = [{classify(s) or notices.meaning(game, normalize(s), not re.search(r"[a-z]", s))
+                   for s in segment.onscreen_text} for segment in segments], {}
     for t, label, scope, *extra in hud.get("observations", []):
         result = extra[0].get("result", "") if extra else ""
         run = runs.get((label, result))
@@ -617,6 +641,14 @@ def corroborate(hud, segments, seconds_per_segment):
                 and _traced(hud, label, start - 1, start + 2*seconds_per_segment + 1)):
             events.append(_event(label, start, "match", "vision"))
     return dict(hud, events=_resolve(events))
+
+
+def recorded(hud, recording):
+    """Add the events that the recorder marked and that no reader found."""
+    markers = ((recording or {}).get("media") or {}).get("markers")
+    added = [_event(label, t, scope, "recorder", extra)
+             for label, t, scope, extra in notices.marked(hud["events"], markers, normalize)]
+    return dict(hud, events=sorted(hud["events"] + added, key=lambda e: e["start"])) if added else hud
 
 
 def clip_title(game, name, when, events, facts):

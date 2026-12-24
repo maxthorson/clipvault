@@ -90,39 +90,111 @@ def _run(flags, gap=6):
     return max((int(r[-1]-r[0]+1) for r in runs if len(r) > .6*(r[-1]-r[0]+1)), default=0)
 
 
-def valorant(image):
-    """Local rows of the kill feed as [index, seam, sure], and the kill medal.
+PITCH = 39  # From one row of the kill feed to the next, in a 1080p picture.
+ROWS = (33, 30, 28, 36)  # Height of a row. Other screen shapes squeeze or stretch it.
 
-    The game draws a yellow outline around the local player's side of a row. The
-    seam between the two colors depends on the victim's name, so it tells rows
-    apart. A small outlined portrait before a row is only an assist.
+SETTLED = .998
+
+
+def _windows(mask, height):
+    """How many pixels are set in each column of every window of this height."""
+    import numpy as np
+    total = np.zeros((mask.shape[0]+1, mask.shape[1]), dtype=np.int32)
+    np.cumsum(mask, axis=0, out=total[1:])
+    return total[height:] - total[:-height]
+
+
+def _apart(found, height):
+    """The best of overlapping finds, from the top. Each is (score, top, ...)."""
+    kept = []
+    for item in sorted(found, key=lambda item: item[0], reverse=True):
+        if all(abs(item[1]-other[1]) >= .75*PITCH*height/33 for other in kept):
+            kept.append(item)
+    return sorted(kept, key=lambda item: item[1])
+
+
+def _shares(flags):
+    """A function giving the share of set columns between two columns, for each row."""
+    import numpy as np
+    total = np.zeros((flags.shape[0], flags.shape[1]+1), dtype=np.int32)
+    np.cumsum(flags, axis=1, out=total[:, 1:])
+    rows = np.arange(len(flags))
+    return lambda a, b: (total[rows, b] - total[rows, a]) / np.maximum(b-a, 1)
+
+
+def _settled(red, teal, size):
+    """The lines where a row can start, from its colors in every window.
+
+    Each color peaks there. Scenery in the same color can hide one peak, not
+    both. Trying the outline a few lines away as well would let yellow scenery
+    pass for one.
     """
     import numpy as np
-    panel = np.asarray(image.crop((1300, 90, 1910, 330)), dtype=np.int16)
+    enough, peak = [], []
+    for total in (red.sum(axis=1), teal.sum(axis=1)):
+        around = np.lib.stride_tricks.sliding_window_view(np.pad(total, 5), 11).max(axis=1)
+        enough.append(total >= 400*size)
+        peak.append(total >= SETTLED*around)
+    return np.flatnonzero(enough[0] & enough[1] & (peak[0] | peak[1]))
+
+
+def _local_rows(panel, colors, height):
+    """The player's own rows in the kill feed, wherever they are in the panel."""
+    import numpy as np
+    size = height / 33
+    red, teal, gold = (_windows(mask, height) for mask in colors)
+    tops = _settled(red, teal, size)
+    tops = tops[(tops >= 4) & (tops+height+4 < len(panel))]
+    if not len(tops):
+        return {}
+    red, teal, gold = red[tops], teal[tops], gold[tops]
+    side = np.where(np.maximum(red, teal) < 9*size, 0, np.where(teal > red, 1, -1))[:, :604]
     low = panel[:, :, :2].min(axis=2)
     level = low - panel[:, :, 2]
     warm = (low > 120) & (abs(panel[:, :, 0] - panel[:, :, 1]) < 48)
-    found = {"kills": [], "deaths": []}
-    for i in range(6):
-        y = 6 + 39*i
-        red, teal, gold = (mask.sum(axis=0) for mask in _feed_colors(panel[y:y+33]))
-        if min(red.sum(), teal.sum()) < 400:
-            continue
-        side = np.where(np.maximum(red, teal) < 9, 0, np.where(teal > red, 1, -1))[:604]
-        for field, sign in (("kills", 1), ("deaths", -1)):
-            total = sign * side.cumsum()  # weigh 100 columns before the seam and all after it
-            seam = int((2*total[100:] - total[:-100]).argmax()) + 100
-            if (not 150 < seam < 560 or (side[max(seam-80, 0):seam-4] == sign).mean() < .6
-                    or (side[seam+12:seam+60] == -sign).mean() < .6 or (side[seam+12:] == sign).mean() > .3):
-                continue
+    ours = {sign: _shares(side == sign) for sign in (1, -1)}
+    found = {}
+    for field, sign in (("kills", 1), ("deaths", -1)):
+        total = sign * side.cumsum(axis=1)  # weigh 100 columns before the seam and all after it
+        seams = (2*total[:, 100:] - total[:, :-100]).argmax(axis=1) + 100
+        end = np.full(len(seams), 604)
+        fits = ((seams > 150) & (seams < 560) & (ours[sign](np.maximum(seams-80, 0), seams-4) >= .6)
+                & (ours[-sign](np.minimum(seams+12, 604), np.minimum(seams+60, 604)) >= .6)
+                & (ours[sign](np.minimum(seams+12, 604), end) <= .3))
+        rows = []
+        for k in np.flatnonzero(fits):
+            y, seam = int(tops[k]), int(seams[k])
             # Both edges have to be yellower than the scenery just outside them.
             edges = [(warm[a:b] & (level[a:b] > np.maximum(level[out]+12, 4))).any(axis=0)
-                     for a, b, out in ((y-1, y+3, y-4), (y+30, y+35, min(y+37, 239)))]
+                     for a, b, out in ((y-1, y+3, y-4), (y+height-3, y+height+2, y+height+4))]
             part = slice(0, seam) if sign > 0 else slice(seam, 606)
-            outline, trim = _run((edges[0] & edges[1])[part]), gold[part].max()
-            sure = outline >= 36 or (outline >= 10 and trim >= 22)
-            if sure or trim >= 24:
-                found[field].append([i, seam, int(sure)])
+            outline, trim = _run((edges[0] & edges[1])[part]), int(gold[k][part].max())
+            sure = outline >= 36 or (outline >= 10 and trim >= 22*size)
+            if sure or trim >= 24*size:
+                rows.append(((sure, outline, int(red[k].sum()+teal[k].sum())), y, seam, int(sure)))
+        found[field] = _apart(rows, height)
+    return found
+
+
+def valorant(image):
+    """Local rows of the kill feed as [place, seam, sure], and the kill medal.
+
+    The game draws a yellow outline around the local player's side of a row. The
+    seam between the two colors depends on the victim's name, so it tells rows
+    apart. A small outlined portrait before a row is only an assist. The place
+    counts rows from the top, with a fraction when the feed sits between them.
+    """
+    import numpy as np
+    panel = np.asarray(image.crop((1300, 80, 1910, 400)), dtype=np.int16)
+    colors, rows = _feed_colors(panel), {}
+    for height in ROWS:
+        seen = _local_rows(panel, colors, height)
+        if any(row[3] for field in seen.values() for row in field):
+            rows = seen
+            break
+        rows = rows if any(rows.values()) else seen
+    found = {field: [[round((y-16)/PITCH, 2), seam, sure] for _, y, seam, sure in rows.get(field, ())]
+             for field in ("kills", "deaths")}
     patch = np.asarray(image.crop((875, 774, 1045, 944))).min(axis=2).ravel() > 188
     medal = bool(found["kills"] and any(patch[ring].mean() >= .16 for ring in _rings()))
     return {**found, "medal": medal}
@@ -143,18 +215,14 @@ def _lettering(page):
     return Image.fromarray(kept)
 
 
-def valorant_feed(image, read):
-    """Killer side and name for each feed row. A gold trim marks the local player."""
+def _named_rows(colors, height):
+    """Every kill feed row as (score, top, side, left edge, seam)."""
     import numpy as np
-    from PIL import Image
-    panel = np.asarray(image.crop((1300, 90, 1910, 290)), dtype=np.int16)
-    rows = []
-    for i in range(5):
-        row = panel[6+39*i:39+39*i]
-        red, teal, gold = (mask.sum(axis=0) for mask in _feed_colors(row))
-        if min(red.sum(), teal.sum()) < 400:
-            continue
-        columns = np.flatnonzero(red + teal > 12)
+    size, found = height/33, []
+    reds, teals, golds = (_windows(mask, height) for mask in colors)
+    for y in map(int, _settled(reds, teals, size)):
+        red, teal, gold = reds[y], teals[y], golds[y]
+        columns = np.flatnonzero(red + teal > 12*size)
         if len(columns) < 120:
             continue
         enemy = (red > teal)[columns]
@@ -164,10 +232,22 @@ def valorant_feed(image, read):
         if cut - start < 90 or (enemy[columns > cut] == first).mean() > .3:
             continue
         trim = np.flatnonzero(gold[:380] >= 2)
-        side = "enemy" if first else "you" if gold[:380].max() >= 24 else "teammate"
+        side = "enemy" if first else "you" if gold[:380].max() >= 24*size else "teammate"
         if side == "you" and len(trim):
             start = min(start, int(trim[0]))
-        half = image.crop((1300+start, 97+39*i, 1300+cut, 128+39*i))
+        found.append((int(red.sum()+teal.sum()+gold.sum()), y, side, start, cut))
+    return _apart(found, height)
+
+
+def valorant_feed(image, read):
+    """Killer side and name for each feed row. A gold trim marks the local player."""
+    import numpy as np
+    from PIL import Image
+    colors = _feed_colors(np.asarray(image.crop((1300, 80, 1910, 330)), dtype=np.int16))
+    height, found = next(((height, rows) for height in ROWS if (rows := _named_rows(colors, height))), (33, []))
+    rows = []
+    for _, y, side, start, cut in found[:5]:
+        half = image.crop((1300+start, 81+y, 1300+cut, 79+y+height))
         half = half.resize((half.width*4, half.height*4), Image.Resampling.LANCZOS)
         rows.append([side, " ".join(re.findall(r"\w+", " ".join(read(_padded(_lettering(ink(half, 200))), 7))))])
     return rows
@@ -257,44 +337,56 @@ def feed_rows(samples, field):
     for i, sample in enumerate(samples):
         used = []
         for index, seam, sure in sorted(_rows(sample.get(field) or [])):
-            known = [k for k in tracks if k["at"] >= index and not any(k is u for u in used)
+            known = [k for k in tracks if k["at"] >= index-.3 and not any(k is u for u in used)
                      and abs(k["seam"]-seam) <= 6 and i-k["last"] <= (3 if seam else 2)]
             track = min(known, key=lambda k: k["at"], default=None)
             if track is None:
-                track = dict(first=i, seen=0)
+                track = dict(first=i, seen=0, faint=0)
                 tracks.append(track)
             used.append(track)
-            track.update(at=index, seam=seam, last=i, seen=track["seen"]+sure)
+            track.update(at=index, seam=seam, last=i, seen=track["seen"]+sure, faint=track["faint"]+(not sure))
+    clear = [k for k in tracks if k["seen"]]
     for track in tracks:
         # A medal can come late, but once another row lands it belongs to that one.
-        end = min([track["first"]+5, *(k["first"] for k in tracks if k["first"] > track["first"])])
-        track["medal"] = any(s.get("medal") for s in samples[track["first"]:end])
-    return [k for k in tracks if k["seen"]]
+        others = tracks if track["seen"] else clear
+        end = min([track["first"]+5, *(k["first"] for k in others if k["first"] > track["first"])])
+        track["medals"] = sum(bool(s.get("medal")) for s in samples[track["first"]:end])
+        track["medal"] = track["medals"] > 0
+    # An outline that never came out clearly needs a lasting row and a lasting
+    # medal of its own, with no clear row that could have earned it.
+    return [k for k in tracks if k["seen"] or (
+        field == "kills" and k["faint"] >= 3 and k["medals"] >= 2
+        and all(abs(k["first"]-other["first"]) > 4 for other in clear))]
 
 
 def unproven(samples):
-    """Onsets of lasting kill rows that no medal confirms."""
+    """Onsets of lasting kill rows that need proof that they are the player's."""
     return [row["first"] for row in feed_rows(samples, "kills")
-            if row["first"] and row["seen"] >= 3 and not row["medal"]]
+            if row["first"] and (not row["seen"] or row["seen"] >= 3 and not row["medal"])]
 
 
-def transitions(samples):
-    """Require persistence and an onset. A row already visible at cut-in isn't new.
+def _proven(row, field, near):
+    """Whether a followed row is the player's own kill or death.
 
     A kill also needs the player's medal. Weapon skins redraw it, so a row that
     stays up without one counts unless a teammate is being watched.
     """
+    if field == "deaths":
+        return row["seen"] >= 2
+    if row["seen"] and row["medal"]:
+        return row["seen"] + row["faint"] >= 2
+    return (row["seen"] >= 3 or not row["seen"]) and not any(s.get("watching") for s in near)
+
+
+def transitions(samples):
+    """Require persistence and an onset. A row already visible at cut-in isn't new."""
     events = []
     for field, label in (("deaths", "death"), ("kills", "kill")):
         for row in feed_rows(samples, field):
-            first, near = row["first"], samples[row["first"]:row["first"]+5]
-            if not first or row["seen"] < 2:
-                continue
-            if field == "kills" and not row["medal"] and (
-                    row["seen"] < 3 or any(s.get("watching") for s in near)):
-                continue
-            events.append(dict(type=label, start=samples[first]["time"], title=label.capitalize(),
-                               scope="player", source="personal award" if label == "kill" else "local victim marker"))
+            first = row["first"]
+            if first and _proven(row, field, samples[first:first+5]):
+                events.append(dict(type=label, start=samples[first]["time"], title=label.capitalize(), scope="player",
+                                   source="personal award" if label == "kill" else "local victim marker"))
     return sorted(events, key=lambda e: e["start"])
 
 
@@ -643,6 +735,97 @@ def overwatch_killer(image, read):
     return panel_name(image, (180, 30, 700, 80), read)
 
 
+def _long_lines(mask):
+    """Rows of a mask with a nearly unbroken run, as {y: (left, right)}."""
+    import numpy as np
+    lines = {}
+    for y in np.flatnonzero(mask.sum(axis=1) >= 100):
+        x = np.flatnonzero(mask[y])
+        run = max(np.split(x, np.flatnonzero(np.diff(x) > 8) + 1), key=lambda part: part[-1]-part[0])
+        if run[-1]-run[0] >= 120 and len(run) > .8*(run[-1]-run[0]+1):
+            lines[int(y)] = int(run[0]), int(run[-1])
+    return lines
+
+
+def _frames(red):
+    """Thin red frames, as (left, right, top, bottom), at any place and size.
+
+    A line only has to be redder than the row inside it and the gap outside it.
+    Compression washes thin colored lines out, and the scenery can be red as well.
+    It also closes the gap between two frames, so strong red outside is fine.
+    """
+    import numpy as np
+    near = np.pad(red, ((5, 5), (0, 0)), constant_values=255)
+    upper = _long_lines((red > 35) & (red - near[10:] > 25) & ((red - near[2:-8] > 8) | (near[2:-8] > 95)))
+    lower = _long_lines((red > 35) & (red - near[:-10] > 25) & ((red - near[8:-2] > 8) | (near[8:-2] > 95)))
+    found, below = [], -1
+    for top, (left, right) in upper.items():
+        if top <= below:
+            continue
+        for bottom, (other, end) in lower.items():
+            if not 16 <= bottom-top <= 38 or abs(other-left) > 8 or abs(end-right) > 8:
+                continue
+            sides = [(red[top:bottom, max(x-4, 0):x+5] > 35).any(axis=1).mean() for x in (left, right)]
+            if min(sides) > .8 and (red[top+4:bottom-3, left+6:right-5] > 35).mean() < .3:
+                found.append((left, right, top, bottom))
+                below = bottom+1
+                break
+    return found
+
+
+def counter_strike(image):
+    """The player's own rows in the kill feed, as the left edge of each.
+
+    A kill is a dark row in a red frame. The player's death is a row filled with
+    dark red. Rows end at the right edge of the screen, so the left edge depends
+    on the two names and tells rows apart.
+    """
+    import numpy as np
+    a = np.asarray(image.crop((1100, 40, 1920, 340)), dtype=np.int16)
+    r, g, b = a.transpose(2, 0, 1)
+    kills = [left for left, right, top, bottom in _frames(r - np.maximum(g, b))
+             if right > 700 and np.median(a[top+4:bottom-3, left+6:right-5].max(axis=2)) < 130]
+    # The fill is even and dark, and stops at once above and below the row.
+    fill = (r-g > 30) & (r-b > 30) & (r < 175) & (g < 90)
+    deaths = []
+    for height in (31, 28, 25, 34):
+        rows = _windows(fill, height) / height
+        rim = _windows(fill, 2) / 2
+        found = []
+        for y in range(3, len(rows)-4):
+            x = np.flatnonzero(rows[y] > .55)
+            parts = [p for p in np.split(x, np.flatnonzero(np.diff(x) > 45) + 1) if len(p) > 150 and p[-1] > 760]
+            if not parts:
+                continue
+            left, right = int(parts[-1][0]), int(parts[-1][-1])
+            if (max(rim[y-3, left:right].mean(), rim[min(y+height+1, len(rim)-1), left:right].mean()) < .25
+                    and min(rim[y+1, left:right].mean(), rim[y+height-3, left:right].mean()) > .8):
+                found.append((len(parts[-1]), y, left))
+        if found:
+            deaths = [left for _, _, left in _apart(found, 26)]
+            break
+    return {"feed": kills, "fallen": deaths}
+
+
+def counter_strike_events(samples):
+    """Kills and deaths by feed row. A watched teammate gets the same red frame.
+
+    So after the player's death nothing counts until a new round begins.
+    """
+    deaths = _onsets(samples, "fallen", 3)
+    fresh = [s["time"] for s in samples if any(
+        re.fullmatch(r"\W*(?:buy phase|round start|warmup.*|match start.*)\W*", line, re.I) for line in s["text"])]
+
+    def out(t):
+        last = max((d for d in deaths if d < t), default=None)
+        return last is not None and t-last < 60 and not any(last < f <= t for f in fresh)
+
+    return sorted([dict(type="death", start=t, title="Death", scope="player", source="local victim marker")
+                   for t in deaths if not out(t)]
+                  + [dict(type="kill", start=t, title="Kill", scope="player", source="personal award")
+                     for t in _onsets(samples, "feed", 2) if not out(t)], key=lambda e: e["start"])
+
+
 def rivals_feed(image):
     """Knockouts by the local player, as the left edge of each such feed row.
 
@@ -650,40 +833,52 @@ def rivals_feed(image):
     first and the red enemy name after it. The other order is the player's death.
     """
     import numpy as np
-    a = np.asarray(image.crop((1400, 20, 1880, 200)), dtype=np.int16)
+    a = np.asarray(image.crop((1400, 14, 1900, 244)), dtype=np.int16)
     r, b, low = a[:, :, 0], a[:, :, 2], a.min(axis=2)
     light = (low > 140) & (a.max(axis=2)-low < 55)
-    found = []
-    for y in range(18, 150, 38):
-        edges = [light[y+k:y+k+3].mean(axis=0) > .6 for k in (1, 20)]
-        x = np.flatnonzero(edges[0] & edges[1])
-        parts = [p for p in np.split(x, np.flatnonzero(np.diff(x) > 40) + 1) if len(p) > 170]
-        if not parts or max(light[y-5:y-2].mean(), light[y+27:y+30].mean()) > .25:
-            continue
-        left, right = int(parts[-1][0]), int(parts[-1][-1])
-        ink = low[y+4:y+20, left:right] < 125
-        tint = (b-r)[y+4:y+20, left:right]
-        ally, enemy = (np.nonzero(ink & part)[1] for part in (tint > 15, tint < -40))
-        if min(len(ally), len(enemy)) > 60 and np.median(ally) + 60 < np.median(enemy):
-            found.append(left)
-    return found
+    # Averages of three lines. A row is light at both edges and stands out from
+    # what is just above and below it, so it is found at any height.
+    lit = _windows(light, 3) / 3
+    share = lit.mean(axis=1)
+    for height in (24, 22, 26, 28):
+        found = []
+        for y in range(6, len(lit)-height-4):
+            if max(share[y-5], share[y+height+3]) > .25:
+                continue
+            x = np.flatnonzero((lit[y+1] > .6) & (lit[y+height-4] > .6))
+            parts = [p for p in np.split(x, np.flatnonzero(np.diff(x) > 40) + 1) if len(p) > 170]
+            if not parts:
+                continue
+            left, right = int(parts[-1][0]), int(parts[-1][-1])
+            ink = low[y+4:y+height-4, left:right] < 125
+            tint = (b-r)[y+4:y+height-4, left:right]
+            ally, enemy = (np.nonzero(ink & part)[1] for part in (tint > 15, tint < -40))
+            if min(len(ally), len(enemy)) > 60 and np.median(ally) + 60 < np.median(enemy):
+                found.append((len(parts[-1]), y, left))
+        if found:
+            return [left for _, _, left in _apart(found, 30)]
+    return []
 
 
-def rivals_kills(samples):
-    """A row's left edge depends on the victim's name, so it tells rows apart."""
+def _onsets(samples, field, least):
+    """When each feed row landed. Its left edge depends on the names in it."""
     tracks = []
     for sample in samples:
         used = []
-        for left in sample.get("feed") or []:
+        for left in sample.get(field) or []:
             track = next((k for k in tracks if abs(k["left"]-left) <= 5
-                          and sample["time"]-k["last"] <= 2 and k not in used), None)
+                          and sample["time"]-k["last"] <= 2 and not any(k is u for u in used)), None)
             if track is None:
                 track = dict(first=sample["time"], left=left, seen=0)
                 tracks.append(track)
             used.append(track)
             track.update(last=sample["time"], seen=track["seen"]+1)
-    return [dict(type="kill", start=k["first"], title="Kill", scope="player", source="personal award")
-            for k in tracks if k["seen"] >= 2 and k["first"] > samples[0]["time"]]
+    return [k["first"] for k in tracks if k["seen"] >= least and k["first"] > samples[0]["time"]]
+
+
+def rivals_kills(samples):
+    return [dict(type="kill", start=t, title="Kill", scope="player", source="personal award")
+            for t in _onsets(samples, "feed", 2)]
 
 
 def rivals_killer(image, read):

@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
-from clipvault import activity, games, hud, places, recorders
+from clipvault import activity, games, hud, places, recorders, speech
 import json
 import shutil
 import struct
 from pathlib import Path
 from typing import Any, Callable
 
-from clipvault.domain import ClipEvidence, JobState, ProbeResult, ProviderIdentity, Transcript
-from clipvault.media import FFmpegMedia, TIMELINE_SAMPLE_INTERVAL_SECONDS
+from clipvault.domain import ClipEvidence, JobState, ProbeResult, ProviderIdentity
+from clipvault.media import FFmpegMedia, MediaError, TIMELINE_SAMPLE_INTERVAL_SECONDS
 from clipvault.providers.base import EmbeddingProvider, TranscriptionProvider, VisionProvider
 from clipvault.storage import Storage
 from clipvault.synthesis import (
@@ -20,13 +20,29 @@ from clipvault.synthesis import (
     merge_clip_evidence,
     synthesize,
 )
-from clipvault.taxonomy import TaxonomyEngine
+from clipvault.taxonomy import TAXONOMY_VERSION, TaxonomyEngine
 
 
 SYSTEM_IDENTITY = ProviderIdentity("clipvault", "pipeline")
 VISION_CHUNK_SIZE = 6
 SYNTHESIS_VERSION = "synthesis-v7-context"
 PROBE_VERSION = "media-v3:"
+
+
+def rules() -> str:
+    """Every rule that decides what a clip turns into.
+
+    A finished clip remembers the rules it was read with. When they change it is read
+    again, so clips from before and after end up the same.
+    """
+    from clipvault.model_downloads import DEFAULT_MODELS
+    models = [spec.repo_id for spec in DEFAULT_MODELS if spec.key in {"vision", "transcription"}]
+    return "|".join((PROBE_VERSION, games.VERSION, VISION_PROMPT_VERSION, speech.VERSION, hud.VERSION, places.VERSION,
+                     TAXONOMY_VERSION, SYNTHESIS_VERSION, *models))
+
+
+# Marks a clip that was finished without its on-screen text, so that it is tried again.
+WITHOUT_TEXT = "|no-text"
 
 
 class IndexingCancelled(Exception):
@@ -131,25 +147,10 @@ def _visual_moment(evidence: ClipEvidence, start: float, end: float) -> dict[str
 
 
 def _transcript_segments(transcripts: list) -> list[dict[str, Any]]:
-    segments = []
-    for track_index, transcript in enumerate(transcripts):
-        for value in transcript.segments:
-            if not isinstance(value, dict):
-                continue
-            text = str(value.get("text", "")).strip()
-            if not text:
-                continue
-            try:
-                start = max(0.0, float(value.get("start", 0)))
-                end = max(start, float(value.get("end", start)))
-            except (TypeError, ValueError):
-                continue
-            segments.append({
-                "start": round(start, 3),
-                "end": round(end, 3),
-                "text": text,
-                "track": track_index,
-            })
+    segments = [
+        {"start": round(value["start"], 3), "end": round(value["end"], 3), "text": value["text"], "track": track}
+        for track, transcript in enumerate(transcripts) for value in transcript.segments
+    ]
     return sorted(segments, key=lambda value: (value["start"], value["track"], value["end"]))
 
 
@@ -192,6 +193,16 @@ class IndexEngine:
         )
         self.progress({"phase": "jobStage", "jobId": job_id, "state": state.value})
 
+    def _stills(self, source: Path, folder: Path, frames: list[Path]):
+        """Full-size versions of some of the sampled frames, for games.identify."""
+        def stills(chosen):
+            times = [frames.index(path) * TIMELINE_SAMPLE_INTERVAL_SECONDS for path in chosen]
+            try:
+                return self.media.extract_stills(source, folder, times)
+            except MediaError:
+                return []  # The clip was readable a moment ago. Its game stays unknown.
+        return stills
+
     def run_job(self, job_id: int) -> dict:
         job = self.storage.get_job(job_id)
         if not job:
@@ -200,6 +211,8 @@ class IndexEngine:
         clip_id = job["clip_id"]
         fingerprint = job["fingerprint"]
         work_dir = self.storage.data_dir / "temp" / f"job-{job_id}"
+        # A clip that is read again keeps its earlier result if this run does not finish.
+        finished = job["state"] == JobState.COMPLETE.value
         run = activity.Run(self.storage, job, self.log)
         try:
             if not source.exists():
@@ -214,12 +227,7 @@ class IndexEngine:
             run.enter("probing")
             self._check_cancel()
             probe_artifact = self.storage.get_artifact(clip_id, "probe")
-            # Recorder support changed how other apps' files are read. SteelSeries
-            # files read the same, so their older results stand.
-            if (_artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, PROBE_VERSION + source.name)
-                    or (_artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, "media-v2:" + source.name)
-                        and probe_artifact["payload"]["recording"].get("media", {}).get("recorder")
-                        == "SteelSeries Moments")):
+            if _artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, PROBE_VERSION + source.name):
                 probe_payload = probe_artifact["payload"]
                 probe = ProbeResult(
                     duration=float(probe_payload["duration"]),
@@ -235,18 +243,24 @@ class IndexEngine:
                      "recording": probe.recording}, prompt_version=PROBE_VERSION + source.name,
                 )
 
-            thumbnail = self.storage.data_dir / "thumbnails" / f"{clip_id}.jpg"
+            thumbnail = self.storage.thumbnail_file(clip_id)
+            if not thumbnail.exists():
+                # First, so that the clip has a picture even if a later stage fails.
+                # A clip without one is still worth finding, so this never stops it.
+                try:
+                    self.media.extract_thumbnail(source, thumbnail, probe.duration)
+                except (MediaError, OSError) as error:
+                    run.no_picture(error)
             known_game = game_from_filename(job["filename"])
+            unnamed = False
             frames = None
             if isinstance(self.media, FFmpegMedia):
                 run.enter("game")
                 suffix = f":{source.name}:{self.media.frame_width}"
-                version = games.VERSION + suffix + games.label_key(source.name, probe.recording)
+                label = games.label_key(source.name, probe.recording)
+                version = games.VERSION + suffix + label
                 cached_game = self.storage.get_artifact(clip_id, "game-identification")
-                earlier = any(_artifact_matches(cached_game, fingerprint, self.vision.identity, older + suffix)
-                              for older in games.COMPATIBLE)
-                if (_artifact_matches(cached_game, fingerprint, self.vision.identity, version)
-                        or (earlier and games.settled(cached_game["payload"]))):
+                if _artifact_matches(cached_game, fingerprint, self.vision.identity, version):
                     identification = cached_game["payload"]
                 else:
                     run.work()
@@ -257,10 +271,12 @@ class IndexEngine:
                     self._transition_job(job_id, JobState.ANALYZING_VISION)
                     identification = games.identify(source.name, probe.recording, frames,
                                                     self.vision, self._check_cancel,
-                                                    previous=cached_game["payload"] if earlier else None)
+                                                    folders=recorders.nearest_folders(source),
+                                                    stills=self._stills(source, work_dir / "game", frames))
                     self.storage.put_artifact(clip_id, "game-identification", fingerprint,
                                               self.vision.identity, identification, prompt_version=version)
                 known_game = identification["game"]
+                unnamed = known_game == "Unknown"
             elif known_game == "Unknown" and probe.recording.get("game"):
                 known_game = probe.recording["game"].title()
             run.enter("vision")
@@ -270,6 +286,10 @@ class IndexEngine:
                 getattr(self.media, "frame_width", "provider-default"),
             )
             vision_artifact = self.storage.get_artifact(clip_id, "vision")
+            naming = unnamed and not _artifact_matches(
+                vision_artifact, fingerprint, self.vision.identity, vision_checkpoint)
+            if naming:  # Results made before the question changed stay valid.
+                vision_checkpoint += "|naming"
             if (
                 _artifact_matches(
                     vision_artifact, fingerprint, self.vision.identity, vision_checkpoint
@@ -291,7 +311,6 @@ class IndexEngine:
                     self._transition_job(job_id, JobState.EXTRACTING_FRAMES)
                     frames = self.media.extract_frames(source, work_dir / "frames", probe.duration)
                     self._transition_job(job_id, JobState.ANALYZING_VISION)
-                thumbnail = self.media.extract_thumbnail(source, thumbnail, probe.duration)
                 groups = [
                     frames[index : index + self.vision_chunk_size]
                     for index in range(0, len(frames), self.vision_chunk_size)
@@ -310,10 +329,12 @@ class IndexEngine:
                     if cached:
                         part = _evidence_from_payload(segment_artifact["payload"])
                     else:
+                        about = (games.NAME_IT if naming else f"Identified game: {known_game}.")
+                        rule = ("" if naming else
+                                "Use that game value or Unknown; do not substitute another title. ")
                         part = self.vision.analyze(
                             group,
-                            f"{VISION_PROMPT}\nIdentified game: {known_game}. {games.instruction(known_game)} "
-                            f"Use that game value or Unknown; do not substitute another title. "
+                            f"{VISION_PROMPT}\n{about} {games.instruction(known_game)} {rule}"
                             f"Segment {index} of {len(groups)}; preserve chronology.",
                         )
                         self.storage.put_artifact(
@@ -367,15 +388,21 @@ class IndexEngine:
                     prompt_version=vision_checkpoint,
                 )
 
+            if unnamed:
+                identification = games.from_segments(identification, segment_evidence)
+                known_game = identification["game"]
+
             run.enter("audio")
             transcript_artifact = self.storage.get_artifact(clip_id, "transcript")
+            names = probe.recording.get("tracks", [])
             if (
-                _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity)
-                and "segments" in transcript_artifact["payload"]
-                and transcript_artifact["payload"].get("tracks") == probe.audio_streams
+                _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity, speech.VERSION)
+                and speech.usable(transcript_artifact["payload"], probe.audio_streams)
             ):
                 transcript_text = str(transcript_artifact["payload"]["text"])
-                transcript_segments = transcript_artifact["payload"]["segments"]
+                transcript_segments = [part for part in transcript_artifact["payload"]["segments"]
+                                       if speech.has_words(part.get("text"))]
+                transcript_text = transcript_text if speech.has_words(transcript_text) else ""
             else:
                 run.work()
                 self._check_cancel()
@@ -383,17 +410,14 @@ class IndexEngine:
                 audio_paths = self.media.extract_audio(source, work_dir / "audio", probe.audio_streams)
                 if len(audio_paths) != probe.audio_streams:
                     raise RuntimeError("Not all audio tracks could be extracted")
+                # Tracks without sound, and those FFmpeg could not read to the end.
+                trouble = dict(getattr(self.media, "audio_trouble", {}))
                 self._transition_job(job_id, JobState.TRANSCRIBING)
-                transcripts = []
-                names = probe.recording.get("tracks", [])
-                separate = {"Game", "Mic", "Chat", "Desktop"} & set(names)
-                for index, path in enumerate(audio_paths):
-                    self._check_cancel()
-                    # A mix repeats the separate tracks, so its lines would appear twice.
-                    if separate and index < len(names) and names[index] == recorders.MIX:
-                        transcripts.append(Transcript(""))
-                        continue
-                    transcripts.append(self.transcription.transcribe(path, "en"))
+                transcripts, noise = speech.listen(
+                    audio_paths, names, self.transcription.transcribe, duration=probe.duration,
+                    skip={track for track, kind in trouble.items() if kind != "partial"},
+                    check=self._check_cancel,
+                )
                 transcript_segments = _transcript_segments(transcripts)
                 seen: set[str] = set()
                 text_parts = []
@@ -409,9 +433,13 @@ class IndexEngine:
                         "text": transcript_text,
                         "segments": transcript_segments,
                         "tracks": len(audio_paths),
-                        "language": "en",
+                        "language": speech.LANGUAGE,
+                        # Never reused, so that a retry reads these tracks again.
+                        "unread": sorted(track for track, kind in trouble.items() if kind != "silent"),
                     },
+                    prompt_version=speech.VERSION,
                 )
+                run.sound(noise, trouble)
 
             taxonomy_game = known_game if isinstance(self.media, FFmpegMedia) or known_game != "Unknown" else evidence.game
             run.enter("synthesis")
@@ -507,6 +535,8 @@ class IndexEngine:
                     (part.onscreen_text, part.locations, part.notable) for part in segment_evidence
                 ]).encode()).hexdigest()[:16]
                 hud_version = f"{hud.VERSION}:{places.VERSION}:{vision_checkpoint}:{segment_key}:{bool(hud.ocr_path())}"
+                if unnamed and known_game != "Unknown":  # The vision checkpoint still says unknown.
+                    hud_version += f":game={known_game.casefold()}"
                 if _artifact_matches(previous, fingerprint, SYSTEM_IDENTITY, hud_version):
                     facts = previous["payload"]
                 else:
@@ -539,6 +569,7 @@ class IndexEngine:
 
                 facts = hud.corroborate(facts, segment_evidence,
                                         self.vision_chunk_size * TIMELINE_SAMPLE_INTERVAL_SECONDS)
+                facts = hud.recorded(facts, probe.recording)
                 facts["game_source"] = identification["source"]
             run.enter("synthesis")
             synthesis_checkpoint = _synthesis_checkpoint_version(
@@ -559,8 +590,6 @@ class IndexEngine:
                 run.work()
                 self._check_cancel()
                 self._transition_job(job_id, JobState.SYNTHESIZING)
-                if not thumbnail.exists():
-                    thumbnail = self.media.extract_thumbnail(source, thumbnail, probe.duration)
                 metadata = synthesize(
                     job["filename"], evidence, transcript_text, probe.duration, str(thumbnail),
                     governed_tags=list(taxonomy_payload.get("tags", [])),
@@ -595,18 +624,24 @@ class IndexEngine:
                     vector=vector,
                 )
             self.storage.complete_clip(clip_id, metadata, vector)
+            used = rules() + (WITHOUT_TEXT if facts is not None and not facts.get("ocr") else "")
+            if not _artifact_matches(self.storage.get_artifact(clip_id, "rules"), fingerprint, SYSTEM_IDENTITY, used):
+                self.storage.put_artifact(clip_id, "rules", fingerprint, SYSTEM_IDENTITY, {}, prompt_version=used)
             self._transition_job(job_id, JobState.COMPLETE)
             run.complete(metadata)
             return self.storage.get_job(job_id)
         except IndexingCancelled:
-            self._transition_job(job_id, JobState.CANCELLED)
+            self._transition_job(job_id, JobState.COMPLETE if finished else JobState.CANCELLED)
             run.cancelled()
             return self.storage.get_job(job_id)
         except Exception as error:
-            self._transition_job(
-                job_id, JobState.FAILED_RETRYABLE,
-                error_code=type(error).__name__, error_message=str(error),
-            )
+            if finished:
+                self._transition_job(job_id, JobState.COMPLETE)
+            else:
+                self._transition_job(
+                    job_id, JobState.FAILED_RETRYABLE,
+                    error_code=type(error).__name__, error_message=str(error),
+                )
             run.failed(error)
             return self.storage.get_job(job_id)
         finally:

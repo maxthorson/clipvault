@@ -20,14 +20,14 @@ def test_governed_taxonomy_assigns_only_active_controlled_tags():
     result = TaxonomyEngine().classify(evidence, "Astroneer")
 
     assert set(result.tags) == {
-        "exploration", "driving", "third-person", "solo", "outdoor", "space", "objective"
+        "exploration", "driving", "outdoor", "space", "objective"
     }
     assert "random-machine" not in result.tags
     assert result.proposals == []
     assert all(decision.confidence >= 0.8 for decision in result.assignments)
 
 
-def test_game_context_and_visible_ui_drive_among_us_tags():
+def test_visible_ui_drives_tags():
     evidence = ClipEvidence(
         scene="Dead Body Reported | Chat Room | Voting",
         action="Voting screen",
@@ -39,7 +39,7 @@ def test_game_context_and_visible_ui_drive_among_us_tags():
     result = TaxonomyEngine().classify(evidence, "Among Us")
 
     assert set(result.tags) == {
-        "social-deduction", "top-down", "indoor", "death", "objective", "dialogue", "scoreboard"
+        "indoor", "death", "objective", "dialogue", "scoreboard"
     }
 
 
@@ -92,18 +92,9 @@ def test_mutually_exclusive_setting_uses_strongest_evidence():
     assert "indoor" not in result.tags
 
 
-def test_versioned_game_profile_adds_stable_zero_cost_priors():
-    result = TaxonomyEngine().classify(ClipEvidence(), "VALORANT")
-
-    assert set(result.tags) == {
-        "combat", "first-person", "team-pvp", "indoor", "outdoor", "urban"
-    }
-
-
-def test_equal_strength_profile_perspectives_preserve_camera_switching():
-    result = TaxonomyEngine().classify(ClipEvidence(), "Forza Horizon 6")
-
-    assert {"cockpit", "third-person"} <= set(result.tags)
+def test_a_game_name_alone_adds_no_tags():
+    for game in ("VALORANT", "Forza Horizon 6", "Among Us", "Brand New Game"):
+        assert TaxonomyEngine().classify(ClipEvidence(), game).tags == []
 
 
 def test_development_event_phrasing_maps_to_controlled_events():

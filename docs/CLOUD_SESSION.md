@@ -9,6 +9,7 @@ computer, can continue without the earlier chat.
 | Branch | Holds | State |
 | --- | --- | --- |
 | `main` | The redesigned Mac app and the Python engine | Current app, with Qwen3.5-9B as the vision model. 541 Python and 40 Swift tests passed on the Mac |
+| `main-i45f8c` | Fixes for the spinning cursor, unidentified games, missing transcripts, missing pictures and missed kills. The rules no longer lean on the first library | Tested on Linux only. **Check on the Mac before merging** (job 3) |
 | `work/qwen35` | The switch to Qwen3.5-9B on the Mac | Checked, corrected and merged into `main` (job 1). Nothing left to do on it |
 | `windows-rust` | The Windows app and engine in Rust, in `windows/` | Unfinished (job 2). The owner wants it to stay a separate branch |
 | `windows-prototype` | The old Tk prototype | Leave alone |
@@ -52,6 +53,8 @@ the on-screen readers, not from the vision model:
 
 - Three of the six lost kills: 1 of 5, 3 of 5 and 3 of 4. The worst were a Korean HUD and a pistol round.
 - The Korean ace banner is not recognized. The old model also took that clip for Overwatch.
+- Since then (`main-i45f8c`) rows are found at any height and size, which drawn frames confirm. Whether that
+  explains these three clips is not known. **Run them again on the Mac**, then `tools/score_events.py`.
 - Agent names, "pistol", "spike planted" and "defuse" found none of these clips, although a spike was planted.
 
 ### Indexing the owner's library (Mac only)
@@ -71,23 +74,45 @@ the on-screen readers, not from the vision model:
 ## Job 2: the Windows version (`windows-rust`)
 
 Read `windows/README.md`, `windows/PLAN.md` and `windows/native/PROGRAMS.md` on that branch.
-The whole workspace builds for Windows. **Nothing has ever run on Windows.**
+The whole workspace builds for Windows. The Windows engine, the app's window and the app's tests have run under Wine, a stand-in for Windows on Linux.
+The installed app has also run on the owner's Windows 11 laptop. See "Results on the Windows laptop" below.
 
 | Part | State |
 | --- | --- |
 | `cv-core` | Done. 3,973 public and 34,081 private comparisons with Python, none different |
 | `cv-vision` | Ported. 455 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
-| `cv-rules` | Ported. 39 of 4,852 public comparisons fail: about 20 in `describe` give different JSON, and the others hit missing cases in `parity/cv-rules/cases.rs`. The whole-library replay (plan, 5.6) has not run |
-| `cv-library` | Storage, folders, recorders, discovery, monitoring and logbook are ported. `activity.rs`, `search.rs` and `filters.rs` are stubs. No comparison cases yet |
-| `cv-engine` | Stubs: media, providers, downloads, pipeline, server, command line |
-| `cv-app` | Window, library, folders, search, activity, logs, settings, first run, scan and import are written. The clip page is a stand-in. Not yet reviewed side by side with the Mac app |
-| `cv-player` | Written and tested on the Mac with generated clips. Not connected to the app yet |
-| `native/` | `ffmpeg.sh` works for Mac and Windows. Its `linux` target is new and untested. Tesseract, llama.cpp and whisper.cpp have recipes, not scripts |
-| `installer/` | A working NSIS script from an early trial. It must learn the engine and model programs |
+| `cv-rules` | Ported. 4,852 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
+| `cv-library` | Ported. 580 public comparisons, none different. Private comparisons have not run |
+| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. The three real models ran with it on the Windows laptop. See "Model files" below |
+| `cv-app` | All pages are written, and compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
+| `cv-player` | Written, tested with generated clips and used by the clip page. On the Windows laptop the graphics card decoded H.264 and HEVC |
+| `native/` | `ffmpeg.sh win` and `programs.sh` (Tesseract, llama.cpp, whisper.cpp) build every Windows program on Ubuntu 24.04. All start under Wine. All but `whisper-cli` were checked by hand on Windows, and it ran there as part of indexing. The `linux` target is new and untested |
+| `installer/` | `package.sh` makes the whole installer, 41 MB, from the real programs. A 64-bit copy installed under Wine, the installed app opened its window and its engine made a library, and it uninstalled. The real installer installed silently on the Windows laptop. Its pages and uninstalling have not been tried there |
 
-Order that makes sense: fix the 39 cases, finish `cv-library`, build the clip page on `cv-player`, write
-`cv-engine`, connect the app to it, review every screen against the Swift source, then make the installer.
-Job 1 is on `main`, so port its changes to `hud.py`, `places.py`, `pipeline.py`, `server.py`, `model_downloads.py`
+Next: the rest of "First checks on the Windows laptop", then real gameplay, side by side with the Mac app. Under Wine, 1 of about
+a dozen starts of the installed app showed no window within 14 seconds. The cause is unknown and it did not come back.
+
+**Model files:** `cv-engine/src/downloads.rs` asks Hugging Face for fixed commits and checks every file's size and
+hash. They were compared with what the site says on December 24, 2026. All three downloaded and ran on the Windows laptop that day.
+
+### Results on the Windows laptop
+
+December 24, 2026. Windows 11, RTX 4070 Laptop with 8 GB, 32 GB of memory. The installed release, a temporary library, the
+real models, and three made-up clips of 12 seconds at 1080p with two sound tracks each. These show that the parts work
+together. They say nothing about how well it reads real gameplay.
+
+- The installer took 5 seconds and Defender did not object. The 8.4 GB of models came in under 4 minutes.
+- The window shows in 0.6 to 0.7 seconds. The app uses about 300 MB, and 400 to 500 MB while a clip plays.
+- **Indexing takes about 35 seconds per clip.** With the same card held to 20 W by the laptop's power mode it took 2.5 minutes.
+  The peak was 7.4 GB of graphics memory.
+- Playback with sound, jumping from the transcript, and export worked. Exports are identical to the originals. A clip kept
+  playing on time while others were indexed.
+- Closing the app during indexing left no program running, and the next scan did the rest.
+- Fixed: a quick tap on the timeline was lost when the press and release came within one frame.
+- Open: the video model repeated itself until its answer was cut off for one part of one clip, in both runs. Whisper wrote
+  "." or "Thank you." for tracks that only held a hum.
+
+Port the changes of job 1 to `hud.py`, `places.py`, `pipeline.py`, `server.py`, `model_downloads.py`
 and the answer parsing in `providers/mlx.py` too.
 
 Test commands are in `windows/README.md`. `cv-player` also needs FFmpeg:
@@ -99,19 +124,47 @@ export LD_LIBRARY_PATH=$FFMPEG_DIR/lib
 cd windows && cargo test --workspace --no-fail-fast
 ```
 
+## Job 3: check the three fixes on the Mac
+
+`main-i45f8c` holds them. The Python suite passes on Linux except five recorder tests, which need a newer FFmpeg.
+The Swift code was compiled and tested there against stand-ins for Apple's frameworks. The real app has not been
+built, and `PlaybackTests` and `PlaybackSourceTests` have not run. The real models have not run with these changes.
+
+What to expect: "transcript for audio-0" is what the test models write. How it got into the owner's library is
+not confirmed. The new engine removes those results when it opens a library and queues the clips. They are missing
+from the library view until they are analyzed again, which takes minutes each.
+
+1. Run the Python suite and `swift test --package-path native -c release`.
+2. Quit Clipvault. Find the library the owner uses. An app made with `--context` uses `build/Highlights/Library`,
+   and the ordinary app uses `~/Library/Application Support/Clipvault`. Back up that folder.
+3. In a **copy** of the database, count the clips whose transcript contains "transcript for audio", the empty
+   transcripts and the clips with an unknown game. Report only the counts.
+4. Build with `bash tools/build_presentation.sh --context`. Connect the clips drive and open the app without
+   `CLIPVAULT_FAKE_PROVIDERS`. Logs should say how many clips came from test models.
+5. Ask the owner before scanning the whole library. A scan reads every finished clip again after the new ones,
+   because the rules and the video model changed. That runs in the background for about 100 seconds per clip.
+   To try a few clips only, use a separate library.
+6. While clips are being analyzed: scroll the library, switch pages, search, open and play a clip, export one, and
+   quit. If the cursor still spins, see "Keep the window answering" in the handoff.
+7. Count again as in step 3, and listen to a few clips that still have no transcript.
+
+Known limits: the cutoffs for unclear speech are not calibrated on real clips. Transcription is English only.
+A game can't be corrected by hand. The Rust version does not have these fixes yet.
+
 ## What each computer can do
 
 | | Cloud session (Linux) | The owner's MacBook | The owner's Windows laptop |
 | --- | --- | --- | --- |
 | Python tests | Yes, with fake models | Yes | Not tried |
 | Swift app and tests | No | Yes, with Xcode | No |
-| Real models | No | Yes: MLX, and the Windows model files through llama.cpp | Yes, once the engine exists |
+| Real models | No | Yes: MLX, and the Windows model files through llama.cpp | Yes, through the installed app |
 | The owner's clips and library | **No, and never upload them** | Yes | Only what the owner puts there |
 | Build the Windows `.exe` | Yes, with mingw-w64 | Yes | Yes, with MSYS2 |
-| Run the Windows `.exe` | No | No | **Yes, the only place** |
+| Run the Windows `.exe` | Only under Wine | No | **Yes, the only real check** |
 
-In a cloud session, start with `bash tools/setup_cloud.sh`. It has only been checked for syntax, so expect to fix
-a package name or a blocked download site. If tools for the owner's computers are available, use them for the
+In a cloud session, start with `bash tools/setup_cloud.sh`. It works there. Ubuntu's FFmpeg 6.1.1 is too old for
+five tests in `tests/test_recorders.py`, which pass with 9.1. `windows/native/ffmpeg.sh` also needs `ffmpeg.org` and
+`code.videolan.org`, which the default cloud network blocks. If tools for the owner's computers are available, use them for the
 rows above. If not, open Claude Code on that computer, in its own clone of this repository, and share work
 through branches.
 
