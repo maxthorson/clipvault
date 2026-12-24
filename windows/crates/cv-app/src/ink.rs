@@ -69,16 +69,40 @@ pub fn paragraph(p: &Painter, side: Side, x: f32, top: f32, max: f32, rows: usiz
     bounds
 }
 
+/// Wrapped text with `gap` more between its lines, SwiftUI's `lineSpacing`.
+/// [`spaced_height`] is how tall it is and [`place`] draws it.
+pub fn spaced(p: &Painter, max: f32, gap: f32, text: &str, t: Type, color: Color32) -> Arc<Galley> {
+    let mut job = LayoutJob::single_section(text.to_owned(), egui::TextFormat { line_height: Some(t.line_height() + gap), ..theme::format(t, color) });
+    job.wrap = TextWrapping { max_width: max.max(1.0), ..Default::default() };
+    p.layout_job(job)
+}
+pub fn spaced_height(g: &Galley, gap: f32, t: Type) -> f32 { g.rows.len().max(1) as f32 * (t.line_height() + gap) - gap }
+pub fn place(p: &Painter, at: Pos2, g: Arc<Galley>, t: Type, color: Color32) {
+    p.add(TextShape::new(at + vec2(0.0, t.line_height() / 2.0 + 0.378 * t.size - baseline(&g)), g, color));
+}
+
 /// Text that can be selected and copied, wrapped from `top` down. `format` is
 /// [`theme::format`] or [`theme::mono`] of the same type.
 pub fn selectable(ui: &mut Ui, at: Pos2, max: f32, text: &str, t: Type, format: egui::TextFormat) -> Rect {
-    let mut job = LayoutJob::single_section(text.to_owned(), egui::TextFormat { line_height: Some(t.line_height()), ..format });
+    let line_height = format.line_height.or(Some(t.line_height()));
+    let mut job = LayoutJob::single_section(text.to_owned(), egui::TextFormat { line_height, ..format });
     // A path is one long word, so it may break anywhere.
     job.wrap = TextWrapping { max_width: max.max(1.0), ..Default::default() };
     let g = ui.painter().layout_job(job);
     let place = Rect::from_min_size(at + vec2(0.0, t.line_height() / 2.0 + 0.378 * t.size - baseline(&g)), g.size());
     ui.scope_builder(egui::UiBuilder::new().max_rect(place).id_salt((text, place.min.y as i32)), |ui| ui.add(egui::Label::new(g).selectable(true)));
     Rect::from_min_size(at, place.size())
+}
+
+/// [`selectable`] with every line ending at `right`.
+pub fn selectable_right(ui: &mut Ui, right: f32, top: f32, max: f32, text: &str, t: Type, color: Color32) -> Rect {
+    let mut job = LayoutJob::single_section(text.to_owned(), egui::TextFormat { line_height: Some(t.line_height()), ..theme::format(t, color) });
+    job.wrap = TextWrapping { max_width: max.max(1.0), ..Default::default() };
+    job.halign = Align::RIGHT;
+    let g = ui.painter().layout_job(job);
+    let place = Rect::from_min_size(pos2(right - g.size().x, top + t.line_height() / 2.0 + 0.378 * t.size - baseline(&g)), g.size());
+    ui.scope_builder(egui::UiBuilder::new().max_rect(place).id_salt((text, top as i32)), |ui| ui.add(egui::Label::new(g).selectable(true)));
+    Rect::from_min_size(pos2(place.left(), top), place.size())
 }
 
 /// `text` with its middle left out when it is wider than `max`.
@@ -132,6 +156,16 @@ fn wide_galley(p: &Painter, text: &str, size: f32, color: Color32, max: f32, row
         for v in &mut row.visuals.mesh.vertices { v.pos.y = (v.pos.y - base) * CAPS / STRETCH + size * 0.967 }
     }
     g
+}
+/// A heading in the wide face that can be selected and copied. `at` is its
+/// top left corner.
+pub fn wide_selectable(ui: &mut Ui, at: Pos2, max: f32, text: &str, size: f32, color: Color32, rows: usize) -> Response {
+    let g = wide_galley(ui.painter(), text, size, color, max, rows);
+    let rect = Rect::from_min_size(at, vec2(g.size().x, wide_line(size) * g.rows.len() as f32));
+    let r = ui.interact(rect, ui.scope_id().with(("heading", text)), Sense::CLICK | Sense::DRAG).on_hover_cursor(egui::CursorIcon::Text);
+    r.widget_info(|| WidgetInfo::labeled(Role::Heading, true, text));
+    egui::text_selection::LabelSelectionState::label_text_selection(ui, &r, at, g, color, Stroke::NONE);
+    r
 }
 pub fn wide_line(size: f32) -> f32 { size * 1.178 }
 

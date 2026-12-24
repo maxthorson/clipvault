@@ -1,6 +1,7 @@
 //! An engine without a library: it keeps invented clips in memory and answers
 //! like the real one. Tests can hold back an answer or make a request fail.
 #![allow(dead_code)]
+pub mod window;
 use cv_app::{engine::{Failure, Incoming, Reply}, model::{Dialogs, Engine, Model, Pick}, settings::Settings};
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc, sync::mpsc::{Receiver, channel}};

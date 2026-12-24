@@ -13,6 +13,7 @@ name = "clipvault"
 path = "src/main.rs"
 
 [dependencies]
+cv-player = { path = "../cv-player" }
 eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "accesskit"] }
 egui-phosphor = { version = "0.15.0", default-features = false, features = ["regular", "bold", "fill"] }
 damascene-fonts-inter = "0.1.0"
@@ -29,6 +30,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Diagnostics_ToolHelp",
     "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging",
 ] }
+
+# Only to run the tests, and to look at the window, on Linux.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["x11"] }
+rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", features = ["wgpu"] }

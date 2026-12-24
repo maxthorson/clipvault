@@ -12,12 +12,11 @@
 //! thumbs.rs    pictures                    views/       one file per screen
 //! ```
 //!
-//! # Who works where
+//! # Rules for pages
 //!
-//! Finished here: everything above, and `views/{shell,sidebar,library,search}.rs`.
-//!
-//! - **Pages:** `views/{activity,logs,settings,onboarding,folder_editor,scan,import}.rs`.
-//! - **Clip and player:** `views/clip.rs` and the separate `cv-player` crate.
+//! The clip's page has its player, its keys and full screen in
+//! `views/clip/playback.rs`, on the separate `cv-player` crate, and the column
+//! beside the video in `views/clip/side.rs`.
 //!
 //! Each view file owns its `State` and its `show` function, and [`app::App`]
 //! already holds and calls them. A page can grow submodules beside its file.

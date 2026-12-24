@@ -2,54 +2,12 @@
 //! keyboard, through the real renderer and an invented engine. Pictures go to
 //! the build folder.
 mod common;
-use common::{Fake, Library, Picker, clip, folder, log, start};
-use cv_app::{app::App, model::{Destination, Pick}, theme::{Accent, Theme}, thumbs::Thumbs};
-use eframe::egui::{Event, Key, Modifiers, Vec2, accesskit::Role, vec2};
-use egui_kittest::{Harness, kittest::{NodeT, Queryable}};
+use common::{Library, clip, folder, log, window::{DARK, Window}};
+use cv_app::{model::{Destination, Pick}, theme::{Accent, Theme}};
+use eframe::egui::{Event, Key, Modifiers, accesskit::Role, vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use std::time::Instant;
-
-const DARK: Theme = Theme { dark: true, accent: Accent::Mint, reduce_motion: false, contrast: false };
-
-struct Window { h: Harness<'static, Option<App>>, fake: Fake, picker: Picker }
-
-impl Window {
-    fn new(library: Library) -> Self { Self::with(library, DARK, 1.0, vec2(1280.0, 930.0)) }
-    fn with(library: Library, theme: Theme, scale: f32, size: Vec2) -> Self {
-        let (model, fake, picker) = start(library);
-        let mut model = Some(model);
-        let h = Harness::builder().with_size(size).with_pixels_per_point(scale).with_max_steps(400).wgpu().build_ui_state(move |ui, app: &mut Option<App>| {
-            app.get_or_insert_with(|| {
-                let mut app = App::new(ui.ctx(), model.take().unwrap());
-                app.thumbs = Thumbs::immediate();
-                app.fixed_theme = Some(theme);
-                app.fixed_now = Some("2026-05-20T12:00:00Z".parse().unwrap());
-                app
-            }).show(ui)
-        }, None);
-        let mut w = Self { h, fake, picker };
-        w.settle();
-        w
-    }
-    fn settle(&mut self) { self.h.run_steps(60) }
-    fn app(&mut self) -> &mut App { self.h.state_mut().as_mut().unwrap() }
-    fn click(&mut self, name: &str) { self.h.get_by_label(name).click(); self.settle() }
-    fn right_click(&mut self, name: &str) { self.h.get_by_label_contains(name).click_secondary(); self.settle() }
-    fn press(&mut self, modifiers: Modifiers, key: Key) { self.h.key_press_modifiers(modifiers, key); self.settle() }
-    fn write(&mut self, text: &str) { self.h.event(Event::Text(text.into())); self.settle() }
-    fn has(&self, name: &str) -> bool { self.h.query_all_by_label(name).next().is_some() }
-    fn shows(&self, part: &str) -> bool { self.h.query_all_by_label_contains(part).next().is_some() }
-    fn event(&mut self, name: &str, payload: serde_json::Value) { self.fake.0.borrow_mut().event(name, payload); self.settle() }
-    fn drag(&mut self, from: &str, to: &str) {
-        let (a, b) = (self.h.get_by_label_contains(from).rect().center(), self.h.get_all_by_label_contains(to).next().unwrap().rect().center());
-        self.h.drag_at(a);
-        self.h.step();
-        for i in 1..=8 { self.h.hover_at(a.lerp(b, i as f32 / 8.0)); self.h.step() }
-        self.h.drop_at(b);
-        self.settle();
-    }
-    fn save(&mut self, name: &str) { self.h.render().unwrap().save(format!("{}/{name}.png", env!("CARGO_TARGET_TMPDIR"))).unwrap() }
-}
 
 #[test]
 fn everything_on_screen_has_a_name() {

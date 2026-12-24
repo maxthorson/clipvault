@@ -25,19 +25,23 @@ impl Size {
     pub fn height(self) -> f32 { match self { Self::Small => 26.0, Self::Regular => 32.0, Self::Large => 38.0 } }
     fn radius(self) -> f32 { match self { Self::Small => 7.0, Self::Regular => 9.0, Self::Large => 10.0 } }
     fn pad(self) -> f32 { match self { Self::Small => 10.0, Self::Regular => 13.0, Self::Large => 16.0 } }
-    fn text(self) -> Type { match self { Self::Small => theme::CALLOUT_MEDIUM, Self::Regular => theme::BODY_MEDIUM, Self::Large => theme::HEADLINE } }
+    pub fn text(self) -> Type { match self { Self::Small => theme::CALLOUT_MEDIUM, Self::Regular => theme::BODY_MEDIUM, Self::Large => theme::HEADLINE } }
 }
 
 #[derive(Clone, Copy)]
-pub struct Button<'a> { text: &'a str, name: &'a str, icon: Option<Icon>, kind: Kind, size: Size, enabled: bool, fills: bool, help: &'a str }
+pub struct Button<'a> { text: &'a str, name: &'a str, icon: Option<Icon>, kind: Kind, size: Size, enabled: bool, fills: bool, struck: bool, tint: Option<Color32>, help: &'a str }
 
 impl<'a> Button<'a> {
     pub fn new(text: &'a str, kind: Kind) -> Self {
-        Self { text, name: text, icon: None, kind, size: Size::Regular, enabled: true, fills: false, help: "" }
+        Self { text, name: text, icon: None, kind, size: Size::Regular, enabled: true, fills: false, struck: false, tint: None, help: "" }
     }
     pub fn icon(self, icon: Icon) -> Self { Self { icon: Some(icon), ..self } }
     pub fn size(self, size: Size) -> Self { Self { size, ..self } }
     pub fn enabled(self, enabled: bool) -> Self { Self { enabled, ..self } }
+    /// The icon in a colour of its own.
+    pub fn tint(self, color: Color32) -> Self { Self { tint: Some(color), ..self } }
+    /// A line through the text.
+    pub fn struck(self, struck: bool) -> Self { Self { struck, ..self } }
     /// As wide as the space it is in.
     pub fn fills(self) -> Self { Self { fills: true, ..self } }
     pub fn help(self, help: &'a str) -> Self { Self { help, ..self } }
@@ -79,10 +83,11 @@ impl<'a> Button<'a> {
             if t.contrast { outline(p, rect, radius, t.primary(0.6)) }
             let mut x = rect.center().x - (self.width(p) - 2.0 * self.size.pad()) / 2.0;
             if let Some(icon) = self.icon {
-                icon.paint(p, pos2(x + 7.0, rect.center().y), self.size.text().size + 1.0, color);
+                icon.paint(p, pos2(x + 7.0, rect.center().y), self.size.text().size + 1.0, self.tint.map_or(color, dim));
                 x += 21.0;
             }
-            line(p, Side::Left, x, rect.center().y, f32::INFINITY, self.text, self.size.text(), color);
+            let text = line(p, Side::Left, x, rect.center().y, f32::INFINITY, self.text, self.size.text(), color);
+            if self.struck { p.hline(text.x_range(), rect.center().y + 0.5, Stroke::new(1.0, color)); }
         });
         if self.help.is_empty() { r } else { ink::help(r, self.help) }
     }
