@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
-from clipvault import activity, games, hud, places, recorders
+from clipvault import activity, games, hud, places, speech
 import json
 import shutil
 import struct
 from pathlib import Path
 from typing import Any, Callable
 
-from clipvault.domain import ClipEvidence, JobState, ProbeResult, ProviderIdentity, Transcript
+from clipvault.domain import ClipEvidence, JobState, ProbeResult, ProviderIdentity
 from clipvault.media import FFmpegMedia, TIMELINE_SAMPLE_INTERVAL_SECONDS
 from clipvault.providers.base import EmbeddingProvider, TranscriptionProvider, VisionProvider
 from clipvault.storage import Storage
@@ -119,25 +119,10 @@ def _visual_moment(evidence: ClipEvidence, start: float, end: float) -> dict[str
 
 
 def _transcript_segments(transcripts: list) -> list[dict[str, Any]]:
-    segments = []
-    for track_index, transcript in enumerate(transcripts):
-        for value in transcript.segments:
-            if not isinstance(value, dict):
-                continue
-            text = str(value.get("text", "")).strip()
-            if not text:
-                continue
-            try:
-                start = max(0.0, float(value.get("start", 0)))
-                end = max(start, float(value.get("end", start)))
-            except (TypeError, ValueError):
-                continue
-            segments.append({
-                "start": round(start, 3),
-                "end": round(end, 3),
-                "text": text,
-                "track": track_index,
-            })
+    segments = [
+        {"start": round(value["start"], 3), "end": round(value["end"], 3), "text": value["text"], "track": track}
+        for track, transcript in enumerate(transcripts) for value in transcript.segments
+    ]
     return sorted(segments, key=lambda value: (value["start"], value["track"], value["end"]))
 
 
@@ -357,13 +342,16 @@ class IndexEngine:
 
             run.enter("audio")
             transcript_artifact = self.storage.get_artifact(clip_id, "transcript")
+            names = probe.recording.get("tracks", [])
+            version = transcript_artifact["prompt_version"] if transcript_artifact else ""
             if (
-                _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity)
-                and "segments" in transcript_artifact["payload"]
-                and transcript_artifact["payload"].get("tracks") == probe.audio_streams
+                _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity, version)
+                and speech.usable(transcript_artifact["payload"], version, probe.audio_streams, names)
             ):
                 transcript_text = str(transcript_artifact["payload"]["text"])
-                transcript_segments = transcript_artifact["payload"]["segments"]
+                transcript_segments = [part for part in transcript_artifact["payload"]["segments"]
+                                       if speech.has_words(part.get("text"))]
+                transcript_text = transcript_text if speech.has_words(transcript_text) else ""
             else:
                 run.work()
                 self._check_cancel()
@@ -371,17 +359,14 @@ class IndexEngine:
                 audio_paths = self.media.extract_audio(source, work_dir / "audio", probe.audio_streams)
                 if len(audio_paths) != probe.audio_streams:
                     raise RuntimeError("Not all audio tracks could be extracted")
+                # Tracks without sound, and those FFmpeg could not read to the end.
+                trouble = dict(getattr(self.media, "audio_trouble", {}))
                 self._transition_job(job_id, JobState.TRANSCRIBING)
-                transcripts = []
-                names = probe.recording.get("tracks", [])
-                separate = {"Game", "Mic", "Chat", "Desktop"} & set(names)
-                for index, path in enumerate(audio_paths):
-                    self._check_cancel()
-                    # A mix repeats the separate tracks, so its lines would appear twice.
-                    if separate and index < len(names) and names[index] == recorders.MIX:
-                        transcripts.append(Transcript(""))
-                        continue
-                    transcripts.append(self.transcription.transcribe(path, "en"))
+                transcripts, noise = speech.listen(
+                    audio_paths, names, self.transcription.transcribe, duration=probe.duration,
+                    skip={track for track, kind in trouble.items() if kind != "partial"},
+                    check=self._check_cancel,
+                )
                 transcript_segments = _transcript_segments(transcripts)
                 seen: set[str] = set()
                 text_parts = []
@@ -397,9 +382,13 @@ class IndexEngine:
                         "text": transcript_text,
                         "segments": transcript_segments,
                         "tracks": len(audio_paths),
-                        "language": "en",
+                        "language": speech.LANGUAGE,
+                        # Never reused, so that a retry reads these tracks again.
+                        "unread": sorted(track for track, kind in trouble.items() if kind != "silent"),
                     },
+                    prompt_version=speech.VERSION,
                 )
+                run.sound(noise, trouble)
 
             taxonomy_game = known_game if isinstance(self.media, FFmpegMedia) or known_game != "Unknown" else evidence.game
             run.enter("synthesis")

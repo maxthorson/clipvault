@@ -60,8 +60,10 @@ it. A time more than a day ahead is ignored.
 ### Audio tracks
 
 A track gets a role only from its own name. Some apps
-save a ready-made mix beside the separate tracks. It is not transcribed twice, and
-it starts muted in the player so the sound is not doubled.
+save a ready-made mix beside the separate tracks. It starts muted in the player so the
+sound is not doubled. It is transcribed last, and only for speech the separate tracks do
+not have. It is skipped when there are tracks for both the player and the others and
+someone was heard on them.
 
 AMD saves the microphone as an `.m4a` beside the clip. Clipvault shows its name but
 does not transcribe or play it.

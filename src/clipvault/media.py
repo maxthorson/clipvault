@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+import wave
 from functools import lru_cache
 from pathlib import Path
 
@@ -46,6 +48,8 @@ class FFmpegMedia:
         self.ffprobe = ffprobe
         self.frame_width = frame_width
         self._streams: tuple = ()
+        # What was wrong with each track last extracted: silent, unread or partial.
+        self.audio_trouble: dict[int, str] = {}
 
     def _run(self, command: list[str], timeout: int = 180) -> subprocess.CompletedProcess:
         try:
@@ -132,20 +136,82 @@ class FFmpegMedia:
             raise MediaError("ffmpeg produced no frames")
         return frames
 
+    def _audio_lengths(self, path: Path) -> tuple[float, list[float]]:
+        """The recording's length, and when each audio track should end."""
+        data = json.loads(self._run([
+            self.ffprobe, "-v", "error", "-print_format", "json",
+            "-show_entries", "stream=codec_type,start_time,duration:format=start_time,duration", str(path),
+        ], timeout=30).stdout)
+
+        def number(row, key):
+            try:
+                return float(row.get(key) or 0)
+            except ValueError:
+                return 0.0
+
+        file = data.get("format", {})
+        began, total = number(file, "start_time"), number(file, "duration")
+        tracks = [row for row in data.get("streams", []) if row.get("codec_type") == "audio"]
+        return total, [max(0.0, number(row, "start_time") - began) + number(row, "duration")
+                       if number(row, "duration") else total for row in tracks]
+
     def extract_audio(self, path: Path, output_dir: Path, stream_count: int) -> list[Path]:
+        """Write each track as the speech model reads it, on the clip's own timeline.
+
+        One broken track does not cost the others their transcript. `audio_trouble`
+        names the tracks with nothing to hear, or less than the file promised.
+        """
         output_dir.mkdir(parents=True, exist_ok=True)
-        outputs = []
+        self.audio_trouble = {}
+        outputs, failure = [], None
+        total, lengths = self._audio_lengths(path) if stream_count else (0.0, [])
+        # A track can start late or have gaps. Without silence in their place, all speech
+        # after them would be timed too early. A damaged time must not write hours of it.
+        timeline = ["-af", "aresample=async=1:first_pts=0", "-t", f"{total + 1:.3f}"] if total else []
         for index in range(stream_count):
             output = output_dir / f"audio-{index}.wav"
-            self._run([
-                self.ffmpeg, "-i", str(path), "-map", f"0:a:{index}", "-vn",
-                "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
-                str(output), "-y", "-loglevel", "error",
-            ], timeout=self._patience(path))
-            if not output.exists() or output.stat().st_size <= 44:
-                raise MediaError(f"Audio track {index + 1} could not be decoded")
+            output.unlink(missing_ok=True)
+            error = None
+            try:
+                said = self._run([
+                    self.ffmpeg, "-i", str(path), "-map", f"0:a:{index}", "-vn", *timeline,
+                    "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
+                    str(output), "-y", "-loglevel", "error",
+                ], timeout=self._patience(path)).stderr
+            except MediaError as problem:
+                if not isinstance(problem.__cause__, subprocess.CalledProcessError):
+                    raise
+                error, said = problem, problem.__cause__.stderr
+            # A lost drive or a full disk says nothing about the track.
+            if not path.exists() or re.search(rb"no space left|input/output error|permission denied", said or b"", re.I):
+                raise error or MediaError(f"Audio track {index + 1} could not be read to its end")
+            heard = self._wav_seconds(output)
+            expected = lengths[index] if index < len(lengths) else 0.0
+            if not heard:
+                self.audio_trouble[index] = "unread" if said else "silent"
+                failure = failure or error
+                self._write_silence(output)
+            elif said and heard < expected - max(1.0, expected / 20):
+                self.audio_trouble[index] = "partial"
             outputs.append(output)
+        unread = [index for index, kind in self.audio_trouble.items() if kind == "unread"]
+        if unread and len(unread) == stream_count:
+            raise MediaError(f"Audio track {unread[0] + 1} could not be decoded") from (
+                failure.__cause__ if failure else None)
         return outputs
+
+    @staticmethod
+    def _wav_seconds(path: Path) -> float:
+        try:
+            with wave.open(str(path)) as sound:
+                return sound.getnframes() / sound.getframerate()
+        except (OSError, EOFError, wave.Error):
+            return 0.0
+
+    @staticmethod
+    def _write_silence(path: Path) -> None:
+        with wave.open(str(path), "wb") as sound:
+            sound.setparams((1, 2, 16000, 0, "NONE", ""))
 
     def extract_thumbnail(self, path: Path, output: Path, duration: float) -> Path:
         output.parent.mkdir(parents=True, exist_ok=True)
