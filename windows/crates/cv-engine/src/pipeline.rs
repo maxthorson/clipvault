@@ -1,15 +1,15 @@
 //! `pipeline.py`: takes one clip through every stage and keeps each stage's result.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use cv_core::{
-    Cancel, ClipEvidence, EngineError, JobState, Json, Object, ProbeResult, ProviderIdentity, Result, Transcript,
-    pyjson, pytext,
+    Cancel, ClipEvidence, EngineError, JobState, Json, Object, ProbeResult, ProviderIdentity, Result, pyjson, pytext,
 };
 use cv_library::activity::Run;
+use cv_library::speech::{self, Heard, Segment, Trouble};
 use cv_library::{Clock, Logbook, Storage, paths, recorders};
 use cv_rules::{games, hud, places, synthesis, taxonomy};
 use cv_vision::ocr;
@@ -139,12 +139,30 @@ impl<'a> IndexEngine<'a> {
 
         work.run.enter("game");
         let mut frames = None;
-        let identification = self.identify(work, &name, &probe, &mut frames)?;
-        let game = string(&identification, "game");
+        let mut identification = self.identify(work, &name, &probe, &mut frames)?;
+        let mut game = string(&identification, "game");
+        let unnamed = game == "Unknown";
 
         work.run.enter("vision");
-        let vision_version = vision_version(&game, self.media.frame_width);
-        let (evidence, segments) = self.describe(work, &probe, &game, &vision_version, frames, &mut thumbnail)?;
+        let mut vision_version = vision_version(&game, self.media.frame_width);
+        // Results made before the question changed stay valid.
+        let naming = unnamed
+            && self.kept(work, "vision", &self.providers.vision.identity(), &vision_version)?.is_none();
+        let about = if naming {
+            vision_version += "|naming";
+            format!("{} {} ", games::NAME_IT, games::instruction(&game))
+        } else {
+            let look = games::instruction(&game);
+            format!(
+                "Identified game: {game}. {look} \
+                 Use that game value or Unknown; do not substitute another title. "
+            )
+        };
+        let (evidence, segments) = self.describe(work, &probe, &about, &vision_version, frames, &mut thumbnail)?;
+        if unnamed {
+            identification = games::from_segments(identification, &segments);
+            game = string(&identification, "game");
+        }
 
         work.run.enter("audio");
         let transcript = self.listen(work, &probe)?;
@@ -157,7 +175,13 @@ impl<'a> IndexEngine<'a> {
 
         work.run.enter("hud");
         self.cancel.check()?;
-        let facts = self.hud(work, &probe, &game, &segments, &vision_version)?;
+        // The vision version still says that the game is unknown.
+        let named = if unnamed && game != "Unknown" {
+            format!(":game={}", pytext::casefold(&game))
+        } else {
+            String::new()
+        };
+        let facts = self.hud(work, &probe, &game, &segments, &vision_version, &named)?;
         let mut facts = hud::corroborate(&facts, &segments, SEGMENT_SECONDS);
         facts.insert("game_source".into(), identification.get("source").cloned().unwrap_or_default());
 
@@ -262,28 +286,43 @@ impl<'a> IndexEngine<'a> {
     ) -> Result<Object> {
         let identity = self.providers.vision.identity();
         let suffix = format!(":{name}:{}", self.media.frame_width);
-        let version = format!("{}{suffix}{}", games::VERSION, games::label_key(name, &probe.recording));
+        let label = games::label_key(name, &probe.recording);
+        let version = format!("{}{suffix}{label}", games::VERSION);
         if let Some(kept) = self.kept(work, "game-identification", &identity, &version)? {
             return Ok(kept);
         }
+        // An older result of the same footage still says what the model saw.
         let mut earlier = None;
         for older in games::COMPATIBLE {
-            if earlier.is_none() {
-                earlier = self.kept(work, "game-identification", &identity, &format!("{older}{suffix}"))?;
+            let unmarked = *older == "game-id-v2"; // The oldest versions did not mark the label.
+            let plain = format!("{older}{suffix}");
+            let marked = if unmarked { plain.clone() } else { format!("{plain}{label}") };
+            if let Some(kept) = self.kept(work, "game-identification", &identity, &marked)? {
+                if games::settled(&kept, older) {
+                    return Ok(kept);
+                }
+                earlier = Some(kept);
+                break;
             }
-        }
-        if let Some(earlier) = earlier.take_if(|earlier| games::settled(earlier)) {
-            return Ok(earlier);
+            earlier = self.kept(work, "game-identification", &identity, &plain)?;
+            if earlier.is_some() {
+                break;
+            }
         }
         work.run.work();
         self.cancel.check()?;
         self.enter(work, JobState::ExtractingFrames)?;
-        let pictures = &*frames.insert(self.frames(work, probe)?);
+        let frames = &*frames.insert(self.frames(work, probe)?);
         self.cancel.check()?;
         self.enter(work, JobState::AnalyzingVision)?;
-        let layout = cv_vision::games::visual_vote(pictures)?;
-        let vision = &*self.providers.vision;
-        let found = games::identify(name, &probe.recording, pictures, &layout, vision, self.cancel, earlier.as_ref())?;
+        let clip = games::Clip {
+            filename: name,
+            recording: &probe.recording,
+            folders: &recorders::nearest_folders(&work.source),
+            layout: &cv_vision::games::visual_vote(frames)?,
+            pictures: &Frames { media: self.media, source: &work.source, folder: work.folder.join("game"), frames },
+        };
+        let found = games::identify(&clip, &*self.providers.vision, self.cancel, earlier.as_ref())?;
         self.keep(work, "game-identification", &identity, &found, &version, None)?;
         Ok(found)
     }
@@ -293,7 +332,7 @@ impl<'a> IndexEngine<'a> {
         &self,
         work: &mut Work,
         probe: &ProbeResult,
-        game: &str,
+        about: &str,
         version: &str,
         frames: Option<Vec<PathBuf>>,
         thumbnail: &mut PathBuf,
@@ -331,11 +370,8 @@ impl<'a> IndexEngine<'a> {
                 Some(kept) => ClipEvidence::from_object(&kept),
                 None => {
                     let prompt = format!(
-                        "{}\nIdentified game: {game}. {} \
-                         Use that game value or Unknown; do not substitute another title. \
-                         Segment {index} of {count}; preserve chronology.",
+                        "{}\n{about}Segment {index} of {count}; preserve chronology.",
                         synthesis::VISION_PROMPT,
-                        games::instruction(game),
                     );
                     let part = self.providers.vision.analyze(group, &prompt)?;
                     let mut payload = part.to_object();
@@ -367,29 +403,24 @@ impl<'a> IndexEngine<'a> {
 
     fn listen(&self, work: &mut Work, probe: &ProbeResult) -> Result<String> {
         let identity = self.providers.transcription.identity();
-        let kept = self.kept(work, "transcript", &identity, "")?;
-        let whole =
-            |kept: &Object| kept.contains_key("segments") && kept.get("tracks") == Some(&json!(probe.audio_streams));
-        if let Some(kept) = kept.filter(whole) {
-            return Ok(kept.get("text").map_or_else(String::new, pytext::str));
+        let names = speech::texts(probe.recording.get("tracks"));
+        if let Some(found) = self.storage.get_artifact(work.clip, "transcript")? {
+            let version = string(&found, "prompt_version");
+            let same = matches(&found, &work.fingerprint, &identity, &version);
+            let kept = payload(found);
+            if same && speech::usable(&kept, &version, probe.audio_streams, &names) {
+                return Ok(speech::text(&kept));
+            }
         }
         work.run.work();
         self.cancel.check()?;
         self.enter(work, JobState::ExtractingAudio)?;
-        let tracks = self.media.extract_audio(&work.source, &work.folder.join("audio"), probe.audio_streams)?;
+        let folder = work.folder.join("audio");
+        let (tracks, trouble) = self.media.extract_audio(&work.source, &folder, probe.audio_streams)?;
         self.enter(work, JobState::Transcribing)?;
-        let names = probe.recording.get("tracks").and_then(Json::as_array).map_or(&[][..], Vec::as_slice);
-        let separate = names.iter().any(|name| ["Game", "Mic", "Chat", "Desktop"].iter().any(|known| name == known));
-        let mut transcripts = vec![];
-        for (index, track) in tracks.iter().enumerate() {
-            self.cancel.check()?;
-            // A mix repeats the separate tracks, so its lines would appear twice.
-            let mix = separate && names.get(index).is_some_and(|name| name == recorders::MIX);
-            transcripts.push(match mix {
-                true => Transcript::default(),
-                false => self.providers.transcription.transcribe(track, "en")?,
-            });
-        }
+        let transcribe = |track: &Path, language: &str| self.providers.transcription.transcribe(track, language);
+        let (transcripts, noise) =
+            speech::listen(&tracks, &names, probe.duration, &trouble, transcribe, || self.cancel.check())?;
         let mut said: Vec<String> = vec![];
         let mut seen: Vec<String> = vec![];
         for text in transcripts.iter().map(|transcript| pytext::strip(&transcript.text)) {
@@ -401,9 +432,13 @@ impl<'a> IndexEngine<'a> {
         }
         let text = said.join(" | ");
         let payload = object(json!({
-            "text": text, "segments": transcript_segments(&transcripts), "tracks": tracks.len(), "language": "en",
+            "text": text, "segments": transcript_segments(&transcripts), "tracks": tracks.len(),
+            "language": speech::LANGUAGE,
+            // Never reused, so that a retry reads these tracks again.
+            "unread": trouble.iter().filter(|(_, kind)| **kind != Trouble::Silent).map(|(track, _)| track).collect::<Vec<_>>(),
         }));
-        self.keep(work, "transcript", &identity, &payload, "", None)?;
+        self.keep(work, "transcript", &identity, &payload, speech::VERSION, None)?;
+        work.run.sound(noise, &trouble);
         Ok(text)
     }
 
@@ -434,13 +469,14 @@ impl<'a> IndexEngine<'a> {
         game: &str,
         segments: &[ClipEvidence],
         vision_version: &str,
+        named: &str,
     ) -> Result<Object> {
         let reader = ocr::path().is_some();
         let read: Vec<Json> =
             segments.iter().map(|part| json!([part.onscreen_text, part.locations, part.notable])).collect();
         let key = sha256(&pyjson::dumps(&read.into(), pyjson::PLAIN), 16);
         let reads = if reader { "True" } else { "False" };
-        let version = format!("{}:{}:{vision_version}:{key}:{reads}", hud::VERSION, places::VERSION);
+        let version = format!("{}:{}:{vision_version}:{key}:{reads}{named}", hud::VERSION, places::VERSION);
         if let Some(kept) = self.kept(work, "hud", &system(), &version)? {
             return Ok(kept);
         }
@@ -465,6 +501,38 @@ impl<'a> IndexEngine<'a> {
             self.keep(work, "hud", &system(), &facts, &version, None)?;
         }
         Ok(facts)
+    }
+}
+
+/// The sampled frames of a clip, and larger ones where its game is hard to tell.
+struct Frames<'a> {
+    media: &'a Media,
+    source: &'a Path,
+    folder: PathBuf,
+    frames: &'a [PathBuf],
+}
+
+impl games::Pictures for Frames<'_> {
+    fn distinct(&self) -> Result<Vec<PathBuf>> {
+        Ok(cv_vision::games::distinct_frames(self.frames))
+    }
+
+    fn stills(&self, frames: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        let index = frames.iter().filter_map(|frame| self.frames.iter().position(|other| other == frame));
+        let times: Vec<f64> = index.map(|i| i as f64 * TIMELINE_SAMPLE_INTERVAL_SECONDS).collect();
+        match self.media.extract_stills(self.source, &self.folder, &times) {
+            // The clip was readable a moment ago. Its game stays unknown.
+            Err(error) if error.is("MediaError") => Ok(vec![]),
+            found => found,
+        }
+    }
+
+    fn pages(&self, stills: &[PathBuf]) -> Result<Vec<Vec<String>>> {
+        cv_vision::games::read_pages(stills)
+    }
+
+    fn closer(&self, stills: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        self.media.closer(stills)
     }
 }
 
@@ -541,24 +609,11 @@ fn moment(part: &ClipEvidence, index: usize, duration: f64) -> Json {
     })
 }
 
-fn transcript_segments(transcripts: &[Transcript]) -> Vec<Json> {
-    let seconds = |value: Option<&Json>, default: f64| match value {
-        None => Some(default),
-        Some(Json::String(text)) => pytext::strip(text).parse().ok(),
-        Some(Json::Bool(value)) => Some(f64::from(u8::from(*value))),
-        Some(value) => value.as_f64(),
-    };
+fn transcript_segments(transcripts: &[Heard]) -> Vec<Json> {
     let mut segments = vec![];
     for (track, transcript) in transcripts.iter().enumerate() {
-        for value in transcript.segments.iter().filter_map(Json::as_object) {
-            let text = value.get("text").map_or_else(String::new, pytext::str);
-            let text = pytext::strip(&text);
-            if text.is_empty() {
-                continue;
-            }
-            let Some(start) = seconds(value.get("start"), 0.0).map(|start| start.max(0.0)) else { continue };
-            let Some(end) = seconds(value.get("end"), start).map(|end| end.max(start)) else { continue };
-            let (start, end) = (pytext::round(start, 3), pytext::round(end, 3));
+        for Segment { start, end, text } in &transcript.segments {
+            let (start, end) = (pytext::round(*start, 3), pytext::round(*end, 3));
             segments.push(((start, track, end), json!({"start": start, "end": end, "text": text, "track": track})));
         }
     }

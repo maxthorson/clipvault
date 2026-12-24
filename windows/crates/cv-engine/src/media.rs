@@ -2,11 +2,13 @@
 
 use std::ffi::OsStr;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use cv_core::{EngineError, Json, Object, ProbeResult, Result, pyjson, pytext};
+use cv_library::speech::{Trouble, Troubles};
 use cv_library::{paths, recording::recording_info};
 
 use crate::{models::find_tool, process};
@@ -17,6 +19,11 @@ const HDR_TRANSFERS: [&str; 2] = ["smpte2084", "arib-std-b67"];
 const PLAYABLE_CONTAINERS: [&str; 3] = [".mp4", ".mov", ".m4v"];
 /// How FFmpeg reaches the video hardware, for builds that cannot read AV1 by themselves.
 const HARDWARE: &str = if cfg!(target_os = "macos") { "videotoolbox" } else { "d3d11va" };
+
+/// What a tool says when the drive failed, not the recording.
+const LOST: [&str; 3] = ["no space left", "input/output error", "permission denied"];
+/// A sound file with nothing in it: 16000 samples a second, one track of 16 bits.
+const SILENCE: &[u8; 44] = b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\x3e\0\0\0\x7d\0\0\x02\0\x10\0data\0\0\0\0";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Av1 {
@@ -187,36 +194,132 @@ impl Media {
         Ok(frames)
     }
 
-    pub fn extract_audio(&self, path: &Path, folder: &Path, streams: usize) -> Result<Vec<PathBuf>> {
+    /// The recording's length, and when each audio track should end.
+    fn audio_lengths(&self, path: &Path) -> Result<(f64, Vec<f64>)> {
+        let entries = "stream=codec_type,start_time,duration:format=start_time,duration";
+        let show = ["-v", "error", "-print_format", "json", "-show_entries", entries];
+        let data = json(&run(&self.ffprobe, &[&args(&show), &[path.as_os_str()]], 30)?)?;
+        let stated = |row: Option<&Json>, key: &str| {
+            row.and_then(|row| row.get(key)).map_or(0.0, |value| number(value).unwrap_or(0.0))
+        };
+        let file = data.get("format");
+        let (began, total) = (stated(file, "start_time"), stated(file, "duration"));
+        let streams = data.get("streams").and_then(Json::as_array).into_iter().flatten();
+        let ends = streams.filter(|row| row["codec_type"] == "audio").map(|row| {
+            let length = stated(Some(row), "duration");
+            if length == 0.0 { total } else { (stated(Some(row), "start_time") - began).max(0.0) + length }
+        });
+        Ok((total, ends.collect()))
+    }
+
+    /// Single large frames. Seeking to a few is much faster than decoding the whole clip.
+    pub fn extract_stills(&self, path: &Path, folder: &Path, times: &[f64]) -> Result<Vec<PathBuf>> {
         fs::create_dir_all(folder).map_err(|error| EngineError::file(&error, folder))?;
-        let mut outputs = vec![];
+        let (options, color) = self.reading(path)?;
+        let filter = format!("scale=1920:-2{color}");
+        let mut stills = vec![];
+        for (index, at) in times.iter().enumerate() {
+            let output = folder.join(format!("still-{index:02}.jpg"));
+            self.picture(path, options, &format!("{at:.3}"), &["-q:v", "2", "-vf", &filter], &output)?;
+            // A time after the last frame gives no picture.
+            if output.exists() {
+                stills.push(output);
+            }
+        }
+        Ok(stills)
+    }
+
+    /// Smaller copies of stills. Two of them cost the model about as much as six ordinary frames.
+    pub fn closer(&self, stills: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        let smaller = |still: &PathBuf| {
+            let output = still.with_file_name(format!("close-{}", paths::name(still)));
+            let source: [&OsStr; 2] = ["-i".as_ref(), still.as_os_str()];
+            let look = args(&["-frames:v", "1", "-q:v", "2", "-vf", "scale=960:trunc(ih*960/iw)"]);
+            self.run_picture(&[], &[&source, &look, &written(&output)], 180)?;
+            Ok(output)
+        };
+        stills.iter().map(smaller).collect()
+    }
+
+    /// One frame of the recording.
+    fn picture(&self, path: &Path, options: &[&str], at: &str, look: &[&str], output: &Path) -> Result<()> {
+        let seek = args(&["-ss", at]);
+        let source: [&OsStr; 2] = ["-i".as_ref(), path.as_os_str()];
+        let picture = [args(&["-frames:v", "1"]), args(look)].concat();
+        let file = written(output);
+        self.run_picture(options, &[&seek, &source, &picture, &file], 180).or_else(|_| {
+            // TS files have no index to jump with, so read up to that point instead.
+            self.run_picture(options, &[&source, &seek, &picture, &file], patience(path)?)
+        })
+    }
+
+    /// Writes each track as the speech model reads it, on the clip's own timeline.
+    ///
+    /// One broken track does not cost the others their transcript. The answer also names the
+    /// tracks with nothing to hear, or less than the file promised.
+    pub fn extract_audio(&self, path: &Path, folder: &Path, streams: usize) -> Result<(Vec<PathBuf>, Troubles)> {
+        fs::create_dir_all(folder).map_err(|error| EngineError::file(&error, folder))?;
+        let (mut outputs, mut trouble) = (vec![], Troubles::new());
+        if streams == 0 {
+            return Ok((outputs, trouble));
+        }
+        let mut failure = None;
+        let (total, lengths) = self.audio_lengths(path)?;
+        // A track can start late or have gaps. Without silence in their place, all speech
+        // after them would be timed too early. A damaged time must not write hours of it.
+        let limit = format!("{:.3}", total + 1.0);
+        let timeline = ["-af", "aresample=async=1:first_pts=0", "-t", &limit];
+        let timeline = if total == 0.0 { &[][..] } else { &timeline[..] };
         for index in 0..streams {
             let output = folder.join(format!("audio-{index}.wav"));
+            let _ = fs::remove_file(&output);
             let track = format!("0:a:{index}");
-            let sound = ["-map", &track, "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1"];
-            let command: [&[&OsStr]; 3] = [&["-i".as_ref(), path.as_os_str()], &args(&sound), &written(&output)];
-            run(&self.ffmpeg, &command, patience(path)?)?;
-            // A sound file of 44 bytes is only its header.
-            if !output.metadata().is_ok_and(|file| file.len() > 44) {
-                return Err(EngineError::media(format!("Audio track {} could not be decoded", index + 1)));
+            let sound = [&["-map", &track, "-vn"], timeline, &["-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1"]];
+            let mut command = process::quiet(&self.ffmpeg);
+            command.arg("-i").arg(path).args(sound.concat()).args(written(&output));
+            let (said, error) = match process::run_both(&mut command, Duration::from_secs(patience(path)?)) {
+                Ok((_, said)) => (said, None),
+                Err(error) => {
+                    let stopped = !error.is("CalledProcessError");
+                    let error = EngineError::media(error.message).with_detail(error.detail);
+                    if stopped {
+                        return Err(error);
+                    }
+                    (error.detail.clone(), Some(error))
+                }
+            };
+            // A lost drive or a full disk says nothing about the track.
+            let lost = said.to_lowercase();
+            if !path.exists() || LOST.iter().any(|words| lost.contains(words)) {
+                let cut = || EngineError::media(format!("Audio track {} could not be read to its end", index + 1));
+                return Err(error.unwrap_or_else(|| cut().with_detail(said)));
+            }
+            let heard = wav_seconds(&output);
+            let expected = lengths.get(index).copied().unwrap_or(0.0);
+            if heard == 0.0 {
+                trouble.insert(index, if said.is_empty() { Trouble::Silent } else { Trouble::Unread });
+                failure = failure.or(error);
+                fs::write(&output, SILENCE).map_err(|error| EngineError::file(&error, &output))?;
+            } else if !said.is_empty() && heard < expected - (expected / 20.0).max(1.0) {
+                trouble.insert(index, Trouble::Partial);
             }
             outputs.push(output);
         }
-        Ok(outputs)
+        let mut unread = trouble.iter().filter(|(_, kind)| **kind == Trouble::Unread).map(|(index, _)| index + 1);
+        if let Some(first) = unread.next()
+            && unread.count() + 1 == streams
+        {
+            let detail = failure.map_or_else(String::new, |error| error.detail);
+            return Err(EngineError::media(format!("Audio track {first} could not be decoded")).with_detail(detail));
+        }
+        Ok((outputs, trouble))
     }
 
     pub fn extract_thumbnail(&self, path: &Path, output: &Path, duration: f64) -> Result<PathBuf> {
         parent(output)?;
         let (options, color) = self.reading(path)?;
         let (at, filter) = (pytext::float((duration * 0.3).max(0.0)), format!("scale=640:-1{color}"));
-        let seek = args(&["-ss", &at]);
-        let source: [&OsStr; 2] = ["-i".as_ref(), path.as_os_str()];
-        let picture = args(&["-frames:v", "1", "-q:v", "3", "-vf", &filter]);
-        let file = written(output);
-        if self.run_picture(options, &[&seek, &source, &picture, &file], 180).is_err() {
-            // TS files have no index to jump with, so read up to that point instead.
-            self.run_picture(options, &[&source, &seek, &picture, &file], patience(path)?)?;
-        }
+        self.picture(path, options, &at, &["-q:v", "3", "-vf", &filter], output)?;
         Ok(output.into())
     }
 
@@ -279,6 +382,24 @@ fn number(value: &Json) -> Result<f64> {
             .map_err(|_| EngineError::value(format!("could not convert string to float: {}", pytext::repr(text)))),
         _ => Ok(0.0),
     }
+}
+
+/// How much sound a file from `extract_audio` holds. A missing or cut off file holds none.
+fn wav_seconds(path: &Path) -> f64 {
+    let mut start = vec![];
+    let read = fs::File::open(path).and_then(|file| file.take(65536).read_to_end(&mut start));
+    if read.is_err() || start.get(..4) != Some(b"RIFF") || start.get(8..12) != Some(b"WAVE") {
+        return 0.0;
+    }
+    let mut at = 12;
+    while let Some(&[a, b, c, d, e, f, g, h]) = start.get(at..at + 8) {
+        let size = u32::from_le_bytes([e, f, g, h]) as usize;
+        if [a, b, c, d] == *b"data" {
+            return (size / 2) as f64 / 16000.0;
+        }
+        at += 8 + size + size % 2;
+    }
+    0.0
 }
 
 fn is_picture(stream: &Json) -> bool {

@@ -5,7 +5,9 @@ import importlib.util
 import json
 import os
 import platform
+import queue
 import shutil
+import sqlite3
 import sys
 import threading
 import time
@@ -15,7 +17,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
-from clipvault import PROTOCOL_VERSION, __version__, activity, hud, logbook, organize
+from clipvault import PROTOCOL_VERSION, __version__, activity, fake_mode, games, hud, logbook, organize
 from clipvault.discovery import FORMATS, DiscoveryService
 from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia
@@ -32,16 +34,16 @@ def default_data_dir() -> Path:
     override = os.environ.get("CLIPVAULT_DATA_DIR")
     if override:
         return Path(override)
-    application_support = Path.home() / "Library" / "Application Support"
-    canonical = application_support / "Clipvault"
-    legacy = application_support / "ClipVault"
+    canonical, legacy = fake_mode.standard_folders()
     return legacy if legacy.exists() and not canonical.exists() else canonical
 
 
 # Playback copies are made again when needed, so only recent ones are kept.
 PLAYBACK_BYTES = 10_000_000_000
 # These can take seconds, and the app must keep getting answers meanwhile.
-SLOW_METHODS = {"getPlayback"}
+SLOW_METHODS = {"getPlayback", "exportClip", "downloadModels", "getModelStatus", "scanLibrary", "scanFiles"}
+# These use the models, so they take turns on one thread of their own.
+MODEL_METHODS = {"searchWithStatus", "loadModels", "unloadModels"}
 
 # Stopping is for the whole scan, so the clip it interrupted is still wanted.
 PENDING = (JobState.QUEUED, JobState.CANCELLED, JobState.FAILED_RETRYABLE)
@@ -68,6 +70,7 @@ class Backend:
         )
         self.model_downloads = ModelDownloadManager(storage.data_dir / "models")
         self._providers = None
+        self._providers_lock = threading.Lock()
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         self._batch_state_lock = threading.Lock()
@@ -86,6 +89,16 @@ class Backend:
         for clip in storage.recovered:
             level, source, message, _, action = activity.PROBLEMS["interrupted"]
             self.log.add(level, source, "interrupted", message, clip=clip, action=action)
+        self.test_models = provider_factory is fake_provider_factory
+        if self.test_models:
+            storage.set_setting(fake_mode.MARK, True)
+        else:
+            try:
+                fake_mode.repair(storage, self.log)
+            except sqlite3.Error as error:  # Another engine may be busy. The next start tries again.
+                self.log.add("error", "library", "repair_failed",
+                             "The library could not be checked for results that need to be made again. "
+                             "Restart Clipvault to try again.", error=error)
 
     def _background_event(self, event: str, payload: dict[str, Any]) -> None:
         self.emit(event, payload)
@@ -115,12 +128,15 @@ class Backend:
         )
 
     def providers(self):
-        if self._providers is None:
-            self._providers = self.provider_factory()
-            for key, provider in zip(self._provider_keys, self._providers, strict=False):
-                if hasattr(provider, "on_event"):
-                    provider.on_event = partial(logbook.model_event, self.log, key)
-        return self._providers
+        # A search and a scan can both ask first. Two sets would load every model twice.
+        with self._providers_lock:
+            if self._providers is None:
+                providers = self.provider_factory()
+                for key, provider in zip(self._provider_keys, providers, strict=False):
+                    if hasattr(provider, "on_event"):
+                        provider.on_event = partial(logbook.model_event, self.log, key)
+                self._providers = providers
+            return self._providers
 
     def taxonomy(self, embeddings) -> TaxonomyEngine:
         if self._taxonomy_engine is None:
@@ -239,6 +255,7 @@ class Backend:
             "protocolVersion": PROTOCOL_VERSION,
             "engineVersion": __version__,
             "schemaVersion": SCHEMA_VERSION,
+            "testModels": self.test_models,
         }
 
     def system_status(self, _: dict[str, Any]) -> dict[str, Any]:
@@ -256,6 +273,7 @@ class Backend:
             "ffmpeg": shutil.which("ffmpeg") is not None,
             "ffprobe": shutil.which("ffprobe") is not None,
             "packages": packages,
+            "testModels": self.test_models,
         }
 
     def update_settings(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -502,14 +520,20 @@ class Backend:
         self.storage.set_setting("paused", paused)
         return {"paused": paused}
 
+    def _jobs_to_run(self) -> list[int]:
+        """Waiting clips first, including those whose drive has come back. Then
+        finished ones whose unknown game deserves another look."""
+        jobs = [int(job["id"]) for job in self.storage.list_jobs((*PENDING, JobState.UNAVAILABLE))
+                if job["state"] != JobState.UNAVAILABLE or Path(job["filepath"]).is_file()]
+        if isinstance(self.media, FFmpegMedia):  # Only real footage is identified.
+            jobs += self.storage.unidentified_jobs(games.VERSION)
+        return jobs
+
     def process_queue(self, params: dict[str, Any]) -> dict[str, Any]:
-        jobs = self.storage.list_jobs(PENDING)
-        return self._process_job_ids(
-            [int(job["id"]) for job in jobs], background=bool(params.get("background")))
+        return self._process_job_ids(self._jobs_to_run(), background=bool(params.get("background")))
 
     def start_initial_index_async(self, _: dict[str, Any]) -> dict[str, Any]:
-        jobs = self.storage.list_jobs(PENDING)
-        return self._start_async_batch([int(job["id"]) for job in jobs])
+        return self._start_async_batch(self._jobs_to_run())
 
     def process_jobs(self, params: dict[str, Any]) -> dict[str, Any]:
         return self._process_job_ids(self._validated_job_ids(params))
@@ -749,6 +773,14 @@ def serve(backend: Backend) -> None:
         write(response)
         return response
 
+    model_requests: queue.SimpleQueue = queue.SimpleQueue()
+
+    def answer_model_requests() -> None:
+        while True:
+            answer(model_requests.get())
+
+    threading.Thread(target=answer_model_requests, name="clipvault-models", daemon=True).start()
+
     for line in sys.stdin:
         try:
             request = json.loads(line)
@@ -757,18 +789,37 @@ def serve(backend: Backend) -> None:
             write({"protocolVersion": PROTOCOL_VERSION, "id": None,
                    "error": {"code": type(error).__name__, "message": str(error)}})
             continue
-        if request.get("method") in SLOW_METHODS:
-            threading.Thread(target=answer, args=(request,), daemon=True).start()
+        method = request.get("method")
+        if method in SLOW_METHODS:
+            # Quitting waits for an export, or it would leave half a file.
+            threading.Thread(target=answer, args=(request,), daemon=method != "exportClip").start()
+            continue
+        if method in MODEL_METHODS:
+            model_requests.put(request)
             continue
         response = answer(request)
         if request_id is not None and request.get("method") == "shutdown" and "result" in response:
             break
 
 
+def open_backend(data_dir: Path) -> Backend:
+    """Open a library with the real models, or with the test models where they are allowed."""
+    storage = Storage(data_dir)
+    wanted = os.environ.get("CLIPVAULT_FAKE_PROVIDERS") == "1"
+    refused = fake_mode.refusal(storage) if wanted else ""
+    backend = Backend(storage, fake_provider_factory if wanted and not refused else None)
+    if refused:
+        backend.log.add("warning", "engine", "test_models_refused",
+                        "Clipvault was started with test models, but this library uses the real ones.", refused)
+        print(f"clipvault: CLIPVAULT_FAKE_PROVIDERS was ignored. {refused}", file=sys.stderr)
+    elif wanted:
+        backend.log.add("warning", "engine", "test_models",
+                        "This library uses test models, so its transcripts and descriptions are made up.")
+    return backend
+
+
 def main() -> None:
-    storage = Storage(default_data_dir())
-    factory = fake_provider_factory if os.environ.get("CLIPVAULT_FAKE_PROVIDERS") == "1" else None
-    serve(Backend(storage, factory))
+    serve(open_backend(default_data_dir()))
 
 
 if __name__ == "__main__":

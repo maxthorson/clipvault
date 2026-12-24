@@ -7,7 +7,7 @@ use std::path::Path;
 use cv_core::{EngineError, Result};
 use sha2::{Digest, Sha256};
 
-const VERSION: &str = "sha256-edge-1m-v1";
+pub const FINGERPRINT_VERSION: &str = "sha256-edge-1m-v1";
 const CHUNK: u64 = 1024 * 1024;
 
 /// `sha256-edge-1m-v1:<hex>`
@@ -18,7 +18,7 @@ pub fn fingerprint_file(path: &Path) -> Result<String> {
 fn read(path: &Path) -> std::io::Result<String> {
     let size = std::fs::metadata(path)?.len();
     let mut digest = Sha256::new();
-    digest.update(VERSION);
+    digest.update(FINGERPRINT_VERSION);
     digest.update(size.to_string());
     let mut source = File::open(path)?;
     let mut edge = Vec::new();
@@ -31,7 +31,7 @@ fn read(path: &Path) -> std::io::Result<String> {
         digest.update(&edge);
     }
     let hex: String = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-    Ok(format!("{VERSION}:{hex}"))
+    Ok(format!("{FINGERPRINT_VERSION}:{hex}"))
 }
 
 #[cfg(test)]

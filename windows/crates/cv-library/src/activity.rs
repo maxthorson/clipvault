@@ -11,7 +11,8 @@ use indexmap::IndexMap;
 use rusqlite::{params, params_from_iter, types::Value};
 use serde_json::json;
 
-use crate::logbook::{Entry, QUOTED, now, private_text, redact};
+use crate::logbook::{self, Entry, QUOTED, now, private_text, redact};
+use crate::speech::{Trouble, Troubles};
 use crate::storage::{execute, first, object, rows};
 use crate::{Clock, Logbook, Storage};
 
@@ -48,6 +49,11 @@ const IDENTIFIED: &[(&str, &str)] = &[
     ("vision + layout", "Video model and screen layout"),
     ("vision + label", "Video model and the clip's label"),
     ("unresolved", "Not enough evidence"),
+    ("vision + screen text", "Video model and on-screen text"),
+    ("vision + name", "Video model and the file or folder name"),
+    ("vision, whole clip", "Video model, across the whole clip"),
+    ("filename + screen text", "File name and on-screen text"),
+    ("folder + screen text", "Folder name and on-screen text"),
     ("conflict", "The label and the picture disagree"),
 ];
 const KEEP_RUNS: i64 = 10;
@@ -311,6 +317,31 @@ impl<'a> Run<'a> {
 
     pub fn skip(&mut self) {
         self.mark("mark", "skipped".into());
+    }
+
+    /// Says what the transcript leaves out.
+    pub fn sound(&mut self, noise: usize, trouble: &Troubles) {
+        if noise > 0 {
+            let facts = Object::from_iter([("segments".into(), noise.into())]);
+            logbook::model_event(self.log, "transcription", "noise", &facts);
+        }
+        let unread = trouble.iter().filter(|(_, kind)| **kind != Trouble::Silent).map(|(track, kind)| {
+            let how = if *kind == Trouble::Partial { "read in part" } else { "not read" };
+            format!("Track {}: {how}", track + 1)
+        });
+        let unread: Vec<String> = unread.collect();
+        if !unread.is_empty() {
+            self.log.add(Entry {
+                level: "warning",
+                source: "media",
+                code: "audio_incomplete",
+                message: "Some of the sound in {clip} could not be read, so its transcript may be incomplete.",
+                detail: &unread.join(" · "),
+                clip: Some(&self.clip),
+                action: "retryClip",
+                ..Entry::default()
+            });
+        }
     }
 
     pub fn hud_failed(&mut self, error: &EngineError) {

@@ -16,6 +16,7 @@ macro_rules! re {
 
 pub mod activity;
 pub mod discovery;
+pub mod fake_mode;
 pub mod filters;
 pub mod fingerprint;
 pub mod logbook;
@@ -26,6 +27,7 @@ pub mod paths;
 pub mod recorders;
 pub mod recording;
 pub mod search;
+pub mod speech;
 pub mod storage;
 
 pub use logbook::Logbook;

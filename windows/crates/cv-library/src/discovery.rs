@@ -9,7 +9,8 @@ use std::time::{Instant, SystemTime};
 
 use cv_core::{EngineError, Result};
 
-use crate::fingerprint::fingerprint_file;
+use crate::fingerprint::{FINGERPRINT_VERSION, fingerprint_file};
+use crate::storage::rows;
 use crate::{Storage, paths, recorders};
 
 const SKIP_DIRECTORIES: [&str; 6] =
@@ -117,10 +118,31 @@ impl DiscoveryService {
     /// Job ids of new clips. `now` is in seconds from any fixed moment, None for the clock.
     pub fn scan(&self, root: &Path, assume_stable: bool, now: Option<f64>) -> Result<Vec<i64>> {
         let present = self.find_videos(root)?;
-        let jobs = self.scan_paths(&present, assume_stable, now, false)?;
+        let known = self.known_files(root)?;
+        let new: Vec<PathBuf> = present.iter().filter(|path| !known.contains(*path)).cloned().collect();
+        let jobs = self.scan_paths(&new, assume_stable, now, false)?;
         let present: HashSet<PathBuf> = present.into_iter().collect();
         lock(&self.observations).retain(|path, _| present.contains(path));
         Ok(jobs)
+    }
+
+    /// Files the library already holds exactly as they are now.
+    ///
+    /// The folder is checked every few seconds. Fingerprinting every clip each time
+    /// keeps an external drive busy, and the app waits behind it.
+    fn known_files(&self, root: &Path) -> Result<HashSet<PathBuf>> {
+        let base = paths::resolve(root);
+        let sql = "SELECT c.filepath,c.size,c.mtime FROM clips c JOIN jobs j ON j.clip_id=c.id
+            WHERE c.availability='available' AND j.state!='unavailable' AND c.fingerprint LIKE ?";
+        let read = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+        let current = format!("{FINGERPRINT_VERSION}:%");
+        let stored: Vec<(String, Option<i64>, Option<f64>)> = rows(&self.storage.connect()?, sql, [current], read)?;
+        let same = |(name, size, mtime): (String, Option<i64>, Option<f64>)| {
+            let path = root.join(Path::new(&name).strip_prefix(&base).ok()?);
+            let data = std::fs::metadata(&path).ok()?;
+            (size == Some(data.len() as i64) && mtime == Some(paths::modified(&data))).then_some(path)
+        };
+        Ok(stored.into_iter().filter_map(same).collect())
     }
 
     /// Job ids of exactly these files, including ones already known, so that a

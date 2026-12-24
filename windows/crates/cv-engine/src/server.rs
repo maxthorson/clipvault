@@ -7,7 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -19,7 +19,8 @@ use cv_library::discovery::{self, DiscoveryService};
 use cv_library::logbook::{self, Entry, Logbook};
 use cv_library::monitoring::Coordinator;
 use cv_library::storage::{FolderChange, SCHEMA_VERSION, Storage};
-use cv_library::{Emit, activity, organize, paths, search};
+use cv_library::{Emit, activity, fake_mode, organize, paths, search};
+use cv_rules::games;
 use cv_vision::ocr;
 use serde_json::json;
 
@@ -36,6 +37,11 @@ pub fn default_data_dir() -> Result<PathBuf> {
     if let Some(folder) = std::env::var_os("CLIPVAULT_DATA_DIR").filter(|folder| !folder.is_empty()) {
         return Ok(PathBuf::from(folder));
     }
+    standard_folder()
+}
+
+/// `%LOCALAPPDATA%\Clipvault`, where the app keeps the library.
+fn standard_folder() -> Result<PathBuf> {
     #[cfg(windows)]
     {
         use windows::Win32::System::Com::CoTaskMemFree;
@@ -60,9 +66,14 @@ pub fn default_data_dir() -> Result<PathBuf> {
 /// Playback copies are made again when needed, so only recent ones are kept.
 const PLAYBACK_BYTES: u64 = 10_000_000_000;
 /// These can take seconds, and the app must keep getting answers meanwhile.
-const SLOW_METHODS: [&str; 1] = ["getPlayback"];
+const SLOW_METHODS: [&str; 6] =
+    ["getPlayback", "exportClip", "downloadModels", "getModelStatus", "scanLibrary", "scanFiles"];
+/// These use the models, so they take turns on one thread of their own.
+const MODEL_METHODS: [&str; 3] = ["searchWithStatus", "loadModels", "unloadModels"];
 /// Stopping is for the whole scan, so the clip it interrupted is still wanted.
-const PENDING: [JobState; 3] = [JobState::Queued, JobState::Cancelled, JobState::FailedRetryable];
+/// A clip whose drive was away is wanted once its file is back.
+const PENDING: [JobState; 4] =
+    [JobState::Queued, JobState::Cancelled, JobState::FailedRetryable, JobState::Unavailable];
 
 #[derive(Default)]
 struct Batch {
@@ -120,8 +131,8 @@ impl Cancel for Stop<'_> {
 
 impl Backend {
     /// Without a factory it uses the models in the data folder.
-    pub fn open(folder: &Path, factory: Option<ProviderFactory>) -> Result<Arc<Self>> {
-        let storage = Arc::new(Storage::open(folder)?);
+    fn new(storage: Storage, factory: Option<ProviderFactory>) -> Result<Arc<Self>> {
+        let storage = Arc::new(storage);
         let discovery = Arc::new(DiscoveryService::new(Arc::clone(&storage), 30.0));
         let events: Arc<Mutex<Emit>> = Arc::new(Mutex::new(Arc::new(|_, _| {})));
         let emit: Emit = {
@@ -175,7 +186,23 @@ impl Backend {
             let clip = Some(clip);
             backend.log.add(Entry { level, source, code: "interrupted", message, clip, action, ..Entry::default() });
         }
+        if backend.test_models() {
+            backend.storage.set_setting(fake_mode::MARK, &true.into())?;
+        } else if let Err(error) = fake_mode::repair(&backend.storage, &backend.log) {
+            if !error.is("Error") {
+                return Err(error);
+            }
+            // Another engine may be busy. The next start tries again.
+            let said = "The library could not be checked for results that need to be made again. \
+                        Restart Clipvault to try again.";
+            backend.note("error", "library", "repair_failed", said, "", Some(&error));
+        }
         Ok(backend)
+    }
+
+    /// Whether the transcripts and descriptions are made up.
+    fn test_models(&self) -> bool {
+        self.factory.is_some()
     }
 
     /// Where events go. Set it before `serve` or the first `dispatch`.
@@ -284,6 +311,7 @@ impl Backend {
                 }
                 json!({
                     "protocolVersion": PROTOCOL_VERSION, "engineVersion": VERSION, "schemaVersion": SCHEMA_VERSION,
+                    "testModels": self.test_models(),
                 })
             }
             "getSystemStatus" => json!({
@@ -296,6 +324,7 @@ impl Backend {
                     "llama-server": find_tool("llama-server").is_some(),
                     "whisper-cli": find_tool("whisper-cli").is_some(),
                 },
+                "testModels": self.test_models(),
             }),
             "getModelStatus" => self.downloads.status()?.into(),
             "getModelRuntimeStatus" => self.runtime_status(),
@@ -312,7 +341,7 @@ impl Backend {
             "startInitialIndex" | "processQueueNow" => {
                 self.process_queue(params.get("background").is_some_and(pytext::truthy))?
             }
-            "startInitialIndexAsync" => self.start_batch(self.pending()?)?,
+            "startInitialIndexAsync" => self.start_batch(self.jobs_to_run()?)?,
             "processJobs" => self.process_jobs(self.job_ids(params)?, false)?,
             "processJobsAsync" => self.start_batch(self.job_ids(params)?)?,
             "setGameActivity" => {
@@ -647,13 +676,21 @@ impl Backend {
         Ok(json!({"path": copy.to_string_lossy(), "copied": true}))
     }
 
-    fn pending(&self) -> Result<Vec<i64>> {
-        let jobs = self.storage.list_jobs(&PENDING, None)?;
-        Ok(jobs.iter().filter_map(|job| job["id"].as_i64()).collect())
+    /// Waiting clips first, including those whose drive has come back. Then finished
+    /// ones whose unknown game deserves another look.
+    fn jobs_to_run(&self) -> Result<Vec<i64>> {
+        let away = |job: &Object| {
+            job["state"] == JobState::Unavailable.as_str()
+                && !Path::new(job["filepath"].as_str().unwrap_or_default()).is_file()
+        };
+        let waiting = self.storage.list_jobs(&PENDING, None)?;
+        let mut jobs: Vec<i64> = waiting.iter().filter(|job| !away(job)).filter_map(|job| job["id"].as_i64()).collect();
+        jobs.extend(self.storage.unidentified_jobs(games::VERSION)?);
+        Ok(jobs)
     }
 
     fn process_queue(self: &Arc<Self>, background: bool) -> Result<Json> {
-        self.process_jobs(self.pending()?, background)
+        self.process_jobs(self.jobs_to_run()?, background)
     }
 
     fn job_ids(&self, params: &Object) -> Result<Vec<i64>> {
@@ -953,6 +990,16 @@ pub fn serve(backend: Arc<Backend>, mut input: impl BufRead, output: impl Write 
             Err(error) => (json!({"protocolVersion": PROTOCOL_VERSION, "id": id, "error": failure(&error)}), false),
         }
     };
+    let (model_requests, waiting) = mpsc::channel::<Object>();
+    {
+        let (backend, write) = (Arc::clone(&backend), write.clone());
+        thread::spawn(move || {
+            for request in waiting {
+                write(&answer(&backend, &request).0);
+            }
+        });
+    }
+    let mut exports: Vec<JoinHandle<()>> = vec![];
     let mut line = vec![];
     while input.read_until(b'\n', &mut line)? > 0 {
         let request = pyjson::loads(&String::from_utf8_lossy(&line)).and_then(|request| match request {
@@ -970,7 +1017,16 @@ pub fn serve(backend: Arc<Backend>, mut input: impl BufRead, output: impl Write 
         let method = request.get("method").and_then(Json::as_str).unwrap_or_default().to_string();
         if SLOW_METHODS.contains(&method.as_str()) {
             let (backend, write) = (Arc::clone(&backend), write.clone());
-            thread::spawn(move || write(&answer(&backend, &request).0));
+            let work = thread::spawn(move || write(&answer(&backend, &request).0));
+            if method == "exportClip" {
+                exports.retain(|export| !export.is_finished());
+                exports.push(work);
+            }
+            continue;
+        }
+        if MODEL_METHODS.contains(&method.as_str()) {
+            // The thread lasts as long as this function.
+            let _ = model_requests.send(request);
             continue;
         }
         let (response, worked) = answer(&backend, &request);
@@ -979,6 +1035,10 @@ pub fn serve(backend: Arc<Backend>, mut input: impl BufRead, output: impl Write 
             break;
         }
     }
+    // Quitting waits for an export, or it would leave half a file.
+    for export in exports {
+        let _ = export.join();
+    }
     Ok(())
 }
 
@@ -986,16 +1046,31 @@ fn not_an_object(value: &Json) -> EngineError {
     EngineError::new("AttributeError", format!("'{}' object has no attribute 'get'", pytext::type_name(value)))
 }
 
-/// `CLIPVAULT_FAKE_PROVIDERS=1` uses the fake models.
-pub(crate) fn chosen_factory() -> Option<ProviderFactory> {
-    let fakes = std::env::var("CLIPVAULT_FAKE_PROVIDERS").is_ok_and(|value| value == "1");
-    fakes.then(|| Box::new(|| Ok(providers::fake())) as ProviderFactory)
+/// Opens a library with the real models, or with the test models where they are allowed.
+pub fn open_backend(folder: &Path) -> Result<Arc<Backend>> {
+    let storage = Storage::open(folder)?;
+    let wanted = std::env::var("CLIPVAULT_FAKE_PROVIDERS").is_ok_and(|value| value == "1");
+    let refused = if wanted { fake_mode::refusal(&storage, standard_folder().ok().as_deref())? } else { "" };
+    let factory = (wanted && refused.is_empty()).then(|| Box::new(|| Ok(providers::fake())) as ProviderFactory);
+    let backend = Backend::new(storage, factory)?;
+    let warn = |code, message, detail| {
+        backend.log.add(Entry { level: "warning", source: "engine", code, message, detail, ..Entry::default() });
+    };
+    if !refused.is_empty() {
+        let said = "Clipvault was started with test models, but this library uses the real ones.";
+        warn("test_models_refused", said, refused);
+        eprintln!("clipvault: CLIPVAULT_FAKE_PROVIDERS was ignored. {refused}");
+    } else if wanted {
+        let said = "This library uses test models, so its transcripts and descriptions are made up.";
+        warn("test_models", said, "");
+    }
+    Ok(backend)
 }
 
 /// The engine as a program.
 pub fn main() -> ExitCode {
     let run = || {
-        let backend = Backend::open(&default_data_dir()?, chosen_factory())?;
+        let backend = open_backend(&default_data_dir()?)?;
         serve(backend, std::io::stdin().lock(), std::io::stdout())
     };
     match run() {

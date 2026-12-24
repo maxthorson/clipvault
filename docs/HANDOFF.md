@@ -78,6 +78,27 @@ can remove them. The packaged configuration omits those optional dependencies.
 | Retrieval | `storage.py` owns SQLite schema 5 including optional highlights, folders, run timings and logs. `search.py` and `filters.py` combine text, vectors, structured filters and timed matches. `details.py` groups properties for display. |
 | Organizing | `organize.py` holds the rules for automatic folders. `activity.py` records stage timings, explains failures and builds the activity view. `logbook.py` writes the log. |
 
+### Keep the window answering
+
+The spinning cursor means the main thread is waiting. These rules keep it free:
+
+- `BackendClient` reads, parses and builds records on its own queue. Pass `decode` for
+  any reply longer than a few rows. The main thread only assigns the result.
+- `AppModel` uses `@Observable`, so a view redraws only for what it reads. Assign through
+  `update(_:to:)` when a value often stays the same, and keep text that changes every
+  second in a small view of its own.
+- Engine events come in bursts for hours. Send refreshes they cause through a
+  `Coalescer`, which always runs once more at the end. Refresh at once for a press.
+- Reach clip files through `DriveAccess`, because a sleeping drive can take seconds to
+  answer. Load pictures through `ThumbnailStore`.
+- Work out what a card or page shows once, in `ClipRecord.init` or `LibraryDigest`.
+- In the engine, a slow request goes in `SLOW_METHODS`, or in `MODEL_METHODS` if it uses
+  the models. Any other method holds up every request behind it.
+
+If it still happens, run `sample Clipvault 10 -file ~/Desktop/clipvault-sample.txt` in
+Terminal while the cursor spins. The top of `com.apple.main-thread` names the cause. The
+file contains local paths, so keep it out of the repository.
+
 ## Folders, activity and logs
 
 - Favorites is a built-in folder. A favorite belongs to the clip, so it survives
@@ -161,6 +182,8 @@ can remove them. The packaged configuration omits those optional dependencies.
   it requires local frames with checked games. The repository ships usable weights.
   After a `games.VERSION` bump, list a version in `COMPATIBLE` only if its agreed
   results still stand. Cached vision survives unless the game name changes.
+  A bump also gives each finished clip with an unknown game one more look at the
+  next scan.
   Changing evidence rules or reference data requires reviewing checkpoint
   versions and testing reimport of an older clip.
 
@@ -171,6 +194,20 @@ The normal engine uses `~/Library/Application Support/Clipvault` with a legacy
 with `CLIPVAULT_DATA_DIR` or the CLI's global `--data-dir` before a subcommand.
 `clipvault-engine` ignores command-line arguments. A test of it must set
 `CLIPVAULT_DATA_DIR` and `CLIPVAULT_FAKE_PROVIDERS=1`, or it opens the real library.
+
+Test models make up every transcript and description. `CLIPVAULT_FAKE_PROVIDERS=1` works
+only in a library that was started with it (`testModels` in its settings), never in the
+app's own folder or one with real results. Otherwise the engine ignores it, uses the real
+models and says so in Logs. `testModels` in the `handshake` and `getSystemStatus` replies
+tells which models are in use. When an engine with real models opens a library, it removes
+every result from a test model and queues those clips. They are missing from the library
+view until they are analyzed again. Files, folders and favorites stay. See `fake_mode.py`.
+
+`speech.py` decides what goes into a transcript. A saved one carries `speech.VERSION`.
+When you change how speech is heard, raise it only if old transcripts are wrong, because
+each clip takes minutes, and keep `speech.usable` accepting the good ones. `getClip` returns
+`transcript_status`: `ready`, `no_speech`, `no_audio`, `partial`, `pending` or `failed`.
+
 Storage initialization can recover interrupted jobs. Keep one engine per
 library. For passive inspection use read-only SQLite against `clipvault.sqlite3`.
 Use a consistent SQLite backup before migration experiments.

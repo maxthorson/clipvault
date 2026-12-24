@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from clipvault import recorders
-from clipvault.fingerprint import fingerprint_file
+from clipvault.domain import JobState
+from clipvault.fingerprint import FINGERPRINT_VERSION, fingerprint_file
 from clipvault.storage import Storage
 
 
@@ -68,12 +69,37 @@ class DiscoveryService:
     def scan(self, root: Path, *, assume_stable: bool = False, now: float | None = None) -> list[int]:
         timestamp = time.monotonic() if now is None else now
         present = set(self.find_videos(root))
+        known = self._known_files(root)
         discovered_jobs = self._scan_paths(
-            present, assume_stable=assume_stable, timestamp=timestamp,
+            present - known, assume_stable=assume_stable, timestamp=timestamp,
             include_existing=False,
         )
         self._observations = {path: value for path, value in self._observations.items() if path in present}
         return discovered_jobs
+
+    def _known_files(self, root: Path) -> set[Path]:
+        """Files the library already holds exactly as they are now.
+
+        The folder is checked every few seconds. Fingerprinting every clip each time
+        keeps an external drive busy, and the app waits behind it.
+        """
+        base = root.resolve()
+        with self.storage.connect() as connection:
+            rows = connection.execute(
+                """SELECT c.filepath,c.size,c.mtime FROM clips c JOIN jobs j ON j.clip_id=c.id
+                WHERE c.availability='available' AND j.state!=? AND c.fingerprint LIKE ?""",
+                (JobState.UNAVAILABLE.value, FINGERPRINT_VERSION + ":%"),
+            ).fetchall()
+        known = set()
+        for filepath, size, mtime in rows:
+            try:
+                path = root / Path(filepath).relative_to(base)
+                stat = path.stat()
+            except (OSError, ValueError):
+                continue
+            if stat.st_size == size and stat.st_mtime == mtime:
+                known.add(path)
+        return known
 
     def scan_files(
         self, paths: list[Path], *, assume_stable: bool = False, now: float | None = None

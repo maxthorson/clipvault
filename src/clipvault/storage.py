@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
-from clipvault import PIPELINE_VERSION, activity, details, organize
+from clipvault import PIPELINE_VERSION, activity, details, organize, speech
 from clipvault.domain import JobState, ProviderIdentity
 
 
@@ -399,6 +399,22 @@ class Storage:
         return activity.job_rows(
             self, [str(getattr(state, "value", state)) for state in states or ()], job_id)
 
+    def unidentified_jobs(self, version: str) -> list[int]:
+        """Finished clips whose game is unknown and was last looked for by an older version.
+
+        They stay finished, and so stay in the library, until their turn comes. A
+        look saves its version, so each clip is listed once per version. One whose
+        file is away is left out, because running it would only hide the clip.
+        """
+        with self.connect() as connection:
+            rows = connection.execute(
+                """SELECT j.id,c.filepath,(SELECT prompt_version FROM artifacts WHERE clip_id=c.id
+                    AND stage='game-identification' ORDER BY id DESC LIMIT 1) AS looked
+                FROM jobs j JOIN clips c ON c.id=j.clip_id
+                WHERE j.state=? AND c.game='Unknown' ORDER BY j.id""", (JobState.COMPLETE.value,)).fetchall()
+        return [row["id"] for row in rows
+                if not (row["looked"] or "").startswith(version + ":") and Path(row["filepath"]).exists()]
+
     def transition_job(
         self, job_id: int, state: JobState, *, error_code: str = "", error_message: str = "",
         increment_attempt: bool = False,
@@ -722,8 +738,14 @@ class Storage:
         transcript = self.get_artifact(clip_id, "transcript")
         vision = self.get_artifact(clip_id, "vision")
         clip["transcript_segments"] = (
-            transcript["payload"].get("segments", []) if transcript else []
+            [part for part in transcript["payload"].get("segments", []) if speech.has_words(part.get("text"))]
+            if transcript else []
         )
+        if not speech.has_words(clip["transcript"]):
+            clip["transcript"] = ""
+        with self.connect() as connection:
+            job = connection.execute("SELECT state FROM jobs WHERE clip_id=?", (clip_id,)).fetchone()
+        clip["transcript_status"] = speech.status(transcript, clip["fingerprint"], job["state"] if job else "")
         self.with_highlights([clip])
         clip["moments"] = clip.get("events", vision["payload"].get("moments", []) if vision else [])
         for segment in clip["transcript_segments"]:

@@ -65,9 +65,10 @@ fn transcript(ui: &mut Ui, side: &mut State, clip: &Clip, o: Pos2, w: f32, view:
     if clip.transcript.is_empty() {
         let (x, y) = (o.x + w / 2.0, o.y + 115.0);
         icons::CAPTIONS.paint(ui.painter(), pos2(x, y + 15.0), 28.0, t.secondary());
+        let (title, detail) = clip.missing_transcript();
         for (text, kind, color, at) in [
-            ("No speech detected", theme::HEADLINE, t.text(), y + 49.0),
-            ("No timed speech was found in the indexed audio.", theme::CAPTION, t.secondary(), y + 73.5),
+            (title, theme::HEADLINE, t.text(), y + 49.0),
+            (detail, theme::CAPTION, t.secondary(), y + 73.5),
         ] {
             let r = line(ui.painter(), Side::Center, x, at, w - 16.0, text, kind, color);
             spoken(ui, r, Role::Label, text);

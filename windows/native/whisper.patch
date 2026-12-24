@@ -1,0 +1,15 @@
+--- a/examples/cli/cli.cpp
++++ b/examples/cli/cli.cpp
+@@ -748,5 +748,12 @@
+                 start_obj(nullptr);
+                     times_o(t0, t1, false);
++                    // Clipvault: how sure the model was that someone spoke, and of the words.
++                    value_f("no_speech_prob", whisper_full_get_segment_no_speech_prob(ctx, i), false);
++                    const int spoken = whisper_full_n_tokens(ctx, i);
++                    float sure = 0.0f;
++                    for (int j = 0; j < spoken; ++j) { sure += whisper_full_get_token_data(ctx, i, j).plog; }
++                    value_f("avg_logprob", spoken > 0 ? sure / spoken : 0.0f, false);
++
+                     value_s("text", text, !params.diarize && !params.tinydiarize && !full);
+ 
+                     if (full) {

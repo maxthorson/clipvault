@@ -57,6 +57,33 @@ Other games stay in the model as examples of what the voting games are not.
   frame groups. Two must support a side. Otherwise a game the model knows
   becomes Unknown and an unfamiliar game keeps its label.
 
+A clip with no label and no layout vote needs two pieces of evidence. One answer
+from the vision model is never enough. These pairs can name it:
+
+- Two looks at different frames that agree, with fewer than two looks against.
+- One look and text on screen that only this game prints, or its title alone on
+  a line. Text that points to another game blocks the answer.
+- One look and the same title in the file name or the two folders above it.
+- Answers about the parts of the clip. Three must agree, or two with text on
+  screen or when the clip has only two parts. They need a third of all parts
+  and three times the answers for other games.
+
+`game_names.py` turns an answer into one title first. It removes editions and
+marks, merges other spellings and drops genres, desktop apps and hedged answers.
+Different games of a series together name only the series. Its list of phrases
+comes from general knowledge, not from checked footage, so a phrase supports an
+answer and never names a game alone.
+
+Blank frames and a picture that stands still are skipped. Only a clip that would
+stay Unknown costs more: Tesseract reads up to six large frames, then the model
+gets up to three more looks at two larger frames each. A desktop or web page
+gets no more looks. A model that gives the same wrong answer twice is still believed.
+
+A new `games.VERSION` gives finished clips with an unknown game one more look.
+`Storage.unidentified_jobs` lists them, and the next scan in the app runs them
+after the new clips. They stay in the library until their turn. Named clips
+are not looked at again if `COMPATIBLE` lists their version.
+
 Rebuild with `PYTHONPATH=src python tools/train_game_layouts.py manifest.csv`.
 The private manifest lists frame folders, checked games and recording sessions.
 Keep holdout clips out of it. The tool tests each clip without its session, then

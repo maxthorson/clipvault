@@ -20,10 +20,10 @@ pub const PROTOCOL_VERSION: u64 = 1;
 const PATIENCE: Duration = Duration::from_secs(45);
 /// A cold start reads a lot from disk, more so while an antivirus looks on.
 const HANDSHAKE_PATIENCE: Duration = Duration::from_secs(90);
-/// These run for as long as the library, model or clip is large. The engine
-/// answers one request at a time, so while one of these runs the others wait
-/// behind it and their clocks stand still.
-const UNTIMED: [&str; 9] = ["scanLibrary", "scanFiles", "downloadModels", "loadModels", "unloadModels", "exportClip", "getPlayback", "searchWithStatus", "shutdown"];
+/// These run for as long as the library, model or clip is large. The engine works
+/// on most of them beside the rest. The clocks of the others stand still meanwhile,
+/// because an older engine answers one request at a time.
+const UNTIMED: [&str; 10] = ["getModelStatus", "scanLibrary", "scanFiles", "downloadModels", "loadModels", "unloadModels", "exportClip", "getPlayback", "searchWithStatus", "shutdown"];
 /// Waits before each restart. A fourth crash within two minutes ends it.
 const RESTARTS: [Duration; 3] = [Duration::from_millis(500), Duration::from_secs(2), Duration::from_secs(8)];
 const CRASH_WINDOW: Duration = Duration::from_secs(120);

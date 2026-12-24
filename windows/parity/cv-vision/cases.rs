@@ -392,6 +392,12 @@ fn answer(kind: &str, input: &Value) -> Value {
             let folder = tempfile::tempdir().unwrap();
             games::visual_vote(&written(&folder, &input[0], &input[1])).unwrap().into()
         }
+        "distinct" => {
+            let folder = tempfile::tempdir().unwrap();
+            let files = written(&folder, &input[0], &input[1]);
+            let kept = games::distinct_frames(&files);
+            kept.iter().map(|path| files.iter().position(|other| other == path)).collect()
+        }
         "collect" => collected(input),
         "table" => ocr::labels(text(&input[0]), number(&input[1]), number(&input[2])).into(),
         "map of" => minimap::match_map(&hud::load_frame(&clip(&input[0]).join(text(&input[1]))).unwrap()).into(),

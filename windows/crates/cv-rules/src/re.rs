@@ -24,6 +24,11 @@ impl Pattern {
         self.0.find_iter(text).map(|found| found.expect("no backtracking limit").as_str()).collect()
     }
 
+    /// `re.split` for a pattern without groups.
+    pub fn split<'t>(&self, text: &'t str) -> Vec<&'t str> {
+        self.0.split(text).map(|part| part.expect("no backtracking limit")).collect()
+    }
+
     /// `re.sub`
     pub fn replace(&self, text: &str, with: &str) -> String {
         self.0.replace_all(text, fancy_regex::NoExpand(with)).into_owned()
@@ -82,7 +87,8 @@ fn rewrite(pattern: &str, any_case: bool) -> String {
                 ('s', false) => out.push_str(r"[\s\x1c-\x1f]"),
                 ('S', false) => out.push_str(r"[^\s\x1c-\x1f]"),
                 ('b', false) => out.push_str(&format!("(?:(?<={WORD})(?!{WORD})|(?<!{WORD})(?={WORD}))")),
-                ('W' | 's' | 'S', true) => unreachable!("not used in brackets"),
+                ('s', true) => out.push_str(r"\s\x1c-\x1f"),
+                ('W' | 'S', true) => unreachable!("not used in brackets"),
                 (other, _) => out.extend(['\\', other]),
             },
             '$' if !inside => out.push_str(r"(?=\n?\z)"),
@@ -124,6 +130,7 @@ mod tests {
         assert!(search(r"a\b").matches("a\u{301}"));
         assert!(!full(r"\w").matches("\u{301}"));
         assert!(full(r"a\sb").matches("a\u{1c}b"));
+        assert!(full(r"a[,\s]b").matches("a\u{1c}b") && search(r"\s*,\s*").split("a , b,c") == ["a", "b", "c"]);
         assert!(search("a$").matches("a\n") && !search("a$").matches("a\n\n"));
         assert!(full_any_case("[a-z ]+ kill").matches("İı KıLL") && !full_any_case("[0-9]").matches("ı"));
         assert_eq!(group(&full("(a)?b").find("b").unwrap(), 1), "");

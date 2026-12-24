@@ -52,13 +52,40 @@ def make_clips(folder):
             pool.submit(clip, "hevc.mp4", 3, 1, "-c:v", "libx265", "-tag:v", "hev1", "-c:a", "aac", "-x265-params", "log-level=error"),
         ]:
             work.result()
+    make_hard_clips(folder)
     # A new MKV counts as still being recorded.
     shutil.copy(folder / "Holiday é.mkv", folder / "recording.mkv")
     (folder / "broken.mp4").write_bytes(b"not a video" * 1000)
     for number, path in enumerate(sorted(folder.iterdir())):
-        if path.name != "recording.mkv":
+        if path.is_file() and path.name != "recording.mkv":
             os.utime(path, (1_780_000_000 + number,) * 2)
     (folder / "notes.txt").write_text("not a clip")
+
+
+def make_hard_clips(folder):
+    """Clips whose game only a folder or the picture tells, and clips with damaged, silent or late sound."""
+    from PIL import Image, ImageDraw, ImageFont
+    loop = ["-loop", "1", "-framerate", "10", "-t", "6", "-i"]
+    for name, lines in [("menu", ["STARDEW VALLEY", "New Game", "Load Game"]), ("plain", ["Options", "Volume 80"])]:
+        picture = Image.new("RGB", (1280, 720), (24, 40, 60))
+        for number, line in enumerate(lines):
+            font = ImageFont.load_default(90 if number == 0 else 44)
+            ImageDraw.Draw(picture).text((120, 140 + 160 * number), line, (240, 240, 240), font)
+        picture.save(folder.parent / f"{name}.png")
+        make([*loop, str(folder.parent / f"{name}.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p"], folder / f"{name}.mp4")
+        (folder.parent / f"{name}.png").unlink()
+    (folder / "Hollow Knight").mkdir()
+    shutil.copy(folder / "plain.mp4", folder / "Hollow Knight" / "clip 7.mp4")
+    picture = ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=6"]
+    tone, quiet = "sine=frequency=440:duration=6", "anullsrc=channel_layout=mono:sample_rate=48000"
+    sound = [*picture, "-f", "lavfi", "-i", quiet, "-itsoffset", "2", "-f", "lavfi", "-i", tone,
+             "-map", "0:v", "-map", "1:a", "-map", "2:a", "-t", "6", "-c:v", "libx264", "-c:a", "aac"]
+    make(sound, folder / "late.mkv")
+    # No decoder knows the second track's format.
+    make([*picture, "-f", "lavfi", "-i", tone, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-c:v", "libx264",
+          "-c:a", "aac"], folder / "damaged.mkv")
+    first, second, rest = (folder / "damaged.mkv").read_bytes().split(b"A_AAC")
+    (folder / "damaged.mkv").write_bytes(first + b"A_AAC" + second + b"A_XYZ" + rest)
 
 
 class Engine:
@@ -121,8 +148,9 @@ def session(command, work, clips):
     ask("scanFiles", {"paths": "x"})
     ask("updateSettings", {"clipsFolder": str(clips), "é": [1, 2.0, None]})
     for path in sorted(clips.iterdir()):  # One by one, because a folder has no order.
-        if path.suffix != ".txt" and path.name != "recording.mkv":
+        if path.is_file() and path.suffix != ".txt" and path.name != "recording.mkv":
             ask("scanFiles", {"paths": [str(path)], "assumeStable": True})
+    ask("scanFiles", {"paths": [str(clips / "Hollow Knight" / "clip 7.mp4")], "assumeStable": True})
     ask("scanLibrary", {"assumeStable": True})
     ask("listJobs", {"states": ["queued"]})
     ask("listJobs", {"states": ["unheard-of"]})
@@ -185,6 +213,7 @@ def session(command, work, clips):
     ask("listLogs", {"limit": 200})
     ask("listLogs", {"level": "warning", "source": "library", "clipId": 1})
     ask("shutdown")
+    engine.process.stdin.close()
     said.append(["exit", None, engine.process.wait(timeout=30)])
     rows = {}
     with sqlite3.connect(work / "data" / "clipvault.sqlite3") as db:
@@ -261,6 +290,10 @@ def main():
     for path, a, b in found[:60]:
         print(f"{path}\n    python {json.dumps(a)[:600]}\n    rust   {json.dumps(b)[:600]}")
     print(f"{len(found)} differences")
+    if os.environ.get("CLIPVAULT_PARITY_SHOW"):
+        for artifact in rust["rows"]["artifacts"]:
+            if artifact["stage"] in ("transcript", "game-identification"):
+                print(artifact["clip_id"], artifact["stage"], json.dumps(artifact["payload_json"])[:300])
     raise SystemExit(bool(found))
 
 
