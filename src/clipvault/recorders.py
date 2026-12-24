@@ -173,10 +173,7 @@ def _squash(name):
 
 
 def _known_titles():
-    model = games._layouts()
-    labels = [str(label) for label in model["labels"]] if model else []
-    names = [n for group in games.FAMILIES.values() for n in group]
-    return {_squash(n): games.canonical(n) for n in [*names, *games.ALIASES, *games.ALIASES.values(), *labels] if n}
+    return {_squash(n): games.canonical(n) for n in [*games.known_titles(), *games.ALIASES] if n}
 
 
 def _separate(name):

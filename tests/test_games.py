@@ -90,8 +90,7 @@ def test_announcement_ownership_and_search(tmp_path, award):
     assert [r["id"] for r in filtered(db, "my kills", 10)] == [2]
 
 
-def test_game_id_uses_consensus_on_generic_capture(monkeypatch):
-    monkeypatch.setattr(games, "visual_vote", lambda paths: "")
+def test_game_id_uses_consensus_on_generic_capture():
     class Reader:
         def __init__(self):
             self.names = iter(["Valorant", "Minecraft", "Minecraft"])
@@ -117,10 +116,11 @@ def test_real_media_pipeline_selects_game_before_interpreting_segments(tmp_path,
     monkeypatch.setattr(FFmpegMedia, "extract_thumbnail", lambda self, path, thumb, duration: thumb)
     monkeypatch.setattr(hud, "ocr_path", lambda: "test")
     monkeypatch.setattr(hud, "collect", lambda *args: (capture("1st place", "1st place"), {}))
-    monkeypatch.setattr(games, "visual_vote", lambda paths: "Forza Horizon")
 
     class Reader(FakeVisionProvider):
         def analyze(self, paths, prompt):
+            if prompt == games.IDENTIFY:
+                return ClipEvidence(game="Forza Horizon 5")
             assert "Forza Horizon" in prompt and "finish position" in prompt
             return ClipEvidence(game="Wrong guess")
 

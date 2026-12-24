@@ -73,20 +73,14 @@ def test_a_mix_adds_only_what_the_other_tracks_miss():
         "wait for me please enemy behind you", "", "going left"]
 
 
-@pytest.mark.parametrize("payload,version,names,expected", [
-    ({}, speech.EARLIER, ["Game", "Mic"], True),
-    ({"text": ""}, speech.EARLIER, ["Game", "Mic"], True),
-    ({}, speech.EARLIER, ["Mix", "Mic"], True),
-    ({"text": ""}, speech.EARLIER, ["Mix", "Mic"], False),
-    ({"text": ""}, speech.VERSION, ["Mix", "Mic"], True),
-    ({"unread": [1]}, speech.VERSION, ["Game", "Mic"], False),
-    ({"tracks": 1}, speech.VERSION, ["Game", "Mic"], False),
-    ({"language": "fr"}, speech.EARLIER, ["Game", "Mic"], False),
-    ({}, "speech-v1:fr", ["Game", "Mic"], False),
+@pytest.mark.parametrize("payload,expected", [
+    ({}, True), ({"text": ""}, True), ({"unread": [1]}, False), ({"tracks": 1}, False), ({"segments": None}, True),
 ])
-def test_only_faulty_transcripts_are_made_again(payload, version, names, expected):
+def test_only_complete_transcripts_are_kept(payload, expected):
     payload = {"text": "hello", "segments": [], "tracks": 2, "language": "en", **payload}
-    assert speech.usable(payload, version, 2, names) is expected
+    assert speech.usable(payload, 2) is expected
+    del payload["segments"]
+    assert not speech.usable(payload, 2)
 
 
 # Sound files
@@ -212,32 +206,13 @@ def test_the_clip_page_can_explain_an_empty_transcript(tmp_path, names, said, tr
     assert (len(ears.asked) > asked) is (expected == "partial")
 
 
-def earlier(backend, clip, ears, text):
-    """The transcript as builds before versions saved it."""
-    with backend.storage.connect() as db:
-        db.execute("DELETE FROM artifacts WHERE clip_id=? AND stage='transcript'", (clip,))
-    segments = [{"start": 1, "end": 2, "text": text, "track": 1}] if text else []
-    backend.storage.put_artifact(clip, "transcript", "print", ears.identity, {
-        "text": text, "segments": segments, "tracks": 2, "language": "en"})
-
-
-@pytest.mark.parametrize("text", ["", "hello there"])
-def test_an_unheard_mix_is_queued_once_when_its_file_is_there(tmp_path, text):
+def test_transcripts_of_earlier_versions_are_made_again(tmp_path):
     backend, ears, clip, job = library(tmp_path, ["Mix", "Mic"], {0: CALL})
     backend.dispatch("processQueueNow", {})
-    earlier(backend, clip, ears, text)
+    made = backend.storage.get_artifact(clip, "transcript")["payload"]
+    with backend.storage.connect() as db:
+        db.execute("DELETE FROM artifacts WHERE clip_id=? AND stage='transcript'", (clip,))
+    backend.storage.put_artifact(clip, "transcript", "print", ears.identity, made)
     ears.asked.clear()
-    path = Path(backend.storage.get_clip(clip)["filepath"])
-
-    def reopen():
-        # Embeddings and vision here are test models, so only look at the mix.
-        from clipvault.fake_mode import queue_unheard
-        return queue_unheard(backend.storage)
-
-    away = path.rename(tmp_path / "away")
-    assert reopen() == 0 and backend.storage.get_job(job)["state"] == JobState.COMPLETE
-    away.rename(path)
-    assert reopen() == (0 if text else 1)
-    backend.dispatch("processQueueNow", {})
-    assert reopen() == 0
-    assert ears.asked == ([] if text else [1, 0])
+    backend.dispatch("processJobs", {"jobIds": [job]})
+    assert ears.asked
