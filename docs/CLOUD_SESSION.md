@@ -63,15 +63,19 @@ the on-screen readers, not from the vision model:
 
 ### Indexing the owner's library (Mac only)
 
-- **The full run with the new model stopped after 86 of 615 clips** on December 24. The Mac ran on battery until it was
-  empty and slept, and the LEXAR drive was gone when it woke. The clip in progress failed with a GPU timeout. The library
-  passed its integrity check: 284 complete, 330 queued, 3 failed, 2 cancelled.
-- Job 3 is merged since then. Its new rules make every finished clip be read again, so a new run starts from the beginning.
-  Keep the Mac plugged in and the drive connected. It needs about 18 hours.
+- The first full run with the new model stopped after 86 of 615 clips on December 24, when the Mac ran out of battery and
+  the drive was gone. The library was intact.
+- **A second run, with the rules of job 3, started that afternoon** and needs about 7 hours. It covers only the 240 clips
+  that are also on the owner's network drive. The other 383 are on the LEXAR drive, which macOS did not show as a disk.
+  Look in `build/Highlights/reindex-rules-2026-12-24.log`: `DONE` means finished, `STOP` gives the reason it ended early.
+- `build/Highlights/reindex-rules.py <library> <clips folder>` runs it, with the environment below. It waits while the
+  folder is away or the app is open, and skips clips that already have the current rules. Run it again with the LEXAR
+  folder for the rest. Clips keep their entry when they are found on another drive, because the content is compared.
+- The four clips stored in `build/Highlights/Clips` now point to the network drive too. Adding those files again after the
+  run points them back.
 - `Clipvault-Context.app` was rebuilt from `main` after job 3, and the model is in the library's model cache. The library as it was before this
   run, with its integrity check passed, is in `build/Highlights/Backups/2026-12-24-before-qwen35/`.
-- `build/Highlights/reindex.py <library> <backup.sqlite3> full` runs it. The LEXAR drive must be connected.
-  Use `CLIPVAULT_DATA_DIR=<library>`, `HF_HUB_OFFLINE=1` and `caffeinate -i`, and leave fake providers off.
+- `reindex.py` is the older script and does not know the new rules. For either one, use `CLIPVAULT_DATA_DIR=<library>`, `HF_HUB_OFFLINE=1` and `caffeinate -i`, and leave fake providers off.
 - Its `current()` now also checks the vision model, so clips done with the old model are not skipped. The script is
   not in git. The version before this change is `Backups/reindex-before-qwen35.py`. Back up the library before starting.
 - Afterwards, run the clips left in `probing`, `analyzing_vision` or `failed_retryable` separately.
