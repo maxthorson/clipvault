@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import platform
+import queue
 import shutil
 import sys
 import threading
@@ -41,7 +42,9 @@ def default_data_dir() -> Path:
 # Playback copies are made again when needed, so only recent ones are kept.
 PLAYBACK_BYTES = 10_000_000_000
 # These can take seconds, and the app must keep getting answers meanwhile.
-SLOW_METHODS = {"getPlayback"}
+SLOW_METHODS = {"getPlayback", "exportClip", "downloadModels", "getModelStatus", "scanLibrary", "scanFiles"}
+# These use the models, so they take turns on one thread of their own.
+MODEL_METHODS = {"searchWithStatus", "loadModels", "unloadModels"}
 
 # Stopping is for the whole scan, so the clip it interrupted is still wanted.
 PENDING = (JobState.QUEUED, JobState.CANCELLED, JobState.FAILED_RETRYABLE)
@@ -68,6 +71,7 @@ class Backend:
         )
         self.model_downloads = ModelDownloadManager(storage.data_dir / "models")
         self._providers = None
+        self._providers_lock = threading.Lock()
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         self._batch_state_lock = threading.Lock()
@@ -115,12 +119,15 @@ class Backend:
         )
 
     def providers(self):
-        if self._providers is None:
-            self._providers = self.provider_factory()
-            for key, provider in zip(self._provider_keys, self._providers, strict=False):
-                if hasattr(provider, "on_event"):
-                    provider.on_event = partial(logbook.model_event, self.log, key)
-        return self._providers
+        # A search and a scan can both ask first. Two sets would load every model twice.
+        with self._providers_lock:
+            if self._providers is None:
+                providers = self.provider_factory()
+                for key, provider in zip(self._provider_keys, providers, strict=False):
+                    if hasattr(provider, "on_event"):
+                        provider.on_event = partial(logbook.model_event, self.log, key)
+                self._providers = providers
+            return self._providers
 
     def taxonomy(self, embeddings) -> TaxonomyEngine:
         if self._taxonomy_engine is None:
@@ -749,6 +756,14 @@ def serve(backend: Backend) -> None:
         write(response)
         return response
 
+    model_requests: queue.SimpleQueue = queue.SimpleQueue()
+
+    def answer_model_requests() -> None:
+        while True:
+            answer(model_requests.get())
+
+    threading.Thread(target=answer_model_requests, name="clipvault-models", daemon=True).start()
+
     for line in sys.stdin:
         try:
             request = json.loads(line)
@@ -757,8 +772,13 @@ def serve(backend: Backend) -> None:
             write({"protocolVersion": PROTOCOL_VERSION, "id": None,
                    "error": {"code": type(error).__name__, "message": str(error)}})
             continue
-        if request.get("method") in SLOW_METHODS:
-            threading.Thread(target=answer, args=(request,), daemon=True).start()
+        method = request.get("method")
+        if method in SLOW_METHODS:
+            # Quitting waits for an export, or it would leave half a file.
+            threading.Thread(target=answer, args=(request,), daemon=method != "exportClip").start()
+            continue
+        if method in MODEL_METHODS:
+            model_requests.put(request)
             continue
         response = answer(request)
         if request_id is not None and request.get("method") == "shutdown" and "result" in response:
