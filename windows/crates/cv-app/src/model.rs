@@ -11,8 +11,8 @@ use crate::{
 use jiff::Timestamp;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, channel};
 use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -72,7 +72,11 @@ pub trait Dialogs { fn open(&mut self, pick: &Pick) -> Receiver<Vec<PathBuf>>; }
 pub enum Effect { Copy(String), Reveal(PathBuf) }
 
 type Then = Box<dyn FnOnce(&mut Model, Reply)>;
+type Found = Box<dyn FnOnce(&mut Model, bool)>;
 type Chosen = Box<dyn FnOnce(&mut Model, Vec<PathBuf>)>;
+
+/// A sleeping or missing drive can take seconds to answer. The window waits this long.
+const DRIVE_PATIENCE: Duration = Duration::from_millis(100);
 
 pub const STOPPING: &str = "Stopping safely…";
 pub const UP_TO_DATE: &str = "Library is up to date";
@@ -145,6 +149,10 @@ pub struct Model {
     engine: Option<Box<dyn Engine>>,
     dialogs: Option<Box<dyn Dialogs>>,
     dialog: Option<(Receiver<Vec<PathBuf>>, Chosen)>,
+    /// Files that are still being looked for.
+    looking: Vec<(Receiver<bool>, Found)>,
+    /// How a file is looked for. Tests put a slow drive here.
+    pub exists: fn(&Path) -> bool,
     waiting: HashMap<u64, Then>,
     /// Requests made without an engine. They fail in the next frame.
     unanswered: Vec<Then>,
@@ -167,7 +175,7 @@ impl Default for Model {
             is_downloading_models: false, model_runtime_state: "unloaded".into(), loaded_model_count: 0,
             model_runtime_message: String::new(), is_changing_model_runtime: false, logs: vec![], log_counts: BTreeMap::new(),
             more_logs: false, new_problems: 0, job_activity: None, folder_notice: String::new(), created_folders: vec![],
-            is_generating_folders: false, effects: vec![], engine: None, dialogs: None, dialog: None, waiting: HashMap::new(), unanswered: vec![],
+            is_generating_folders: false, effects: vec![], engine: None, dialogs: None, dialog: None, looking: vec![], exists: |path| path.exists(), waiting: HashMap::new(), unanswered: vec![],
             library_request: 0, search_request: 0, ready: false, engine_down: false,
         }
     }
@@ -205,6 +213,12 @@ impl Model {
                 Incoming::Stopped { code, restarting } => self.engine_stopped(code, restarting),
             }
         }
+        for (answer, then) in std::mem::take(&mut self.looking) {
+            match answer.try_recv() {
+                Err(TryRecvError::Empty) => self.looking.push((answer, then)),
+                found => then(self, found.unwrap_or(false)),
+            }
+        }
         if let Some((answer, _)) = &self.dialog {
             match answer.try_recv() {
                 Ok(paths) => if let Some((_, then)) = self.dialog.take() && !paths.is_empty() { then(self, paths) },
@@ -217,7 +231,7 @@ impl Model {
     /// True while the engine has not answered the first time.
     pub fn is_starting(&self) -> bool { !self.ready && self.engine.is_some() }
     pub fn next_check(&self) -> Option<Duration> {
-        let dialog = self.dialog.as_ref().map(|_| Duration::from_millis(150));
+        let dialog = (self.dialog.is_some() || !self.looking.is_empty()).then_some(Duration::from_millis(150));
         [self.engine.as_ref().and_then(|e| e.next_check()), dialog].into_iter().flatten().min()
     }
     pub fn shut_down(&mut self) { if let Some(engine) = &mut self.engine { engine.shut_down(Duration::from_secs(16)) } }
@@ -765,12 +779,30 @@ impl Model {
             Err(failure) => m.status = failure.to_string(),
         });
     }
+    /// Whether a file is there, or nothing if its drive needs longer. `late` then runs with the answer.
+    fn look(&mut self, path: &Path, late: impl FnOnce(&mut Self, bool) + 'static) -> Option<bool> {
+        let (send, answer) = channel();
+        let (path, exists) = (path.to_path_buf(), self.exists);
+        std::thread::spawn(move || send.send(exists(&path)));
+        match answer.recv_timeout(DRIVE_PATIENCE) {
+            Err(RecvTimeoutError::Timeout) => { self.looking.push((answer, Box::new(late))); None }
+            found => Some(found.unwrap_or(false)),
+        }
+    }
+
     /// Opens a clip's page. The list has most of it, the engine sends the rest.
     pub fn open(&mut self, clip: Clip) {
-        if !PathBuf::from(&clip.filepath).exists() {
-            return self.set_notice("Source unavailable. Reconnect the drive to play this clip.".into());
-        }
-        let (id, start) = (clip.id, clip.match_start);
+        const GONE: &str = "Source unavailable. Reconnect the drive to play this clip.";
+        let id = clip.id;
+        // The page of a clip on a slow drive opens anyway, and closes again if the file is gone.
+        let found = self.look(Path::new(&clip.filepath), move |m, found| {
+            if !found && m.selected_clip.as_ref().is_some_and(|c| c.id == id) {
+                m.selected_clip = None;
+                m.set_notice(GONE.into());
+            }
+        });
+        if found == Some(false) { return self.set_notice(GONE.into()) }
+        let start = clip.match_start;
         self.selected_clip = Some(clip);
         self.ask("getClip", json!({"clipId": id}), move |m, r| {
             let Ok(mut v) = r else { return };
@@ -782,9 +814,11 @@ impl Model {
     pub fn reveal(&mut self, id: i64) {
         self.fetch_clip(id, |m, clip| {
             let path = PathBuf::from(&clip.filepath);
-            if path.exists() { m.effects.push(Effect::Reveal(path)) } else {
+            let file = path.clone();
+            let show = move |m: &mut Self, found: bool| if found { m.effects.push(Effect::Reveal(file)) } else {
                 m.set_notice("Source unavailable. Reconnect the drive to see this file.".into());
-            }
+            };
+            if let Some(found) = m.look(&path, show.clone()) { show(m, found) }
         });
     }
     pub fn export(&mut self, clip: &Clip) {
