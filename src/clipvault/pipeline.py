@@ -569,6 +569,7 @@ class IndexEngine:
 
                 facts = hud.corroborate(facts, segment_evidence,
                                         self.vision_chunk_size * TIMELINE_SAMPLE_INTERVAL_SECONDS)
+                facts = hud.recorded(facts, probe.recording)
                 facts["game_source"] = identification["source"]
             run.enter("synthesis")
             synthesis_checkpoint = _synthesis_checkpoint_version(
