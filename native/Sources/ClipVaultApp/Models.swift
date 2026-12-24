@@ -239,6 +239,8 @@ struct ModelStatusRecord: Identifiable, Hashable {
     let repository: String
     let state: String
     let message: String
+    /// Why a model someone already had is needed again. Older engines never send it.
+    let notice: String
 
     init?(_ value: [String: Any]) {
         guard let key = value["key"] as? String else { return nil }
@@ -247,6 +249,7 @@ struct ModelStatusRecord: Identifiable, Hashable {
         repository = value["repo_id"] as? String ?? ""
         state = value["state"] as? String ?? "unknown"
         message = value["message"] as? String ?? ""
+        notice = value["notice"] as? String ?? ""
     }
 
     var requiredForIndexing: Bool {

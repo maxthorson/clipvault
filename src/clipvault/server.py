@@ -19,7 +19,7 @@ from clipvault import PROTOCOL_VERSION, __version__, activity, hud, logbook, org
 from clipvault.discovery import FORMATS, DiscoveryService
 from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia
-from clipvault.model_downloads import ModelDownloadManager
+from clipvault.model_downloads import ModelDownloadError, ModelDownloadManager
 from clipvault.monitoring import BackgroundCoordinator
 from clipvault.pipeline import IndexEngine
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
@@ -68,6 +68,7 @@ class Backend:
         )
         self.model_downloads = ModelDownloadManager(storage.data_dir / "models")
         self._providers = None
+        self._search_only = None
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         self._batch_state_lock = threading.Lock()
@@ -118,9 +119,27 @@ class Backend:
         if self._providers is None:
             self._providers = self.provider_factory()
             for key, provider in zip(self._provider_keys, self._providers, strict=False):
-                if hasattr(provider, "on_event"):
-                    provider.on_event = partial(logbook.model_event, self.log, key)
+                self._listen(key, provider)
+            if self._search_only is not None:
+                self._search_only.unload()
+                self._search_only = None
         return self._providers
+
+    def _listen(self, key, provider) -> None:
+        if hasattr(provider, "on_event"):
+            provider.on_event = partial(logbook.model_event, self.log, key)
+
+    def search_model(self):
+        """The search model alone. It must work while a new video model is not downloaded yet."""
+        try:
+            return self.providers()[2]
+        except ModelDownloadError:
+            if self._search_only is None:
+                from clipvault.providers.mlx import MLXEmbeddingProvider
+
+                self._search_only = MLXEmbeddingProvider(self.model_downloads.local_path("embedding"))
+                self._listen("embedding", self._search_only)
+            return self._search_only
 
     def taxonomy(self, embeddings) -> TaxonomyEngine:
         if self._taxonomy_engine is None:
@@ -280,9 +299,12 @@ class Backend:
         return {"status": "complete", "models": statuses}
 
     def model_runtime_status(self) -> dict[str, Any]:
-        providers = self._providers or ()
+        if self._providers is None and self._search_only is not None:
+            running = [("embedding", self._search_only)]
+        else:
+            running = zip(self._provider_keys, self._providers or (), strict=False)
         models = []
-        for key, provider in zip(self._provider_keys, providers, strict=False):
+        for key, provider in running:
             models.append({
                 "key": key,
                 "loaded": bool(getattr(provider, "is_loaded", True)),
@@ -325,8 +347,9 @@ class Backend:
         return self.model_runtime_status()
 
     def _unload_models(self) -> None:
-        providers = self._providers or ()
+        providers = [*(self._providers or ()), *([self._search_only] if self._search_only else [])]
         self._providers = None
+        self._search_only = None
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         for provider in providers:
@@ -705,7 +728,7 @@ class Backend:
     def search_with_status(self, params: dict[str, Any]) -> dict[str, Any]:
         warning = ""
         try:
-            _, _, embeddings = self.providers()
+            embeddings = self.search_model()
         except (OSError, RuntimeError, ValueError, ImportError) as error:
             embeddings = None
             self._log_search(error)

@@ -11,7 +11,8 @@ from clipvault.domain import ClipEvidence, EmbeddingBatch, ProviderIdentity, Tra
 from clipvault.providers.base import no_event
 
 
-VISION_MODEL = "mlx-community/Qwen2.5-VL-7B-Instruct-4bit"
+VISION_MODEL = "lmstudio-community/Qwen3.5-9B-MLX-4bit"
+VISION_REVISION = "b455506b0f574c74616dbcd56879bde38fafcff3"
 WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 EMBEDDING_MODEL = "bge-small"
 
@@ -113,7 +114,7 @@ class MLXVisionProvider(_Reporting):
         self.max_tokens = max_tokens
         self.identity = ProviderIdentity(
             "mlx-vlm", VISION_MODEL,
-            model_revision=f"generation-v2-text-repair-max-{max_tokens}",
+            model_revision=f"{VISION_REVISION[:12]}-no-thinking-text-repair-max-{max_tokens}",
             quantization="4bit",
         )
 
@@ -170,6 +171,8 @@ class MLXVisionProvider(_Reporting):
                 self._config,
                 instruction,
                 num_images=len(attempt_images or ()),
+                # Left on, the reasoning uses up the tokens meant for the answer.
+                enable_thinking=False,
             )
             output = generate(
                 self._model,
