@@ -50,10 +50,13 @@ if [ $part = tesseract ]; then
     # The manifest makes Windows treat paths as UTF-8.
     printf '1 24 "%s/utf8.manifest"\n' "$here" > manifest.rc
     x86_64-w64-mingw32-windres manifest.rc -O coff -o manifest.o
+    # Tesseract asks for Ws2_32, and only Windows and the Mac ignore the capital.
+    mkdir libraries
+    cp "$(x86_64-w64-mingw32-gcc -print-file-name=libws2_32.a)" libraries/libWs2_32.a
     step tesseract cmake "${common[@]}" -S "$sources/tesseract" -B tesseract "-DCMAKE_INSTALL_PREFIX=/clipvault" \
         "-DLeptonica_DIR=$work/deps/lib/cmake/leptonica" -DLEPT_TIFF_RESULT=1 -DBUILD_TRAINING_TOOLS=OFF -DDISABLE_ARCHIVE=ON \
         -DDISABLE_CURL=ON -DDISABLE_TIFF=ON -DENABLE_NATIVE=OFF -DOPENMP_BUILD=OFF -DGRAPHICS_DISABLED=ON -DENABLE_CCACHE=OFF \
-        "-DCMAKE_EXE_LINKER_FLAGS=-static -s $work/manifest.o"
+        "-DCMAKE_EXE_LINKER_FLAGS=-static -s $work/manifest.o -L$work/libraries"
     step tesseract-build ninja -C tesseract -j "$jobs" tesseract
     rm -rf "$out"; mkdir -p "$out/tessdata" "$out/licenses"
     cp "$(find tesseract -name tesseract.exe | head -1)" "$out/"
@@ -72,12 +75,20 @@ else
       grep -oE "VKAPI_CALL vk[A-Za-z0-9]+\(" "$vulkan/vulkan/vulkan_core.h" | sed 's/VKAPI_CALL //;s/(//' \
         | grep -vE "(KHR|EXT|NV|AMD|INTEL|GOOGLE|QCOM|ARM|FUCHSIA|HUAWEI|NVX|VALVE|SEC|MESA|IMG|LUNARG|OHOS|QNX)$" | sort -u; } > vulkan-1.def
     x86_64-w64-mingw32-dlltool -d vulkan-1.def -l libvulkan-1.a
+    # mingw-w64 11, which Ubuntu 24.04 has, does not know this part of Windows 10 yet. The values are Microsoft's.
+    printf '#include <windows.h>\nTHREAD_POWER_THROTTLING_STATE known;\n' > known.c
+    : > missing.h
+    x86_64-w64-mingw32-gcc -D_WIN32_WINNT=0x0A00 -c known.c -o known.o 2> /dev/null || cat > missing.h <<'H'
+#define THREAD_POWER_THROTTLING_CURRENT_VERSION 1
+#define THREAD_POWER_THROTTLING_EXECUTION_SPEED 1
+typedef struct { unsigned long Version, ControlMask, StateMask; } THREAD_POWER_THROTTLING_STATE;
+H
     # Not -static: that fails with "multiple definition of _Unwind_Resume".
     # Windows 10 is the oldest Clipvault runs on.
     common+=(-DBUILD_SHARED_LIBS=ON -DGGML_BACKEND_DL=ON -DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF
         -DGGML_VULKAN=ON "-DVulkan_INCLUDE_DIR=$vulkan" "-DVulkan_LIBRARY=$work/libvulkan-1.a" "-DVulkan_GLSLC_EXECUTABLE=$(command -v glslc)"
-        "-DSPIRV-Headers_DIR=$work/deps/share/cmake/SPIRV-Headers" "-DCMAKE_C_FLAGS=$map -D_WIN32_WINNT=0x0A00"
-        "-DCMAKE_CXX_FLAGS=$map -D_WIN32_WINNT=0x0A00 -isystem$work/deps/include")
+        "-DSPIRV-Headers_DIR=$work/deps/share/cmake/SPIRV-Headers" "-DCMAKE_C_FLAGS=$map -D_WIN32_WINNT=0x0A00 -include $work/missing.h"
+        "-DCMAKE_CXX_FLAGS=$map -D_WIN32_WINNT=0x0A00 -include $work/missing.h -isystem$work/deps/include")
     if [ $part = llama ]; then
         name=llama-server
         fetch llama https://github.com/ggml-org/llama.cpp v1.2.0 7b923e60af99239b876f33c192b736623ab573cf

@@ -51,10 +51,14 @@ impl Window {
 fn make(folder: &Path, name: &str, size: &str, codec: &str) -> PathBuf {
     let path = folder.join(name);
     let picture = format!("testsrc=size={size}:rate=30:duration=6");
-    let mut c = Command::new("ffmpeg");
-    c.args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", &picture, "-f", "lavfi", "-t", "6", "-i", "sine=440:r=48000", "-f", "lavfi", "-t", "6", "-i", "sine=900:r=48000"]);
-    c.args(["-map", "0:v", "-map", "1:a", "-map", "2:a", "-pix_fmt", "yuv420p", "-c:v", codec, "-c:a", "aac"]).arg(&path);
-    assert!(c.status().expect("this needs ffmpeg on the PATH").success());
+    let made = |codec| {
+        let mut c = Command::new("ffmpeg");
+        c.args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", &picture, "-f", "lavfi", "-t", "6", "-i", "sine=440:r=48000", "-f", "lavfi", "-t", "6", "-i", "sine=900:r=48000"]);
+        c.args(["-map", "0:v", "-map", "1:a", "-map", "2:a", "-pix_fmt", "yuv420p", "-c:v", codec, "-c:a", "aac"]).arg(&path);
+        c.status().expect("this needs ffmpeg on the PATH").success()
+    };
+    // An FFmpeg without its GPL parts may lack the first one.
+    assert!(made(codec) || made("libopenh264"));
     // A file that has just changed counts as still being recorded.
     std::fs::File::options().write(true).open(&path).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(86_400)).unwrap();
     path
