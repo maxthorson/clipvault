@@ -111,8 +111,22 @@ together. They say nothing about how well it reads real gameplay.
 
 ### Real gameplay on the Windows laptop
 
-December 24, 2026. The same installed release, before the changes named below, and a separate library with 34 of the owner's
-clips. None is a holdout clip. **Six are finished and compared, 28 are left.** The library and the clips stay on the laptop.
+December 24, 2026. A separate library with 34 of the owner's clips. None is a holdout clip. The library and the clips stay on the
+laptop. The first six were done with the release above and checked first. Then a build with all of that day's changes was installed, and
+**all 34 finished with it, none failed.**
+
+- **The game was right in 33 of 34.** The other clip's name does not tell its game. It stayed unknown.
+- **6 of 663 answers were still cut off**, 4 of them in one Forza clip full of tire temperatures. 133 came back in the form that the
+  second question gives, so most of those were probably rescued by it.
+- A clip of one minute took 1 to 5 minutes, mostly 2 to 3, with the card at about 55 W.
+- **Missed: a Marvel Rivals victory.** The banner is large and slanted. The video model read it, but no event was made. Probably the
+  on-screen reader did not see it, and the rules want its trace. That is not confirmed. Python has the same rule.
+- VALORANT: the deaths, lost and won rounds in the review labels were found in all six clips, up to 5 seconds from the label. Two clips were checked on
+  frames, and there the app's times were right.
+- Triple and quad kills in one clip, and some eliminations in another, come from the recorder's own marks. Agreement with
+  those marks proves nothing. The single kills in the Marvel Rivals and newer Fortnite clips were not checked on frames.
+
+From the first six, with the older release:
 
 - The game was right in all six: Among Us, Assetto Corsa, Astroneer twice, DayZ and Fortnite.
 - Fortnite: all 4 kills and 3 deaths are real, with the right times, map and island code. They were checked against the frames, the
@@ -126,13 +140,14 @@ clips. None is a holdout clip. **Six are finished and compared, 28 are left.** T
 - **Answers were cut off often**, for at least 6 parts in a row in one clip. The model counted on from a number or repeated a banner until
   its 320 tokens were gone, so scene, action and tags were lost.
 - Fixed in the code: such a part is asked once more, with lists limited to six phrases. A script on the laptop asked the real
-  model that way about 6 cut-off parts, and all 6 came back whole. 6 good parts stayed sensible. The Rust code for it has
-  only had its unit tests. It changes the vision model's version, so clips are looked at again.
+  model that way about 6 cut-off parts, and all 6 came back whole. 6 good parts stayed sensible. It changes the vision model's
+  version, so clips are looked at again.
 
-An installer with this fix and the engine fixes of December 24 was built in a cloud session and given to the owner. It has not
-been installed anywhere yet. The app, player and engine tests pass on Linux with a software graphics driver.
+**The app icon** was missing from `ClipVault.exe`, so Explorer, the taskbar and shortcuts had none. `cv-app/build.rs` now adds it, the installer
+puts an icon on the desktop once, and `package.sh` stops if the program has no icon. The owner wants the icon up in every build. This was
+built and its tests pass on Linux. It has not been installed on Windows yet.
 
-Next: install that build, index the other clips, and compare them with `evaluation/full_review_observations.csv`.
+Next: install the build with the icon, find out why the victory was missed, then the rest of "First checks on the Windows laptop".
 
 ### The three fixes of job 3 in Rust
 
@@ -153,7 +168,7 @@ the wordings of more games, the recorder's marks, a clear picture for every clip
 rules change. The per-game tag profiles and the layout model learned from the first library are gone here too. Every recorded
 answer matches Python. This was checked with drawn frames, made-up text and test models, not with real gameplay.
 
-On the owner's laptop a clip took 7 to 11 minutes in the slow power mode, so reading a large library again takes long there.
+On the owner's laptop a clip takes 2 to 3 minutes at full power, so reading a large library again takes long there.
 New clips always go first, and finished ones stay in the library meanwhile.
 
 Open in both versions: two identical files share one library entry, and every folder scan moves that entry to the other
