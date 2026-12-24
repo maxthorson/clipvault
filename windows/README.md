@@ -102,6 +102,8 @@ asks them the same 127 questions and compares the answers, events, database rows
 
 It takes about 35 seconds, also opens the library a second time as a newer version would, and needs Tesseract and FFmpeg 8 or newer on `PATH`. It says nothing
 about the real models.
+Some runs report differences only in the order of `listClips` near the end, or of a few events. Clips are
+sorted by a time in whole seconds, so one that finishes at the turn of a second changes places. Run it again: a real difference stays.
 
 On Linux the Windows engine can go through the same comparison under Wine: pass a script that starts
 `clipvault-engine.exe` with `WINEPATH` naming the Windows FFmpeg and Tesseract folder, and with `LC_ALL=C.UTF-8`, or
