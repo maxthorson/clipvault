@@ -9,7 +9,9 @@
 - **llama.cpp v1.2.0 (b13368) and whisper.cpp 1.9.6** use the graphics card through Vulkan and the processor without
   it. They need `glslc`, but no Vulkan SDK. Each has its own folder, because their ggml versions differ.
 - Do not link those two with `-static`: it fails with "multiple definition of `_Unwind_Resume`".
-- Check that the built `llama-server.exe` accepts pictures (`--mmproj`) before relying on it.
+- `llama-server.exe` accepts `--mmproj` and every other option the engine uses. Under Wine it does not close after
+  `--version` or `--help`. The engine uses neither, and it does close when a model cannot be loaded.
+- whisper.cpp ran its own tiny test model under Wine, on the processor. Neither has used a graphics card.
 
 ## Installer
 
@@ -17,6 +19,6 @@
 holds `ffmpeg` (what `ffmpeg.sh` makes), `tesseract` (with `tessdata`), `llama-server` and `whisper-cli`. Each has its
 program, the libraries it needs and a `licenses` folder. It stops if a file, a licence or a library is missing.
 
-On December 24, 2026 it was tried with other FFmpeg and Tesseract builds, and with stand-ins for llama.cpp and
-whisper.cpp. A 64-bit copy of the installer installed, updated and uninstalled under Wine. The real one is a 32-bit
-program, which that Wine could not start.
+On December 24, 2026 the real programs, built in an Ubuntu 24.04 container, made a 41 MB installer. A 64-bit copy of it
+installed and uninstalled under Wine, and the installed app ran. The real installer is a 32-bit program, which that Wine
+could not start.

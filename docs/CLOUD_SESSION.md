@@ -70,10 +70,11 @@ The whole workspace builds for Windows. The Windows engine, the app's window and
 | `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. llama.cpp, whisper.cpp and the search model have never run with it. See "Model files" below |
 | `cv-app` | All pages are written, and compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
 | `cv-player` | Written, tested with generated clips and used by the clip page. Hardware decoding on Windows has never run |
-| `native/` | `ffmpeg.sh` works for Mac and Windows. Its `linux` target is new and untested. `programs.sh` builds Tesseract, llama.cpp and whisper.cpp from fixed commits |
-| `installer/` | `package.sh` makes the installer and stops if a program, library or licence is missing. Tried with stand-ins only |
+| `native/` | `ffmpeg.sh win` and `programs.sh` (Tesseract, llama.cpp, whisper.cpp) build every Windows program on Ubuntu 24.04. All start under Wine. The `linux` target is new and untested |
+| `installer/` | `package.sh` makes the whole installer, 41 MB, from the real programs. A 64-bit copy installed under Wine, the installed app opened its window and its engine made a library, and it uninstalled |
 
-Next: make the installer, with the engine and the model programs, and try it on the Windows laptop.
+Next: try the installer on the Windows laptop: the graphics card, the real models and hardware decoding. Under Wine, 1 of about
+a dozen starts of the installed app showed no window within 14 seconds. The cause is unknown and it did not come back.
 
 **Model files:** `cv-engine/src/downloads.rs` asks Hugging Face for fixed commits and checks every file's size and
 hash. They were compared with what the site says on December 24, 2026. No model has been downloaded or run with it.
