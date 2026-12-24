@@ -5,7 +5,7 @@
 //! One thread owns both the decoders and the device. When the device goes away
 //! or another becomes the default, it opens that one and carries on from the
 //! same place. Without any device a timer keeps the clip moving.
-use crate::{ff::{Decoder, Frame, Help, Input, Packet, Read, Resampler, stamp}, player::{Output, Shared, TRACKS}};
+use crate::{ff::{Decoder, Frame, Help, Input, Packet, Read, Resampler, stamp}, player::{Output, Shared, TRACKS, lock}};
 use cpal::{ErrorKind, traits::{DeviceTrait, HostTrait, StreamTrait}};
 use ffmpeg_sys_next::{AVMediaType::AVMEDIA_TYPE_AUDIO, AVRational};
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -32,6 +32,11 @@ pub(crate) fn run(path: &Path, shared: Arc<Shared>, output: Output) {
     // With nothing to hear, the timer is enough.
     let output = if tracks.iter().any(|t| t.decoder.is_some()) { output } else { Output::Nowhere };
     let mut reader = Reader { start: input.start(), input, tracks, rate: 48_000, at: 0.0, target: 0.0, ended: false };
+    // The clip's length says when the sound is over, also when there is none.
+    while lock(&shared.opened).is_none() {
+        if shared.quit.load(Acquire) || lock(&shared.failure).is_some() { return }
+        shared.wait(shared.serial.load(Acquire), Duration::from_millis(5));
+    }
     let mut last = None;
     while !shared.quit.load(Acquire) {
         let line = Line::open(output, last.take());
