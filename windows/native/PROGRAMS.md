@@ -55,6 +55,10 @@ cmake --build llama --target llama-server ggml-vulkan
 
 ## Installer
 
-`../installer/setup.nsi` made a working package from a folder named `app` beside it (`makensis setup.nsi`).
-The spike's `app` held a player, FFmpeg and Tesseract. Add the engine, llama.cpp and whisper.cpp folders,
-their licences, and matching lines in the uninstall section.
+`../installer/package.sh` makes `ClipVault-Setup.exe` from the programs `../build-release.sh` built and a folder that
+holds `ffmpeg` (what `ffmpeg.sh` makes), `tesseract` (with `tessdata`), `llama-server` and `whisper-cli`. Each has its
+program, the libraries it needs and a `licenses` folder. It stops if a file, a licence or a library is missing.
+
+On December 24, 2026 it was tried with other FFmpeg and Tesseract builds, and with stand-ins for llama.cpp and
+whisper.cpp. A 64-bit copy of the installer installed, updated and uninstalled under Wine. The real one is a 32-bit
+program, which that Wine could not start.

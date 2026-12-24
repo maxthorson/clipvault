@@ -389,6 +389,10 @@ fn activity_starts_empty() {
     w.click("Activity");
     assert!(w.has("Nothing here yet") && w.has("Scan your library and each clip will show what was read, how long it took and what was found."));
     w.save("activity-empty");
+    // A first scan shows its progress and the empty filter in place of the explanation.
+    w.app().model.is_indexing = true;
+    w.settle();
+    assert!(w.has("All, 0 clips") && w.has("Indexing…") && !w.has("Nothing here yet"));
 }
 
 #[test]

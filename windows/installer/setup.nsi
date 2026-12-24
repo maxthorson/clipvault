@@ -67,11 +67,14 @@ SectionEnd
 Section Uninstall
   ; Names what was installed instead of deleting the folder blindly. The library lives elsewhere and is kept.
   Delete "$INSTDIR\ClipVault.exe"
+  Delete "$INSTDIR\clipvault-engine.exe"
   Delete "$INSTDIR\ff*.exe"
   Delete "$INSTDIR\tesseract.exe"
   Delete "$INSTDIR\av*.dll"
   Delete "$INSTDIR\sw*.dll"
   RMDir /r "$INSTDIR\tessdata"
+  RMDir /r "$INSTDIR\llama-server"
+  RMDir /r "$INSTDIR\whisper-cli"
   RMDir /r "$INSTDIR\licenses"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

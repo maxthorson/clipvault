@@ -64,7 +64,7 @@ fn make(folder: &Path, name: &str, size: &str, codec: &str) -> PathBuf {
 #[ignore = "needs the engine program"]
 fn a_first_use_from_an_empty_library_to_an_export() {
     assert!(std::env::var_os("CLIPVAULT_ENGINE").is_some(), "CLIPVAULT_ENGINE names the engine program");
-    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("first-use-{}", std::process::id()));
+    let work = std::path::absolute(env!("CARGO_TARGET_TMPDIR")).unwrap().join(format!("first-use-{}", std::process::id()));
     let (data, clips) = (work.join("data"), work.join("clips"));
     std::fs::create_dir_all(&clips).unwrap();
     make(&clips, "Holiday é.mkv", "640x360", "libx264");

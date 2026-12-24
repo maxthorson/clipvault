@@ -110,6 +110,8 @@ impl State {
         if let Some(player) = &self.player { player.set_muted(track, muted) }
     }
     pub(super) fn seek(&mut self, to: f64) { if let Some(player) = &mut self.player { player.seek_and_play(to.max(0.0)) } }
+    /// Jumps as a click on a moment does.
+    pub fn jump(&mut self, to: f64) { self.seek(to) }
 
     fn set_full_screen(&mut self, ctx: &Context, on: bool) {
         self.full = on.then(|| ctx.input(|i| i.time));

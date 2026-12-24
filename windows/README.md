@@ -1,7 +1,6 @@
 # ClipVault for Windows
 
-The Windows engine and app, written in Rust. Nothing here has run on Windows yet, and
-parts are still `todo!()`. [Where work stands](../docs/CLOUD_SESSION.md) lists what is done, and
+The Windows engine and app, written in Rust. Nothing here has run on Windows itself yet. [Where work stands](../docs/CLOUD_SESSION.md) lists what is done, and
 [the plan](PLAN.md) explains the choices. The Mac app and its Python engine in `src/clipvault` stay
 the reference: the same library must give the same answers in both.
 
@@ -79,8 +78,16 @@ cargo test --release -p parity --test cv-rules -- --nocapture
 
 `cv-app` and `cv-player` need FFmpeg's libraries: set `FFMPEG_DIR` to a folder with `include` and
 `lib` from FFmpeg 9.0. Their tests also make small clips, so they need `ffmpeg` on `PATH`. On Linux
-add `$FFMPEG_DIR/lib` to `LD_LIBRARY_PATH`. The tests use no speaker and no engine. The pictures they save
+add `$FFMPEG_DIR/lib` to `LD_LIBRARY_PATH`. The tests use no speaker, and only these two use the engine. The pictures they save
 are in `target/tmp`.
+
+```
+cargo build -p cv-engine
+CLIPVAULT_ENGINE=$PWD/target/debug/clipvault-engine cargo test -p cv-app --test engine -- --ignored
+```
+
+This goes from an empty library to an export, with fake models. `--test speed` measures how long things take. Its
+first lines say how to run it. Use a release build and a copy of a library.
 
 `cv-engine` is also compared as a running program. This starts both engines with the fake models,
 asks them the same 110 questions and compares the answers, events, database rows and files:
@@ -91,6 +98,11 @@ asks them the same 110 questions and compares the answers, events, database rows
 
 It takes about 10 seconds and needs Tesseract and FFmpeg 8 or newer on `PATH`. It says nothing
 about the real models.
+
+On Linux the Windows engine can go through the same comparison under Wine: pass a script that starts
+`clipvault-engine.exe` with `WINEPATH` naming the Windows FFmpeg and Tesseract folder, and with `LC_ALL=C.UTF-8`, or
+names with accents are misread. Text that Tesseract reads in FFmpeg's test pictures differs between its versions.
+Wine is not Windows: it says nothing about graphics cards, sound or the real desktop.
 
 ## Where Rust and Python differ
 

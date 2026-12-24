@@ -1,7 +1,7 @@
 //! ClipCard and the grid it sits in, shared by the library and search.
 use super::Cx;
 use crate::{
-    controls::{MenuItem, context_menu, menu, menu_divider, menu_heading, strip}, icons, ink::{self, Side, at, line, outline, pressable, spoken, state},
+    controls::{MenuItem, context_menu, menu, menu_divider, menu_heading, strip}, icons::{self, Icon}, ink::{self, Side, at, line, outline, pressable, spoken, state},
     model::Model, records::{Clip, Folder}, theme::{self, Theme, alpha}, thumbs::{Thumbs, cover},
 };
 use eframe::egui::{self, Color32, Context, DragAndDrop, Id, Popup, Pos2, Rect, Response, Role, Sense, Ui, epaint::RectShape, pos2, vec2};
@@ -107,7 +107,7 @@ pub fn card(ui: &mut Ui, thumbs: &mut Thumbs, rect: Rect, clip: &Clip, folders: 
     ink::help(b, "Add to folder");
 
     let picked = context_menu(&r, "Clip actions", |ui| {
-        let star = MenuItem::new(tip).icon(icons::STAR).show(ui).clicked().then_some(Act::Favorite(clip.id));
+        let star = MenuItem::new(tip).icon(if clip.favorite { Icon::StarSlash } else { icons::STAR }).show(ui).clicked().then_some(Act::Favorite(clip.id));
         menu_divider(ui);
         star.or(folder_actions(ui, clip.id, folders, current))
     });
