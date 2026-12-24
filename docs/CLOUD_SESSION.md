@@ -59,7 +59,7 @@ Still to do:
 
 Read `windows/README.md`, `windows/PLAN.md` and `windows/native/PROGRAMS.md` on that branch.
 The whole workspace builds for Windows. The Windows engine, the app's window and the app's tests have run under Wine, a stand-in for Windows on Linux.
-**Nothing has ever run on Windows itself.**
+The installed app has also run on the owner's Windows 11 laptop. See "Results on the Windows laptop" below.
 
 | Part | State |
 | --- | --- |
@@ -67,17 +67,34 @@ The whole workspace builds for Windows. The Windows engine, the app's window and
 | `cv-vision` | Ported. 455 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
 | `cv-rules` | Ported. 4,852 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
 | `cv-library` | Ported. 580 public comparisons, none different. Private comparisons have not run |
-| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. llama.cpp, whisper.cpp and the search model have never run with it. See "Model files" below |
+| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. The three real models ran with it on the Windows laptop. See "Model files" below |
 | `cv-app` | All pages are written, and compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
-| `cv-player` | Written, tested with generated clips and used by the clip page. Hardware decoding on Windows has never run |
-| `native/` | `ffmpeg.sh win` and `programs.sh` (Tesseract, llama.cpp, whisper.cpp) build every Windows program on Ubuntu 24.04. All start under Wine. The `linux` target is new and untested |
-| `installer/` | `package.sh` makes the whole installer, 41 MB, from the real programs. A 64-bit copy installed under Wine, the installed app opened its window and its engine made a library, and it uninstalled |
+| `cv-player` | Written, tested with generated clips and used by the clip page. On the Windows laptop the graphics card decoded H.264 and HEVC |
+| `native/` | `ffmpeg.sh win` and `programs.sh` (Tesseract, llama.cpp, whisper.cpp) build every Windows program on Ubuntu 24.04. All start under Wine. All but `whisper-cli` were checked by hand on Windows, and it ran there as part of indexing. The `linux` target is new and untested |
+| `installer/` | `package.sh` makes the whole installer, 41 MB, from the real programs. A 64-bit copy installed under Wine, the installed app opened its window and its engine made a library, and it uninstalled. The real installer installed silently on the Windows laptop. Its pages and uninstalling have not been tried there |
 
-Next: try the installer on the Windows laptop: the graphics card, the real models and hardware decoding. Under Wine, 1 of about
+Next: the rest of "First checks on the Windows laptop", then real gameplay, side by side with the Mac app. Under Wine, 1 of about
 a dozen starts of the installed app showed no window within 14 seconds. The cause is unknown and it did not come back.
 
 **Model files:** `cv-engine/src/downloads.rs` asks Hugging Face for fixed commits and checks every file's size and
-hash. They were compared with what the site says on December 24, 2026. No model has been downloaded or run with it.
+hash. They were compared with what the site says on December 24, 2026. All three downloaded and ran on the Windows laptop that day.
+
+### Results on the Windows laptop
+
+December 24, 2026. Windows 11, RTX 4070 Laptop with 8 GB, 32 GB of memory. The installed release, a temporary library, the
+real models, and three made-up clips of 12 seconds at 1080p with two sound tracks each. These show that the parts work
+together. They say nothing about how well it reads real gameplay.
+
+- The installer took 5 seconds and Defender did not object. The 8.4 GB of models came in under 4 minutes.
+- The window shows in 0.6 to 0.7 seconds. The app uses about 300 MB, and 400 to 500 MB while a clip plays.
+- **Indexing takes about 35 seconds per clip.** With the same card held to 20 W by the laptop's power mode it took 2.5 minutes.
+  The peak was 7.4 GB of graphics memory.
+- Playback with sound, jumping from the transcript, and export worked. Exports are identical to the originals. A clip kept
+  playing on time while others were indexed.
+- Closing the app during indexing left no program running, and the next scan did the rest.
+- Fixed: a quick tap on the timeline was lost when the press and release came within one frame.
+- Open: the video model repeated itself until its answer was cut off for one part of one clip, in both runs. Whisper wrote
+  "." or "Thank you." for tracks that only held a hum.
 
 When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
 
@@ -96,7 +113,7 @@ cd windows && cargo test --workspace --no-fail-fast
 | --- | --- | --- | --- |
 | Python tests | Yes, with fake models | Yes | Not tried |
 | Swift app and tests | No | Yes, with Xcode | No |
-| Real models | No | Yes: MLX, and the Windows model files through llama.cpp | Yes, once the engine exists |
+| Real models | No | Yes: MLX, and the Windows model files through llama.cpp | Yes, through the installed app |
 | The owner's clips and library | **No, and never upload them** | Yes | Only what the owner puts there |
 | Build the Windows `.exe` | Yes, with mingw-w64 | Yes | Yes, with MSYS2 |
 | Run the Windows `.exe` | Only under Wine | No | **Yes, the only real check** |
