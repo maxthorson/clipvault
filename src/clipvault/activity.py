@@ -29,6 +29,9 @@ IDENTIFIED = {
     "recorder + layout": "Recorder metadata and screen layout", "filename + layout": "File name and screen layout",
     "recorder + filename": "Recorder metadata and file name", "vision + layout": "Video model and screen layout",
     "vision + label": "Video model and the clip's label", "unresolved": "Not enough evidence",
+    "vision + screen text": "Video model and on-screen text", "vision + name": "Video model and the file or folder name",
+    "vision, whole clip": "Video model, across the whole clip", "filename + screen text": "File name and on-screen text",
+    "folder + screen text": "Folder name and on-screen text",
     "conflict": "The label and the picture disagree",
 }
 KEEP_RUNS = 10
@@ -206,6 +209,18 @@ class Run:
         self.log.add("warning", "pipeline", "hud_failed",
                      "On-screen text in {clip} could not be read, so its kills, deaths or map may be missing.",
                      clip=self.clip, action="retryClip", error=error)
+
+    @quiet
+    def sound(self, noise, trouble):
+        """Say what the transcript leaves out."""
+        if noise:
+            logbook.model_event(self.log, "transcription", "noise", segments=noise)
+        unread = [f"Track {track + 1}: {'read in part' if kind == 'partial' else 'not read'}"
+                  for track, kind in sorted(trouble.items()) if kind != "silent"]
+        if unread:
+            self.log.add("warning", "media", "audio_incomplete",
+                         "Some of the sound in {clip} could not be read, so its transcript may be incomplete.",
+                         " · ".join(unread), clip=self.clip, action="retryClip")
 
     @quiet
     def missing(self):

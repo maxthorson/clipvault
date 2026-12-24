@@ -281,7 +281,7 @@ private struct ScanPress: ButtonStyle {
 
 /// The foot of the sidebar: the button, and one line about what is going on.
 struct ScanControl: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     @State private var justFinished = false
 
     private var phase: ScanButton.Phase {
@@ -316,7 +316,7 @@ struct ScanControl: View {
                         .accessibilityLabel("Indexing status: \(activity)")
                 } else {
                     HStack {
-                        Text(model.isGameRunning ? "Paused while a game runs" : model.lastScanLabel)
+                        if model.isGameRunning { Text("Paused while a game runs") } else { LastScan(at: model.lastScanAt) }
                         Spacer()
                         Text("\(model.indexedClipCount) \(model.indexedClipCount == 1 ? "clip" : "clips")").monospacedDigit()
                     }
@@ -335,5 +335,14 @@ struct ScanControl: View {
             try? await Task.sleep(for: .seconds(2.5))
             if !Task.isCancelled { justFinished = false }
         }
+    }
+}
+
+/// Counts up by itself. Nothing else redraws this corner while the app is idle.
+private struct LastScan: View {
+    let at: String
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { _ in Text(AppModel.scanLabel(at)) }
     }
 }

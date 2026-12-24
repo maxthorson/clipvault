@@ -112,3 +112,17 @@ import Testing
     #expect(clip.recorderMarkers.first?.start == 38.5)
     #expect(clip.propertyGroups.first?.fields.first?.value == "0")
 }
+
+@Test func anEmptyTranscriptSaysWhy() throws {
+    func title(_ status: String?) throws -> String {
+        var value: [String: Any] = ["id": 1]
+        value["transcript_status"] = status
+        return try #require(ClipRecord(value)).missingTranscript.title
+    }
+    #expect(try title("pending") == "Not transcribed yet")
+    #expect(try title("failed") == "Transcription failed")
+    #expect(try title("no_audio") == "No sound")
+    #expect(try title("no_speech") == "No speech detected")
+    // An older engine does not say.
+    #expect(try title(nil) == "No speech detected")
+}

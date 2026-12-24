@@ -58,7 +58,7 @@ struct LogLevelIcon: View {
 }
 
 struct LogsView: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     @State private var level: String?
     @State private var source: String?
     @State private var find = ""
@@ -134,18 +134,7 @@ struct LogsView: View {
                     }
                 }
 
-                if !model.diagnostic.isEmpty {
-                    DisclosureGroup("Raw engine output") {
-                        Text(model.diagnostic)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 8)
-                    }
-                    .font(.callout)
-                    .padding(.top, 28)
-                }
+                RawEngineOutput(model: model)
             }
             .padding(28)
         }
@@ -170,8 +159,29 @@ struct LogsView: View {
     }
 }
 
+/// Its own view, because this text can change every second.
+private struct RawEngineOutput: View {
+    let model: AppModel
+
+    var body: some View {
+        let text = model.diagnostic
+        if !text.isEmpty {
+            DisclosureGroup("Raw engine output") {
+                Text(text)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
+            }
+            .font(.callout)
+            .padding(.top, 28)
+        }
+    }
+}
+
 private struct LogRow: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     let entry: LogEntry
     let expanded: Bool
     let toggle: () -> Void
