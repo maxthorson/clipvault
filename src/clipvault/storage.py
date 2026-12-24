@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
-from clipvault import PIPELINE_VERSION, activity, details, organize
+from clipvault import PIPELINE_VERSION, activity, details, organize, speech
 from clipvault.domain import JobState, ProviderIdentity
 
 
@@ -722,8 +722,14 @@ class Storage:
         transcript = self.get_artifact(clip_id, "transcript")
         vision = self.get_artifact(clip_id, "vision")
         clip["transcript_segments"] = (
-            transcript["payload"].get("segments", []) if transcript else []
+            [part for part in transcript["payload"].get("segments", []) if speech.has_words(part.get("text"))]
+            if transcript else []
         )
+        if not speech.has_words(clip["transcript"]):
+            clip["transcript"] = ""
+        with self.connect() as connection:
+            job = connection.execute("SELECT state FROM jobs WHERE clip_id=?", (clip_id,)).fetchone()
+        clip["transcript_status"] = speech.status(transcript, clip["fingerprint"], job["state"] if job else "")
         self.with_highlights([clip])
         clip["moments"] = clip.get("events", vision["payload"].get("moments", []) if vision else [])
         for segment in clip["transcript_segments"]:

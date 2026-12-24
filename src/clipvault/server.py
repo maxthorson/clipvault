@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import shutil
+import sqlite3
 import sys
 import threading
 import time
@@ -15,7 +16,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
-from clipvault import PROTOCOL_VERSION, __version__, activity, hud, logbook, organize
+from clipvault import PROTOCOL_VERSION, __version__, activity, fake_mode, hud, logbook, organize
 from clipvault.discovery import FORMATS, DiscoveryService
 from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia
@@ -32,9 +33,7 @@ def default_data_dir() -> Path:
     override = os.environ.get("CLIPVAULT_DATA_DIR")
     if override:
         return Path(override)
-    application_support = Path.home() / "Library" / "Application Support"
-    canonical = application_support / "Clipvault"
-    legacy = application_support / "ClipVault"
+    canonical, legacy = fake_mode.standard_folders()
     return legacy if legacy.exists() and not canonical.exists() else canonical
 
 
@@ -86,6 +85,16 @@ class Backend:
         for clip in storage.recovered:
             level, source, message, _, action = activity.PROBLEMS["interrupted"]
             self.log.add(level, source, "interrupted", message, clip=clip, action=action)
+        self.test_models = provider_factory is fake_provider_factory
+        if self.test_models:
+            storage.set_setting(fake_mode.MARK, True)
+        else:
+            try:
+                fake_mode.repair(storage, self.log)
+            except sqlite3.Error as error:  # Another engine may be busy. The next start tries again.
+                self.log.add("error", "library", "repair_failed",
+                             "The library could not be checked for results that need to be made again. "
+                             "Restart Clipvault to try again.", error=error)
 
     def _background_event(self, event: str, payload: dict[str, Any]) -> None:
         self.emit(event, payload)
@@ -239,6 +248,7 @@ class Backend:
             "protocolVersion": PROTOCOL_VERSION,
             "engineVersion": __version__,
             "schemaVersion": SCHEMA_VERSION,
+            "testModels": self.test_models,
         }
 
     def system_status(self, _: dict[str, Any]) -> dict[str, Any]:
@@ -256,6 +266,7 @@ class Backend:
             "ffmpeg": shutil.which("ffmpeg") is not None,
             "ffprobe": shutil.which("ffprobe") is not None,
             "packages": packages,
+            "testModels": self.test_models,
         }
 
     def update_settings(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -502,14 +513,17 @@ class Backend:
         self.storage.set_setting("paused", paused)
         return {"paused": paused}
 
+    def _pending_jobs(self) -> list[int]:
+        """Clips to analyze, including those whose drive has come back."""
+        jobs = self.storage.list_jobs((*PENDING, JobState.UNAVAILABLE))
+        return [int(job["id"]) for job in jobs
+                if job["state"] != JobState.UNAVAILABLE or Path(job["filepath"]).is_file()]
+
     def process_queue(self, params: dict[str, Any]) -> dict[str, Any]:
-        jobs = self.storage.list_jobs(PENDING)
-        return self._process_job_ids(
-            [int(job["id"]) for job in jobs], background=bool(params.get("background")))
+        return self._process_job_ids(self._pending_jobs(), background=bool(params.get("background")))
 
     def start_initial_index_async(self, _: dict[str, Any]) -> dict[str, Any]:
-        jobs = self.storage.list_jobs(PENDING)
-        return self._start_async_batch([int(job["id"]) for job in jobs])
+        return self._start_async_batch(self._pending_jobs())
 
     def process_jobs(self, params: dict[str, Any]) -> dict[str, Any]:
         return self._process_job_ids(self._validated_job_ids(params))
@@ -765,10 +779,24 @@ def serve(backend: Backend) -> None:
             break
 
 
+def open_backend(data_dir: Path) -> Backend:
+    """Open a library with the real models, or with the test models where they are allowed."""
+    storage = Storage(data_dir)
+    wanted = os.environ.get("CLIPVAULT_FAKE_PROVIDERS") == "1"
+    refused = fake_mode.refusal(storage) if wanted else ""
+    backend = Backend(storage, fake_provider_factory if wanted and not refused else None)
+    if refused:
+        backend.log.add("warning", "engine", "test_models_refused",
+                        "Clipvault was started with test models, but this library uses the real ones.", refused)
+        print(f"clipvault: CLIPVAULT_FAKE_PROVIDERS was ignored. {refused}", file=sys.stderr)
+    elif wanted:
+        backend.log.add("warning", "engine", "test_models",
+                        "This library uses test models, so its transcripts and descriptions are made up.")
+    return backend
+
+
 def main() -> None:
-    storage = Storage(default_data_dir())
-    factory = fake_provider_factory if os.environ.get("CLIPVAULT_FAKE_PROVIDERS") == "1" else None
-    serve(Backend(storage, factory))
+    serve(open_backend(default_data_dir()))
 
 
 if __name__ == "__main__":

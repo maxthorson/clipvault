@@ -171,6 +171,20 @@ The normal engine uses `~/Library/Application Support/Clipvault` with a legacy
 with `CLIPVAULT_DATA_DIR` or the CLI's global `--data-dir` before a subcommand.
 `clipvault-engine` ignores command-line arguments. A test of it must set
 `CLIPVAULT_DATA_DIR` and `CLIPVAULT_FAKE_PROVIDERS=1`, or it opens the real library.
+
+Test models make up every transcript and description. `CLIPVAULT_FAKE_PROVIDERS=1` works
+only in a library that was started with it (`testModels` in its settings), never in the
+app's own folder or one with real results. Otherwise the engine ignores it, uses the real
+models and says so in Logs. `testModels` in the `handshake` and `getSystemStatus` replies
+tells which models are in use. When an engine with real models opens a library, it removes
+every result from a test model and queues those clips. They are missing from the library
+view until they are analyzed again. Files, folders and favorites stay. See `fake_mode.py`.
+
+`speech.py` decides what goes into a transcript. A saved one carries `speech.VERSION`.
+When you change how speech is heard, raise it only if old transcripts are wrong, because
+each clip takes minutes, and keep `speech.usable` accepting the good ones. `getClip` returns
+`transcript_status`: `ready`, `no_speech`, `no_audio`, `partial`, `pending` or `failed`.
+
 Storage initialization can recover interrupted jobs. Keep one engine per
 library. For passive inspection use read-only SQLite against `clipvault.sqlite3`.
 Use a consistent SQLite backup before migration experiments.
