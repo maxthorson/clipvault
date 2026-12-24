@@ -391,7 +391,6 @@ pub mod pillow { pub struct Img { pub w: usize, pub h: usize, pub c: usize, pub 
 pub fn load_frame(path: &Path) -> Result<Img>;                                       // 1920x1080 RGB
 pub fn match_map(frame: &Img) -> String;
 pub fn consensus(samples: &[Sample]) -> String;
-pub fn visual_vote(frames: &[PathBuf]) -> Result<Object>;
 pub trait Ocr: Sync { fn read(&self, image: &Img, mode: u8) -> Result<Vec<String>>; }
 pub struct Tesseract { /* 4 workers, 8 pages per process, equal crops read once */ }
 pub fn observe(frame: &Img, game: &str, ocr: &dyn Ocr) -> Result<Sample>;
