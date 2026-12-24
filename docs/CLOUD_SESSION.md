@@ -65,9 +65,9 @@ The installed app has also run on the owner's Windows 11 laptop. See "Results on
 | Part | State |
 | --- | --- |
 | `cv-core` | Done. 3,973 public and 34,081 private comparisons with Python, none different |
-| `cv-vision` | Ported. 455 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
-| `cv-rules` | Ported. 4,852 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
-| `cv-library` | Ported. 580 public comparisons, none different. Private comparisons have not run |
+| `cv-vision` | Ported. 460 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
+| `cv-rules` | Ported. 7,356 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
+| `cv-library` | Ported. 1,183 public comparisons, none different. Private comparisons have not run |
 | `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. The three real models ran with it on the Windows laptop. See "Model files" below |
 | `cv-app` | All pages are written, and compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
 | `cv-player` | Written, tested with generated clips and used by the clip page. On the Windows laptop the graphics card decoded H.264 and HEVC |
@@ -94,8 +94,28 @@ together. They say nothing about how well it reads real gameplay.
   playing on time while others were indexed.
 - Closing the app during indexing left no program running, and the next scan did the rest.
 - Fixed: a quick tap on the timeline was lost when the press and release came within one frame.
-- Open: the video model repeated itself until its answer was cut off for one part of one clip, in both runs. Whisper wrote
-  "." or "Thank you." for tracks that only held a hum.
+- The video model repeated itself until its answer was cut off for one part of one clip, in both runs. See the next
+  section. Whisper wrote "." or "Thank you." for tracks that only held a hum. `whisper.patch` was made for that later.
+
+### Real gameplay on the Windows laptop
+
+December 24, 2026. The same installed release, before the changes named below, and a separate library with 34 of the owner's
+clips. None is a holdout clip. **Six are finished and compared, 28 are left.** The library and the clips stay on the laptop.
+
+- The game was right in all six: Among Us, Assetto Corsa, Astroneer twice, DayZ and Fortnite.
+- Fortnite: all 4 kills and 3 deaths are real, with the right times, map and island code. They were checked against the frames, the
+  score on screen and the recorder's own markers. Nothing was made up.
+- Among Us: map, rooms and three separate sound tracks were right. It missed a body report and the vote after it.
+- The other four claim no events. The review labels name no kill, death, win or loss in them.
+- **Speed was 7 to 11 minutes for a clip of one minute**, and longer for Fortnite. The laptop's power mode held the card at
+  18 to 20 W and often 210 MHz. Try again in a faster power mode before calling this the app's speed.
+- **Answers were cut off often**, for at least 6 parts in a row in one clip. The model counted on from a number or repeated a banner until
+  its 320 tokens were gone, so scene, action and tags were lost.
+- Fixed in the code: such a part is asked once more, with lists limited to six phrases. A script on the laptop asked the real
+  model that way about 6 cut-off parts, and all 6 came back whole. 6 good parts stayed sensible. The Rust code for it has
+  only had its unit tests. It changes the vision model's version, so clips are looked at again.
+
+Next: install a build with this fix, index the other clips, and compare them with `evaluation/full_review_observations.csv`.
 
 When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
 
@@ -133,7 +153,7 @@ from the library view until they are analyzed again, which takes minutes each.
 7. Count again as in step 3, and listen to a few clips that still have no transcript.
 
 Known limits: the cutoffs for unclear speech are not calibrated on real clips. Transcription is English only.
-A game can't be corrected by hand. The Rust version does not have these fixes yet.
+A game can't be corrected by hand. The Rust version has the same engine fixes on `windows-rust`. They have not run on Windows.
 
 ## What each computer can do
 

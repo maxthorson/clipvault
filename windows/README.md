@@ -1,6 +1,6 @@
 # ClipVault for Windows
 
-The Windows engine and app, written in Rust. Nothing here has run on Windows itself yet. [Where work stands](../docs/CLOUD_SESSION.md) lists what is done, and
+The Windows engine and app, written in Rust. It has run on one Windows 11 laptop so far. [Where work stands](../docs/CLOUD_SESSION.md) lists what is done, and
 [the plan](PLAN.md) explains the choices. The Mac app and its Python engine in `src/clipvault` stay
 the reference: the same library must give the same answers in both.
 
