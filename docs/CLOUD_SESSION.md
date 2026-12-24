@@ -88,7 +88,7 @@ together. They say nothing about how well it reads real gameplay.
 
 - The installer took 5 seconds and Defender did not object. The 8.4 GB of models came in under 4 minutes.
 - The window shows in 0.6 to 0.7 seconds. The app uses about 300 MB, and 400 to 500 MB while a clip plays.
-- **Indexing takes about 35 seconds per clip.** With the same card held to 20 W by the laptop's power mode it took 2.5 minutes.
+- **Indexing takes about 35 seconds per clip.** With the same card drawing only 20 W it took 2.5 minutes.
   The peak was 7.4 GB of graphics memory.
 - Playback with sound, jumping from the transcript, and export worked. Exports are identical to the originals. A clip kept
   playing on time while others were indexed.
@@ -107,8 +107,10 @@ clips. None is a holdout clip. **Six are finished and compared, 28 are left.** T
   score on screen and the recorder's own markers. Nothing was made up.
 - Among Us: map, rooms and three separate sound tracks were right. It missed a body report and the vote after it.
 - The other four claim no events. The review labels name no kill, death, win or loss in them.
-- **Speed was 7 to 11 minutes for a clip of one minute**, and longer for Fortnite. The laptop's power mode held the card at
-  18 to 20 W and often 210 MHz. Try again in a faster power mode before calling this the app's speed.
+- **Speed depends on how much power the card gets.** Overnight it drew 18 to 20 W, often at 210 MHz, and a clip of one minute took
+  7 to 11 minutes. That afternoon the same laptop and build drew about 55 W of its 60 W limit, and one part took 4.7 seconds instead of 20 to 75:
+  about 2 minutes for a clip. Why it was held back overnight is not known. "SAMSUNG MODE" is only the name of the power plan,
+  and was active both times. Check the card's power before judging the app's speed.
 - **Answers were cut off often**, for at least 6 parts in a row in one clip. The model counted on from a number or repeated a banner until
   its 320 tokens were gone, so scene, action and tags were lost.
 - Fixed in the code: such a part is asked once more, with lists limited to six phrases. A script on the laptop asked the real
