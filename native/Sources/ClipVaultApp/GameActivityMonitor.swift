@@ -3,6 +3,7 @@ import Foundation
 
 final class GameActivityMonitor {
     private var bundleIDs: Set<String> = []
+    private var reported: Bool?
     private var observers: [NSObjectProtocol] = []
     var onActivityChanged: ((Bool) -> Void)?
 
@@ -18,14 +19,18 @@ final class GameActivityMonitor {
 
     func configure(bundleIDs: [String]) {
         self.bundleIDs = Set(bundleIDs)
+        reported = nil
         publish()
     }
 
     private func publish() {
-        let running = NSWorkspace.shared.runningApplications.contains { application in
+        // Asking about every running app is slow, and any app can start or quit.
+        let running = !bundleIDs.isEmpty && NSWorkspace.shared.runningApplications.contains { application in
             guard let identifier = application.bundleIdentifier else { return false }
             return bundleIDs.contains(identifier)
         }
+        guard running != reported else { return }
+        reported = running
         onActivityChanged?(running)
     }
 }
