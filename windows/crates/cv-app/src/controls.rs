@@ -303,11 +303,18 @@ pub fn panel_frame(ctx: &Context, padding: i8) -> Frame {
 /// VaultSectionHeader for pages laid out by egui: the page title, and a quiet
 /// detail at the far end.
 pub fn page_header(ui: &mut Ui, title: &str, detail: Option<&str>) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
+    page_header_at(ui, rect.min, rect.width(), title, detail);
+}
+/// The same for pages that place everything themselves. It is 31 high.
+pub fn page_header_at(ui: &mut Ui, o: egui::Pos2, width: f32, title: &str, detail: Option<&str>) {
     let t = Theme::of(ui.ctx());
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
-    r.widget_info(|| WidgetInfo::labeled(Role::Heading, true, title));
-    ink::wide(ui.painter(), rect.left(), rect.top() + 16.0, rect.width() - 160.0, title, theme::heading::LARGE, t.text(), 1);
-    if let Some(detail) = detail { line(ui.painter(), Side::Right, rect.right(), rect.top() + 21.0, 160.0, detail, theme::CALLOUT, t.secondary()); }
+    let r = ink::wide(ui.painter(), o.x, o.y + 16.0, width - 160.0, title, theme::heading::LARGE, t.text(), 1);
+    ink::spoken(ui, r, Role::Heading, title);
+    if let Some(detail) = detail {
+        let r = line(ui.painter(), Side::Right, o.x + width, o.y + 21.0, 160.0, detail, theme::CALLOUT, t.secondary());
+        ink::spoken(ui, r, Role::Label, detail);
+    }
 }
 
 /// An icon, a title and a line of help, centred on `top` for empty pages.

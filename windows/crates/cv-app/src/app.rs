@@ -87,14 +87,25 @@ impl App {
         self.keys(&ctx);
 
         let page = self.model.destination;
-        if self.shown.replace(page) != Some(page) && page == Destination::Search { self.pages.search.focus = true }
+        if self.shown.replace(page) != Some(page) {
+            match page {
+                Destination::Search => self.pages.search.focus = true,
+                // These start over each time, without a filter or an open row.
+                Destination::Jobs => self.pages.activity = Default::default(),
+                Destination::Logs => self.pages.logs = Default::default(),
+                Destination::Settings => self.pages.settings = Default::default(),
+                _ => {}
+            }
+        }
 
         let now = self.fixed_now.unwrap_or_else(Timestamp::now);
         let mut cx = Cx { model: &mut self.model, thumbs: &mut self.thumbs, now };
         shell::show(ui, &mut cx, &mut self.pages);
         folder_editor::show(&ctx, &mut cx, &mut self.pages.folder_editor);
         sidebar::sheets(&ctx, &mut cx, &mut self.pages.sidebar);
+        logs::sheets(&ctx, &mut cx, &mut self.pages.logs);
         cards::drag_preview(&ctx, &mut cx);
+        import::drops(&ctx, cx.model);
 
         for effect in std::mem::take(&mut self.model.effects) {
             match effect { Effect::Copy(text) => ctx.copy_text(text), Effect::Reveal(path) => platform::reveal(&path) }

@@ -80,8 +80,8 @@ fn content(ui: &mut Ui, cx: &mut Cx, state: &mut State, view: Rect) {
     y += 32.0 + GAP;
 
     if cx.model.is_indexing {
-        banner(ui, cx.model, Rect::from_min_size(pos2(left, o.y + y), vec2(width, 64.0)));
-        y += 64.0 + GAP;
+        banner(ui, cx.model, Rect::from_min_size(pos2(left, o.y + y), vec2(width, BANNER)));
+        y += BANNER + GAP;
     }
     if !loaded {
         waiting(ui, cx, state, pos2(left + width / 2.0, o.y + y));
@@ -265,8 +265,9 @@ fn empty(ui: &mut Ui, model: &mut Model, folder: Option<i64>, rect: Rect) {
     }
 }
 
-/// IndexBanner
-fn banner(ui: &mut Ui, model: &Model, rect: Rect) {
+/// IndexBanner, for the library and Activity.
+pub const BANNER: f32 = 78.0;
+pub fn banner(ui: &mut Ui, model: &Model, rect: Rect) {
     let t = Theme::of(ui.ctx());
     panel(ui.painter(), rect);
     let y = rect.top() + 24.0;
@@ -279,7 +280,7 @@ fn banner(ui: &mut Ui, model: &Model, rect: Rect) {
     let detail = if model.indexing_detail.is_empty() { "Indexing…" } else { &model.indexing_detail };
     let r = line(ui.painter(), Side::Left, rect.left() + 40.0, y, room, detail, theme::HEADLINE, t.text());
     spoken(ui, r, Role::Label, detail);
-    controls::progress(ui, at(rect.min, 16.0, 42.0, rect.width() - 32.0, 6.0), model.index_progress, "Progress through this clip");
+    controls::progress(ui, at(rect.min, 16.0, 49.5, rect.width() - 32.0, 6.0), model.index_progress, "Progress through this clip");
 }
 
 #[cfg(test)]
