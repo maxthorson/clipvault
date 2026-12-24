@@ -235,7 +235,7 @@ windows/
   native/            build scripts for llama.cpp, whisper.cpp, FFmpeg, Tesseract
 ```
 
-Shared resources (`places.json`, `*.npz`, `game_profiles_v1.json`, `map_context.json`) are read from `src/clipvault` with
+Shared resources (`places.json`, `*.npz`, `map_context.json`) are read from `src/clipvault` with
 `include_bytes!`, so there is one copy.
 
 ### 5.2 Crates
@@ -265,7 +265,6 @@ Parity: **B** bit-exact, **N** numeric limit, **E** equal output (text or JSON),
 | domain, `__init__` | 80 | cv-core | E | Job state names |
 | minimap | 62 | cv-vision::minimap, sift | N | Section 4. Tie goes to the lowest index |
 | pixelfont | 73 | cv-vision::pixelfont | N 1e-5 | Float resize, correlation, `argmax` picks the first of equals |
-| games: layout vote | 229 | cv-vision::layout | N 1e-5 | float16 weights, blank limit .03, at least 9 frames |
 | games: names | | cv-rules::games | E | Alias table, `title()` after apostrophes |
 | ocr | 106 | cv-vision::ocr | E | Same Tesseract version **and** `eng.traineddata`. Form feed split. `;` in PATH. No console window |
 | screen: observe | 534 | cv-vision::screen | B masks | Point thresholds straight after resize |
@@ -343,7 +342,7 @@ defaults come from `docs/RECORDERS.md`. Only SteelSeries was ever checked with a
 4. **Database, both ways.** Rust opens a Python-made fixture and Python opens a Rust-made one. Compare schema, listings, search results and order, `PRAGMA integrity_check`.
 5. **End to end.** Fake providers, generated video, import, search, playback, through JSONL on both engines. Ignore times and run ids.
 
-Functions with goldens: every `pillow::*`, `minimap::match_map`, `pixelfont::read`, `layout::visual_vote`, `screen::observe`, each feed reader,
+Functions with goldens: every `pillow::*`, `minimap::match_map`, `pixelfont::read`, `screen::observe`, each feed reader,
 `hud::{classify, analyze, corroborate, describe}`, `screen::interpret`, `places::read`, `clip_title`, taxonomy `classify`, `rules`, `recorders::identify`, `filtered`, `search`, `redact`, `pyjson::dumps`, provider JSON parser, all JSONL answers.
 
 FFmpeg frames themselves may differ slightly between ARM and x86 scaling code, and Tesseract may read a doubtful letter differently.
@@ -383,7 +382,7 @@ pub mod pytext { pub fn casefold(s: &str) -> String; pub fn title(s: &str) -> St
 
 ### Package 1: `cv-vision` (pixels, OCR)
 
-Moves the spike in, then ports pixelfont, layouts, OCR scheduling, screen and feed readers, HUD collection. Done when masks are bit-exact and map answers all match.
+Moves the spike in, then ports pixelfont, OCR scheduling, screen and feed readers, HUD collection. Done when masks are bit-exact and map answers all match.
 
 ```rust
 pub mod pillow { pub struct Img { pub w: usize, pub h: usize, pub c: usize, pub px: Vec<u8> }

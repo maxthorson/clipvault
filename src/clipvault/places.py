@@ -50,14 +50,15 @@ KILLERS = {"valorant": player_events.AGENTS, "overwatch": CORPUS["heroes"]["over
 NETHER = {"Nether Wastes", "Soul Sand Valley", "Crimson Forest", "Warped Forest", "Basalt Deltas"}
 END = {"The End", "End Highlands", "End Midlands", "End Barrens", "Small End Islands"}
 PANEL = re.compile(r"\b(?:inventory|storage|container|backpack|crafting|equipment|loot|loading|please wait|"
-                   r"settings|options|main menu|lobby|matchmaking)\b")
+                   r"settings|options|main menu|lobby|matchmaking|wake up|pick up|interact)\b")
 
 
 def titled(game, place, segments):
     """Accept a printed heading of an uncataloged game as its map.
 
-    A locker, a crafting bench and a loading screen print headings too, so a
-    name that ever shares its view with such a panel is an object, not a map.
+    A locker, a crafting bench and a loading screen print headings too, and so
+    does a box the player can wake up in. A name that ever shares its view with
+    such a panel or prompt is an object, not a map.
     Without a known game only a map that some catalog holds is accepted.
     """
     if PANEL.search(key(place)):

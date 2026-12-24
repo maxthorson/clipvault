@@ -1,4 +1,4 @@
-//! Reads game screens: pictures, map recognition, the game layout vote, Tesseract and HUD collection.
+//! Reads game screens: pictures, map recognition, Tesseract and HUD collection.
 //! Modules carry the names of the Python files they port. What a line of text means is in cv-rules.
 
 pub mod games;

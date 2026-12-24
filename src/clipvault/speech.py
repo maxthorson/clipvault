@@ -15,8 +15,6 @@ from clipvault.domain import Transcript
 
 LANGUAGE = "en"
 VERSION = f"speech-v2:{LANGUAGE}"
-# Transcripts from before versions. They stand unless `usable` finds a known fault.
-EARLIER = ""
 
 SEPARATE = {"Game", "Mic", "Chat", "Desktop"}
 # What Whisper writes for silence and hum. People say these too, so the phrase alone
@@ -118,17 +116,9 @@ def listen(paths: list, names: list[str], transcribe: Callable, *, duration: flo
     return found, noise
 
 
-def usable(payload: dict[str, Any], version: str, tracks: int, names: list[str]) -> bool:
-    """Whether a saved transcript still stands. Most earlier ones do, and each costs minutes to redo."""
-    if "segments" not in payload or payload.get("tracks") != tracks or payload.get("unread"):
-        return False
-    return version == VERSION or (
-        version == EARLIER and payload.get("language", LANGUAGE) == LANGUAGE and not unheard(payload, names))
-
-
-def unheard(payload: dict[str, Any], names: list[str]) -> bool:
-    """Earlier versions never listened to a mix, even when the other tracks were silent."""
-    return bool(mixes(names)) and not has_words(payload.get("text"))
+def usable(payload: dict[str, Any], tracks: int) -> bool:
+    """Whether a saved transcript covers the whole clip, so that it need not be made again."""
+    return "segments" in payload and payload.get("tracks") == tracks and not payload.get("unread")
 
 
 def status(artifact: dict[str, Any] | None, fingerprint: str, state: str) -> str:

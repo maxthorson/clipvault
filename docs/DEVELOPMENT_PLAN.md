@@ -43,7 +43,7 @@ plus a 60-second cooldown.
   remain readable so the product-name casing change never strands an index or
   downloaded models.
 - Source media is immutable. The prototype `data/` index is not migrated.
-- Models are downloaded during onboarding. Defaults are Qwen2.5-VL 7B 4-bit,
+- Models are downloaded during onboarding. Defaults are Qwen3.5 9B 4-bit,
   Whisper large-v3-turbo, and BGE Small through MLX.
 - MLX is the default Apple Silicon provider, not a core-engine dependency.
   Provider interfaces and stored provenance must accommodate future local or

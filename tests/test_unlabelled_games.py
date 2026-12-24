@@ -16,7 +16,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from clipvault import games, hud
-from clipvault.domain import ClipEvidence
+from clipvault.domain import ClipEvidence, JobState
 from clipvault.domain import ProviderIdentity
 from clipvault.fingerprint import fingerprint_file
 from clipvault.media import FFmpegMedia, MediaError
@@ -56,7 +56,7 @@ CASES = {
                                                                                           "Minecraft"], U, 3),
     "a browser showing a game's name": (NAME, CHROME + "|ROCKET LEAGUE", [U, U, U, "Rocket League"], U, U, 0),
     "not a game": (NAME, "", ["None", "Not a game", U] * 2, U, U, 3),
-    "labelled clip": ("Valorant__2026-01-04__10-20-30.mp4", "", ["Overwatch"] * 6, "Overwatch", "Valorant", -3),
+    "labelled clip": ("Valorant__2026-01-04__10-20-30.mp4", "", ["Overwatch"] * 6, "Overwatch", "Valorant", 0),
     "known limit: always the same wrong answer": (NAME, "", ["Call of Duty"] * 6, "Call of Duty", "Call of Duty", -1),
 }
 
@@ -178,57 +178,59 @@ def test_results_are_kept_on_the_next_run(tmp_path):
     assert (clip["game"], clip["game_source"]) == ("Palworld", "vision, whole clip")
 
 
-def age(db, clip_id, model, payload, version="game-id-v3"):
-    """Rewrite a finished clip as the previous version left it."""
-    clip = db.get_clip(clip_id)
-    db.put_artifact(clip_id, "game-identification", clip["fingerprint"], model.identity, payload,
-                    prompt_version=f"{version}:{clip['filename']}:512")
+NOTHING_READ = {"ocr": True, "raw": {}, "events": [], "observations": [], "map": "", "race_name": "", "target": ""}
 
 
-def test_a_known_game_from_the_previous_version_is_not_looked_at_again(tmp_path, monkeypatch):
-    db, clip_id, job, model, engine = index(tmp_path, NAME, ["Rust"] * 2, U)
-    age(db, clip_id, model, {"game": "Rust", "family": "general", "source": "vision", "layout": ""})
-    monkeypatch.setattr(FFmpegMedia, "extract_frames", None)
-    before = model.asked, model.segments
-    assert engine.run_job(job)["state"] == "complete"
-    assert (model.asked, model.segments) == before and db.get_clip(clip_id)["game"] == "Rust"
-
-
-def test_an_unknown_game_is_looked_at_once_more(tmp_path):
+def test_finished_clips_are_read_again_when_the_rules_change(tmp_path, monkeypatch):
+    monkeypatch.setattr(hud, "ocr_path", lambda: "")
     db, clip_id, job, model, engine = index(tmp_path, NAME, [], U)
-    vision = db.get_artifact(clip_id, "vision")
-    clip = db.get_clip(clip_id)
-    # The previous version asked about the parts under another checkpoint.
-    db.put_artifact(clip_id, "vision", clip["fingerprint"], model.identity, vision["payload"],
-                    prompt_version=vision["prompt_version"].removesuffix("|naming"))
-    assert db.unidentified_jobs(games.VERSION) == []
-    age(db, clip_id, model, {"game": U, "family": "general", "source": "unresolved", "layout": ""})
-    assert db.unidentified_jobs(games.VERSION) == [job]
-
+    monkeypatch.setattr(hud, "ocr_path", lambda: "reader")
+    monkeypatch.setattr(hud, "scan", lambda *a, **k: NOTHING_READ)
     backend = Backend(db, lambda: (model, Ears(), Words()))
-    model.asked = model.segments = 0
     assert db.list_clips()[0]["state"] == "complete"  # It stays in the library until its turn.
-    done = backend.process_queue({})
-    assert [j["id"] for j in done["jobs"]] == [job] and db.get_clip(clip_id)["game"] == U
-    assert (model.asked, model.segments) == (6, 0)  # Its parts are not watched again.
+    # It was finished without a text reader, and there is one now.
+    assert [j["id"] for j in backend.process_queue({})["jobs"]] == [job]
     assert backend.process_queue({}) == {"started": True, "jobs": []}
 
-    # With an answer this time, the clip gets its game.
-    age(db, clip_id, model, {"game": U, "family": "general", "source": "unresolved", "layout": ""})
-    model.looks = ["Rust", "Rust"]
-    backend.process_queue({})
-    assert db.get_clip(clip_id)["game"] == "Rust"
+    monkeypatch.setattr(games, "VERSION", "game-id-next")
+    backend = Backend(db, lambda: (model, Ears(), Words()))  # New rules come with a new engine.
+    model.looks, model.asked = ["Rust", "Rust"], 0
+    assert [j["id"] for j in backend.process_queue({})["jobs"]] == [job]
+    assert db.get_clip(clip_id)["game"] == "Rust" and model.asked == 2
     assert [clip["id"] for clip in backend.search({"query": "Rust"})] == [clip_id]
 
-    age(db, clip_id, model, {"game": "Rust", "source": "vision"})
-    assert db.unidentified_jobs(games.VERSION) == []
+
+def test_a_clip_keeps_its_result_when_reading_it_again_fails(tmp_path, monkeypatch):
+    db, clip_id, job, model, _ = index(tmp_path, NAME, ["Rust", "Rust"], U)
+    monkeypatch.setattr(hud, "ocr_path", lambda: "reader")
+    monkeypatch.setattr(games, "VERSION", "game-id-next")
+
+    def broken(*args, **kwargs):
+        raise MediaError("no")
+    monkeypatch.setattr(FFmpegMedia, "extract_frames", broken)
+    backend = Backend(db, lambda: (model, Ears(), Words()))
+    assert [j["state"] for j in backend.process_queue({})["jobs"]] == ["complete"]
+    assert db.get_clip(clip_id)["game"] == "Rust"
+    assert backend.process_queue({})["jobs"] == []  # Not again until the engine starts anew.
+    # An engine that stops in the middle leaves the clip in the library too.
+    db.transition_job(job, JobState.PROBING)
+    assert Storage(tmp_path / "data").recovered and db.get_job(job)["state"] == "complete"
+
+
+def test_new_clips_go_before_clips_that_are_read_again(tmp_path, monkeypatch):
+    db, _, old, model, _ = index(tmp_path, NAME, [], U)
+    second = Path(shutil.copy(video(seconds=6), tmp_path / "second 2026-01-04 10-20-31.mp4"))
+    _, other, _ = db.discover_clip(second, fingerprint_file(second))
+    monkeypatch.setattr(hud, "ocr_path", lambda: "reader")
+    monkeypatch.setattr(hud, "scan", lambda *a, **k: NOTHING_READ)
+    assert Backend(db, lambda: (model, Ears(), Words()))._jobs_to_run() == [other, old]
 
 
 def test_a_clip_that_is_away_is_left_in_the_library(tmp_path):
-    db, clip_id, _, model, _ = index(tmp_path, NAME, [], U)
-    age(db, clip_id, model, {"game": U, "source": "unresolved"})
+    db, clip_id, *_ = index(tmp_path, NAME, [], U)
+    assert db.outdated_jobs("next")
     Path(db.get_clip(clip_id)["filepath"]).unlink()
-    assert db.unidentified_jobs(games.VERSION) == []
+    assert db.outdated_jobs("next") == []
 
 
 def test_unreadable_large_frames_leave_the_game_unknown(tmp_path, monkeypatch):
@@ -239,14 +241,13 @@ def test_unreadable_large_frames_leave_the_game_unknown(tmp_path, monkeypatch):
     assert (db.get_clip(clip_id)["game"], model.asked) == (U, 3)
 
 
-def test_the_label_and_the_layout_disagree_until_the_screen_decides(tmp_path, monkeypatch):
-    monkeypatch.setattr(games, "visual_vote", lambda frames: "Valorant")
+def test_a_wrong_label_stands_until_the_screen_decides(tmp_path):
     name = "Overwatch__2026-01-04__10-20-30.mp4"
-    db, clip_id, _, model, _ = index(tmp_path / "a", name, ["Valorant", "Overwatch", U, "Valorant"], U, lettering=SPIKE)
+    db, clip_id, _, model, _ = index(tmp_path / "a", name, ["Valorant"] * 3, U, lettering=SPIKE)
     assert (db.get_clip_detail(clip_id)["game_source"], db.get_clip(clip_id)["game"], model.asked) == (
-        "vision + layout", "Valorant", 4)
-    db, clip_id, _, model, _ = index(tmp_path / "b", name, ["Valorant", "Overwatch", U] * 2, U)
-    assert (db.get_clip_detail(clip_id)["game_source"], db.get_clip(clip_id)["game"], model.asked) == ("conflict", U, 6)
+        "vision + screen text", "Valorant", 3)
+    db, clip_id, _, model, _ = index(tmp_path / "b", name, ["Valorant"] * 3, U)
+    assert (db.get_clip(clip_id)["game"], model.asked) == ("Overwatch", 3)
 
 
 @pytest.mark.parametrize("answer,title", [
@@ -254,7 +255,7 @@ def test_the_label_and_the_layout_disagree_until_the_screen_decides(tmp_path, mo
     ("Fortnite: Chapter 5", "Fortnite"), ("VALORANT (Riot Games)", "Valorant"), ("['Valorant']", "Valorant"),
     ("Tom Clancy's Rainbow Six® Siege", "Rainbow Six Siege"), ("Grand Theft Auto V", "GTA V"),
     ("Battlefield™ 2042", "Battlefield 2042"), ("Elden Ring Deluxe Edition", "Elden Ring"),
-    ("Sledding Game Demo", "Sledding Game Demo"), ("Dead or Alive 6", "Dead Or Alive 6"), ("No Man's Sky", "No Man's Sky"),
+    ("Sledding Game Demo", "Sledding Game"), ("Dead or Alive 6", "Dead Or Alive 6"), ("No Man's Sky", "No Man's Sky"),
     ("Halo Infinite", "Halo Infinite"), ("PEAK", "PEAK"), ("The Finals", "The Finals"),
     ("Valorant or Overwatch", ""), ("Valorant, Overwatch", ""), ("Rust/DayZ", ""), ("Unknown (possibly Valorant)", ""),
     ("possibly Valorant", ""), ("First-person shooter", ""), ("Racing Game", ""), ("Windows Desktop", ""),

@@ -3,15 +3,15 @@
 
 use std::sync::LazyLock;
 
-use cv_core::pytext::{WORD, casefold, ratio, strip};
-use cv_core::{Object, Result};
+use cv_core::pytext::{WORD, casefold, ratio, round, strip};
+use cv_core::{Json, Object, Result};
 use cv_rules::player_events::{AGENTS, clean_name, closest};
 use regex::Regex;
 use serde_json::json;
 
 use crate::ocr::Ocr;
 use crate::pillow::{Filter, Img, affine_bicubic, blank, crop, expand, gaussian_blur_l, resize, rotate_bicubic, to_l};
-use crate::pixels::{Mask, argmax, colors, highest, lowest, median, places, runs};
+use crate::pixels::{Mask, Windows, argmax, colors, highest, lowest, median, places, runs};
 
 /// `re.findall(r"\w+", text)`, or longer words only.
 fn words(text: &str, least: usize) -> Vec<&str> {
@@ -82,29 +82,61 @@ fn share_of<T: PartialEq>(items: &[T], value: T) -> f64 {
     items.iter().filter(|v| **v == value).count() as f64 / items.len() as f64
 }
 
-/// Local rows of the kill feed as [index, seam, sure], and the kill medal.
+/// From one row of the kill feed to the next, in a 1080p picture.
+const PITCH: f64 = 39.0;
+/// Height of a row. Other screen shapes squeeze or stretch it.
+const ROWS: [usize; 4] = [33, 30, 28, 36];
+const SETTLED: f64 = 0.998;
+
+/// The best of overlapping finds, from the top. Each is (score, top, the rest).
+fn apart<S: Ord + Copy, T: Copy>(mut found: Vec<(S, usize, T)>, height: usize) -> Vec<(S, usize, T)> {
+    found.sort_by_key(|item| std::cmp::Reverse(item.0));
+    let least = 0.75 * PITCH * height as f64 / 33.0;
+    let mut kept: Vec<(S, usize, T)> = vec![];
+    for item in found {
+        if kept.iter().all(|other| item.1.abs_diff(other.1) as f64 >= least) {
+            kept.push(item);
+        }
+    }
+    kept.sort_by_key(|item| item.1);
+    kept
+}
+
+/// The lines where a row can start, from its colors in every window.
 ///
-/// The game draws a yellow outline around the local player's side of a row. The
-/// seam between the two colors depends on the victim's name, so it tells rows
-/// apart. A small outlined portrait before a row is only an assist.
-pub fn valorant(image: &Img) -> Object {
-    let panel = crop(image, 1300, 90, 1910, 330);
-    let (warm, level): (Vec<bool>, Vec<i32>) = colors(&panel)
+/// Each color peaks there. Scenery in the same color can hide one peak, not both. Trying
+/// the outline a few lines away as well would let yellow scenery pass for one.
+fn settled(red: &Windows, teal: &Windows, size: f64) -> Vec<usize> {
+    let peaks = |total: &[i32], y: usize| {
+        let around = total[y.saturating_sub(5)..total.len().min(y + 6)].iter().copied().max().unwrap_or(0);
+        f64::from(total[y]) >= SETTLED * f64::from(around)
+    };
+    let (red, teal) = (red.totals(), teal.totals());
+    let enough = |y: usize| f64::from(red[y].min(teal[y])) >= 400.0 * size;
+    (0..red.len()).filter(|y| enough(*y) && (peaks(&red, *y) || peaks(&teal, *y))).collect()
+}
+
+/// One of the player's own rows: seam and whether its outline is clear.
+type Local = ((bool, usize, i32), usize, (usize, bool));
+
+/// The player's own rows in the kill feed, wherever they are in the panel: kills and deaths.
+fn local_rows(panel: &Img, masks: &[Mask; 3], height: usize) -> [Vec<Local>; 2] {
+    let size = height as f64 / 33.0;
+    let [reds, teals, golds] = masks.each_ref().map(|mask| Windows::new(mask, height));
+    let (warm, level): (Vec<bool>, Vec<i32>) = colors(panel)
         .map(|[r, g, b]| {
             let low = r.min(g);
             (low > 120 && (r - g).abs() < 48, low - b)
         })
         .unzip();
-    let masks = feed_colors(&panel);
-    let (mut kills, mut deaths) = (vec![], vec![]);
-    for i in 0..6 {
-        let y = 6 + 39 * i;
-        let [red, teal, gold] = masks.each_ref().map(|mask| mask.columns(y, y + 33));
-        if red.iter().sum::<i32>().min(teal.iter().sum()) < 400 {
+    let mut found = [vec![], vec![]];
+    for y in settled(&reds, &teals, size) {
+        if y < 4 || y + height + 4 >= panel.h {
             continue;
         }
-        let side: Vec<i32> = red.iter().zip(&teal).take(604).map(|(red, teal)| side(*red, *teal)).collect();
-        for (sign, found) in [(1, &mut kills), (-1, &mut deaths)] {
+        let (red, teal, gold) = (reds.row(y), teals.row(y), golds.row(y));
+        let side: Vec<i32> = red.iter().zip(teal).take(604).map(|(red, teal)| side(*red, *teal, size)).collect();
+        for (sign, found) in [1, -1].into_iter().zip(&mut found) {
             // Weigh 100 columns before the seam and all after it.
             let mut sum = 0;
             let total: Vec<i32> = side.iter().map(|v| (sum += sign * v, sum).1).collect();
@@ -118,22 +150,50 @@ pub fn valorant(image: &Img) -> Object {
                 continue;
             }
             // Both edges have to be yellower than the scenery just outside them.
-            let edge = |rows: std::ops::Range<usize>, out: usize, x: usize| {
+            let edge = |mut rows: std::ops::Range<usize>, out: usize, x: usize| {
                 let outside = (level[out * 610 + x] + 12).max(4);
-                rows.into_iter().any(|y| warm[y * 610 + x] && level[y * 610 + x] > outside)
+                rows.any(|y| warm[y * 610 + x] && level[y * 610 + x] > outside)
             };
             let part = if sign > 0 { 0..seam } else { seam..606 };
             let outline: Vec<bool> = (part.clone())
-                .map(|x| edge(y - 1..y + 3, y - 4, x) && edge(y + 30..y + 35, 239.min(y + 37), x))
+                .map(|x| edge(y - 1..y + 3, y - 4, x) && edge(y + height - 3..y + height + 2, y + height + 4, x))
                 .collect();
             let outline = longest(&outline);
-            let trim = gold[part].iter().copied().max().unwrap_or(0);
-            let sure = outline >= 36 || (outline >= 10 && trim >= 22);
-            if sure || trim >= 24 {
-                found.push(json!([i, seam, i32::from(sure)]));
+            let trim = f64::from(gold[part].iter().copied().max().unwrap_or(0));
+            let sure = outline >= 36 || (outline >= 10 && trim >= 22.0 * size);
+            if sure || trim >= 24.0 * size {
+                let colored = red.iter().sum::<i32>() + teal.iter().sum::<i32>();
+                found.push(((sure, outline, colored), y, (seam, sure)));
             }
         }
     }
+    found.map(|rows| apart(rows, height))
+}
+
+/// Local rows of the kill feed as [place, seam, sure], and the kill medal.
+///
+/// The game draws a yellow outline around the local player's side of a row. The
+/// seam between the two colors depends on the victim's name, so it tells rows
+/// apart. A small outlined portrait before a row is only an assist. The place
+/// counts rows from the top, with a fraction when the feed sits between them.
+pub fn valorant(image: &Img) -> Object {
+    let panel = crop(image, 1300, 80, 1910, 400);
+    let masks = feed_colors(&panel);
+    let mut rows = [vec![], vec![]];
+    for height in ROWS {
+        let seen = local_rows(&panel, &masks, height);
+        if seen.iter().flatten().any(|(_, _, (_, sure))| *sure) {
+            rows = seen;
+            break;
+        }
+        if rows.iter().all(Vec::is_empty) {
+            rows = seen;
+        }
+    }
+    let [kills, deaths] = rows.map(|rows| -> Vec<Json> {
+        let place = |y: usize| round((y as f64 - 16.0) / PITCH, 2);
+        rows.into_iter().map(|(_, y, (seam, sure))| json!([place(y), seam, i32::from(sure)])).collect()
+    });
     let medal = !kills.is_empty() && medal(&crop(image, 875, 774, 1045, 944));
     [("kills", kills.into()), ("deaths", deaths.into()), ("medal", medal.into())]
         .map(|(key, value)| (key.to_string(), value))
@@ -142,8 +202,8 @@ pub fn valorant(image: &Img) -> Object {
 }
 
 /// 1 for a teal column, -1 for a red one.
-fn side(red: i32, teal: i32) -> i32 {
-    if red.max(teal) < 9 {
+fn side(red: i32, teal: i32, size: f64) -> i32 {
+    if f64::from(red.max(teal)) < 9.0 * size {
         0
     } else if teal > red {
         1
@@ -190,17 +250,14 @@ fn lettering(page: &Img) -> Img {
     kept
 }
 
-/// Killer side and name for each feed row. A gold trim marks the local player.
-pub fn valorant_feed(image: &Img, ocr: &dyn Ocr) -> Result<Vec<[String; 2]>> {
-    let masks = feed_colors(&crop(image, 1300, 90, 1910, 290));
-    let mut rows = vec![];
-    for i in 0..5 {
-        let y = 6 + 39 * i;
-        let [red, teal, gold] = masks.each_ref().map(|mask| mask.columns(y, y + 33));
-        if red.iter().sum::<i32>().min(teal.iter().sum()) < 400 {
-            continue;
-        }
-        let columns: Vec<usize> = (0..610).filter(|x| red[*x] + teal[*x] > 12).collect();
+/// Every kill feed row as (score, top, (side, left edge, seam)).
+fn named_rows(masks: &[Mask; 3], height: usize) -> Vec<(i32, usize, (&'static str, usize, usize))> {
+    let size = height as f64 / 33.0;
+    let [reds, teals, golds] = masks.each_ref().map(|mask| Windows::new(mask, height));
+    let mut found = vec![];
+    for y in settled(&reds, &teals, size) {
+        let (red, teal, gold) = (reds.row(y), teals.row(y), golds.row(y));
+        let columns: Vec<usize> = (0..610).filter(|x| f64::from(red[*x] + teal[*x]) > 12.0 * size).collect();
         if columns.len() < 120 {
             continue;
         }
@@ -214,10 +271,9 @@ pub fn valorant_feed(image: &Img, ocr: &dyn Ocr) -> Result<Vec<[String; 2]>> {
         if cut < start + 90 || (!after.is_empty() && share_of(after, first) > 0.3) {
             continue;
         }
-        let gold = &gold[..380];
-        let own = !first && gold.iter().any(|v| *v >= 24);
+        let own = !first && gold[..380].iter().any(|v| f64::from(*v) >= 24.0 * size);
         if own {
-            start = start.min(gold.iter().position(|v| *v >= 2).unwrap_or(start));
+            start = start.min(gold[..380].iter().position(|v| *v >= 2).unwrap_or(start));
         }
         let side = if first {
             "enemy"
@@ -226,8 +282,21 @@ pub fn valorant_feed(image: &Img, ocr: &dyn Ocr) -> Result<Vec<[String; 2]>> {
         } else {
             "teammate"
         };
-        let top = 97 + 39 * i as i64;
-        let half = larger(&crop(image, 1300 + start as i64, top, 1300 + cut as i64, top + 31), 4, Filter::Lanczos);
+        let score = [red, teal, gold].into_iter().flatten().sum();
+        found.push((score, y, (side, start, cut)));
+    }
+    apart(found, height)
+}
+
+/// Killer side and name for each feed row. A gold trim marks the local player.
+pub fn valorant_feed(image: &Img, ocr: &dyn Ocr) -> Result<Vec<[String; 2]>> {
+    let masks = feed_colors(&crop(image, 1300, 80, 1910, 330));
+    let found = ROWS.into_iter().map(|height| (height, named_rows(&masks, height))).find(|(_, rows)| !rows.is_empty());
+    let (height, found) = found.unwrap_or_default();
+    let mut rows = vec![];
+    for (_, y, (side, start, cut)) in found.into_iter().take(5) {
+        let half = crop(image, 1300 + start as i64, 81 + y as i64, 1300 + cut as i64, (79 + y + height) as i64);
+        let half = larger(&half, 4, Filter::Lanczos);
         let text = ocr.read(&padded(&lettering(&ink(&half, 200, None))), 7)?.join(" ");
         rows.push([side.to_string(), words(&text, 1).join(" ")]);
     }
@@ -542,42 +611,158 @@ pub fn overwatch_killer(image: &Img, ocr: &dyn Ocr) -> Result<Option<Vec<String>
     panel_name(image, [180, 30, 700, 80], ocr).map(Some)
 }
 
+/// Lines of a crop with a nearly unbroken run of set pixels, as (y, left, right).
+fn long_lines(mask: &Mask) -> Vec<(usize, usize, usize)> {
+    let mut lines = vec![];
+    for y in 0..mask.h {
+        let x = places(mask.row(y), |v| *v);
+        if x.len() < 100 {
+            continue;
+        }
+        let Some((_, (run, span))) = longest_part(runs(&x, 8)) else { continue };
+        if span >= 120 && run.len() as f64 > 0.8 * (span + 1) as f64 {
+            lines.push((y, run[0], run[run.len() - 1]));
+        }
+    }
+    lines
+}
+
+/// The first of the widest parts, and how far apart its ends are.
+fn longest_part<'a>(parts: impl Iterator<Item = &'a [usize]>) -> Option<(usize, (&'a [usize], usize))> {
+    let widths = parts.map(|part| (part, part[part.len() - 1] - part[0]));
+    widths.enumerate().reduce(|best, next| if next.1.1 > best.1.1 { next } else { best })
+}
+
+/// Thin red frames, as [left, right, top, bottom], at any place and size.
+///
+/// A line only has to be redder than the row inside it and the gap outside it.
+/// Compression washes thin colored lines out, and the scenery can be red as well.
+/// It also closes the gap between two frames, so strong red outside is fine.
+fn frames(a: &Img) -> Vec<[usize; 4]> {
+    let red: Vec<i32> = colors(a).map(|[r, g, b]| r - g.max(b)).collect();
+    let near = |y: i64, x: usize| if (0..a.h as i64).contains(&y) { red[y as usize * a.w + x] } else { 255 };
+    // `inside` is 1 for the top line and -1 for the bottom one.
+    let lines = |inside: i64| {
+        let line = |i: usize| {
+            let (y, x, here) = ((i / a.w) as i64, i % a.w, red[i]);
+            let outside = near(y - 3 * inside, x);
+            here > 35 && here - near(y + 5 * inside, x) > 25 && (here - outside > 8 || outside > 95)
+        };
+        long_lines(&Mask { w: a.w, h: a.h, on: (0..red.len()).map(line).collect() })
+    };
+    let (upper, lower) = (lines(1), lines(-1));
+    let is_red = Mask { w: a.w, h: a.h, on: red.iter().map(|v| *v > 35).collect() };
+    let (mut found, mut below) = (vec![], None);
+    for (top, left, right) in upper {
+        if below.is_some_and(|below| top <= below) {
+            continue;
+        }
+        let closes = |(bottom, other, end): &(usize, usize, usize)| {
+            let tall = (top + 16..=top + 38).contains(bottom);
+            if !tall || other.abs_diff(left) > 8 || end.abs_diff(right) > 8 {
+                return false;
+            }
+            let upright = |x: usize| {
+                let columns = x.saturating_sub(4)..a.w.min(x + 5);
+                let set = (top..*bottom).filter(|y| is_red.row(*y)[columns.clone()].contains(&true)).count();
+                set as f64 / (bottom - top) as f64 > 0.8
+            };
+            upright(left) && upright(right) && is_red.share(left + 6, top + 4, right - 5, bottom - 3) < 0.3
+        };
+        if let Some((bottom, ..)) = lower.iter().find(|line| closes(line)) {
+            found.push([left, right, top, *bottom]);
+            below = Some(bottom + 1);
+        }
+    }
+    found
+}
+
+/// The player's own rows in Counter-Strike's kill feed, as the left edge of each: kills and deaths.
+///
+/// A kill is a dark row in a red frame. The player's death is a row filled with
+/// dark red. Rows end at the right edge of the screen, so the left edge depends
+/// on the two names and tells rows apart.
+pub fn counter_strike(image: &Img) -> [Vec<usize>; 2] {
+    let a = crop(image, 1100, 40, 1920, 340);
+    let brightest: Vec<i32> = colors(&a).map(highest).collect();
+    let dark = |[left, right, top, bottom]: [usize; 4]| {
+        let lines = top + 4..bottom - 3;
+        median(lines.flat_map(|y| brightest[y * a.w + left + 6..y * a.w + right - 5].to_vec()).collect()) < 130.0
+    };
+    let kills = frames(&a).into_iter().filter(|frame| frame[1] > 700 && dark(*frame)).map(|frame| frame[0]).collect();
+    // The fill is even and dark, and stops at once above and below the row.
+    let fill = Mask::new(&a, |[r, g, b]| r - g > 30 && r - b > 30 && r < 175 && g < 90);
+    let rim = Windows::new(&fill, 2);
+    let mut deaths = vec![];
+    for height in [31, 28, 25, 34] {
+        let rows = Windows::new(&fill, height);
+        let mut found = vec![];
+        for y in 3..rows.h - 4 {
+            let x = places(rows.row(y), |n| f64::from(*n) / height as f64 > 0.55);
+            let Some(part) = runs(&x, 45).filter(|part| part.len() > 150 && part[part.len() - 1] > 760).last() else {
+                continue;
+            };
+            let (left, right) = (part[0], part[part.len() - 1]);
+            let filled =
+                |y: usize| f64::from(rim.row(y)[left..right].iter().sum::<i32>()) / 2.0 / (right - left) as f64;
+            if filled(y - 3).max(filled((y + height + 1).min(rim.h - 1))) < 0.25
+                && filled(y + 1).min(filled(y + height - 3)) > 0.8
+            {
+                found.push((part.len(), y, left));
+            }
+        }
+        if !found.is_empty() {
+            deaths = apart(found, 26).into_iter().map(|(_, _, left)| left).collect();
+            break;
+        }
+    }
+    [kills, deaths]
+}
+
 /// Knockouts by the local player, as the left edge of each such feed row.
 ///
 /// Only the player's own rows are white. A knockout has the dark blue ally name
 /// first and the red enemy name after it. The other order is the player's death.
 pub fn rivals_feed(image: &Img) -> Vec<usize> {
-    let a = crop(image, 1400, 20, 1880, 200);
+    let a = crop(image, 1400, 14, 1900, 244);
     let light = Mask::new(&a, |p| lowest(p) > 140 && highest(p) - lowest(p) < 55);
-    let mut found = vec![];
-    for y in (18..150).step_by(38) {
-        // Two of three lines at both the top and the bottom of the row.
-        let (top, bottom) = (light.columns(y + 1, y + 4), light.columns(y + 20, y + 23));
-        let x: Vec<usize> = (0..a.w).filter(|x| top[*x] >= 2 && bottom[*x] >= 2).collect();
-        let Some(part) = runs(&x, 40).filter(|part| part.len() > 170).last() else { continue };
-        if light.share(0, y - 5, a.w, y - 2).max(light.share(0, y + 27, a.w, y + 30)) > 0.25 {
-            continue;
-        }
-        let (left, right) = (part[0], part[part.len() - 1]);
-        let (mut ally, mut enemy) = (vec![], vec![]);
-        for y in y + 4..y + 20 {
-            for x in left..right {
-                let p: [i32; 3] = std::array::from_fn(|c| i32::from(a.px[(y * a.w + x) * 3 + c]));
-                if lowest(p) >= 125 {
-                    continue;
-                }
-                match p[2] - p[0] {
-                    16.. => ally.push((x - left) as i64),
-                    ..-40 => enemy.push((x - left) as i64),
-                    _ => {}
+    // Three lines together. A row is light at both edges and stands out from what is
+    // just above and below it, so it is found at any height.
+    let lit = Windows::new(&light, 3);
+    let share: Vec<f64> = lit.totals().iter().map(|n| f64::from(*n) / (3 * a.w) as f64).collect();
+    for height in [24, 22, 26, 28] {
+        let mut found = vec![];
+        for y in 6..lit.h - height - 4 {
+            if share[y - 5].max(share[y + height + 3]) > 0.25 {
+                continue;
+            }
+            let (top, bottom) = (lit.row(y + 1), lit.row(y + height - 4));
+            let x: Vec<usize> = (0..a.w).filter(|x| top[*x] >= 2 && bottom[*x] >= 2).collect();
+            let Some(part) = runs(&x, 40).filter(|part| part.len() > 170).last() else { continue };
+            let (left, right) = (part[0], part[part.len() - 1]);
+            let (mut ally, mut enemy) = (vec![], vec![]);
+            for y in y + 4..y + height - 4 {
+                for x in left..right {
+                    let p: [i32; 3] = std::array::from_fn(|c| i32::from(a.px[(y * a.w + x) * 3 + c]));
+                    if lowest(p) >= 125 {
+                        continue;
+                    }
+                    match p[2] - p[0] {
+                        16.. => ally.push((x - left) as i64),
+                        ..-40 => enemy.push((x - left) as i64),
+                        _ => {}
+                    }
                 }
             }
+            if ally.len().min(enemy.len()) > 60 && median(ally) + 60.0 < median(enemy) {
+                found.push((part.len(), y, left));
+            }
         }
-        if ally.len().min(enemy.len()) > 60 && median(ally) + 60.0 < median(enemy) {
-            found.push(left);
+        if !found.is_empty() {
+            return apart(found, 30).into_iter().map(|(_, _, left)| left).collect();
         }
     }
-    found
+    vec![]
 }
 
 pub fn rivals_killer(image: &Img, ocr: &dyn Ocr) -> Result<Option<Vec<String>>> {

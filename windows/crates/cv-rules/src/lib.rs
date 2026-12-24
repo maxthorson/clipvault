@@ -6,6 +6,7 @@ pub mod details;
 pub mod game_names;
 pub mod games;
 pub mod hud;
+pub mod notices;
 pub mod organize;
 pub mod places;
 pub mod player_events;

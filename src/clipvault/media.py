@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import uuid
 import wave
 from functools import lru_cache
 from pathlib import Path
@@ -14,6 +15,20 @@ from clipvault.recording import recording_info
 TIMELINE_SAMPLE_INTERVAL_SECONDS = 0.5
 HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
 PLAYABLE_CONTAINERS = {".mp4", ".mov", ".m4v"}
+# Where to look for a clip's picture, as parts of its length, until one is clear.
+THUMBNAIL_MOMENTS = (0.3, 0.5, 0.7, 0.15, 0.9, 0.0)
+CLEAR_PICTURE = 8.0
+
+
+def picture_detail(path: Path) -> float:
+    """How much a picture shows: 0 if it cannot be read, below CLEAR_PICTURE if it is about one shade."""
+    from PIL import Image, ImageStat
+    try:
+        with Image.open(path) as image:
+            small = image.convert("L").resize((64, 36))
+    except (OSError, ValueError):
+        return 0.0
+    return max(0.01, ImageStat.Stat(small).stddev[0])
 
 
 @lru_cache(maxsize=4)
@@ -233,16 +248,49 @@ class FFmpegMedia:
             sound.setparams((1, 2, 16000, 0, "NONE", ""))
 
     def extract_thumbnail(self, path: Path, output: Path, duration: float) -> Path:
+        """Write one picture that stands for the clip.
+
+        The first choice can be a black loading screen, or lie after the last frame of
+        a file whose sound runs longer than its video. So other moments get a turn, and
+        the clearest picture is kept. An earlier picture stays until there is a new one.
+        """
         output.parent.mkdir(parents=True, exist_ok=True)
         options, color = self._reading(path)
-        seek, source = ["-ss", str(max(duration * 0.3, 0))], ["-i", str(path)]
+        partial = output.with_name(f"{output.stem}-{uuid.uuid4().hex[:8]}.partial.jpg")
+        chosen = partial.with_suffix(".best")
+        source = ["-i", str(path)]
         picture = ["-frames:v", "1", "-q:v", "3", "-vf", f"scale=640:-1{color}",
-                   str(output), "-y", "-loglevel", "error"]
+                   str(partial), "-y", "-loglevel", "error"]
+        best, failure, patience = 0.0, None, 2
         try:
-            self._run_picture(options, [*seek, *source, *picture], timeout=180)
-        except MediaError:
-            # TS files have no index to jump with, so read up to that point instead.
-            self._run_picture(options, [*source, *seek, *picture], timeout=self._patience(path))
+            for at in dict.fromkeys(round(max(duration * part, 0), 3) for part in THUMBNAIL_MOMENTS):
+                partial.unlink(missing_ok=True)
+                seek = ["-ss", f"{at:.3f}"]
+                try:
+                    self._run_picture(options, [*seek, *source, *picture], timeout=180)
+                except MediaError as error:
+                    failure = error
+                    if best or not patience or not path.exists():
+                        continue
+                    patience -= 1
+                    try:
+                        # TS files have no index to jump with, so read up to that point instead.
+                        self._run_picture(options, [*source, *seek, *picture], timeout=self._patience(path))
+                    except MediaError as error:
+                        failure = error
+                        continue
+                shown = picture_detail(partial)
+                if shown > best:
+                    best = shown
+                    partial.replace(chosen)
+                if best >= CLEAR_PICTURE:
+                    break
+            if not best:
+                raise MediaError("No picture could be made from this video") from failure
+            chosen.replace(output)
+        finally:
+            partial.unlink(missing_ok=True)
+            chosen.unlink(missing_ok=True)
         return output
 
     def plays_as_is(self, path: Path) -> bool:

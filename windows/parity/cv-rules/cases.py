@@ -22,7 +22,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from clipvault import (details, game_names, games, hud, organize, places, player_events, screen, synthesis, taxonomy, titles)
+from clipvault import (details, game_names, games, hud, notices, organize, places, player_events, screen, synthesis, taxonomy, titles)
 from clipvault.domain import ClipEvidence
 
 TESTS = Path(__file__).resolve().parents[3] / "tests"
@@ -55,13 +55,12 @@ def identify(row):
         asked.append(["stills", *chosen])
         return [f"s{path}" for path in chosen] if pages is not None else []
 
-    inner = {name: getattr(games, name) for name in ("visual_vote", "_read_pages", "_closer")}
-    games.visual_vote = lambda frames: row["layout"]
+    inner = {name: getattr(games, name) for name in ("_read_pages", "_closer")}
     games._read_pages = lambda paths: pages[:len(paths)] if paths and pages else []
     games._closer = lambda paths: [f"c{path}" for path in paths]
     try:
         found = games.identify(row["filename"], row["recording"], list(range(row["frames"])), reader,
-                               previous=row["previous"], folders=row.get("folders", ""), stills=stills)
+                               folders=row.get("folders", ""), stills=stills)
     finally:
         for name, function in inner.items():
             setattr(games, name, function)
@@ -77,7 +76,7 @@ def finish(row, facts):
     """Everything the pipeline and the library make of a clip's facts."""
     segments, game, duration = [evidence(part) for part in row["segments"]], row["game"], row["duration"]
     facts = hud.corroborate(facts, segments, row["interval"])
-    facts["game_source"] = "recorder"
+    facts = dict(hud.recorded(facts, row["recording"]), game_source="recorder")
     merged = synthesis.merge_clip_evidence(segments)
     tags = taxonomy.TaxonomyEngine().classify(merged, game).to_dict()
     metadata = synthesis.synthesize(row["filename"], merged, row["transcript"], duration, "thumb.jpg",
@@ -109,6 +108,8 @@ ASK = {
         row["metadata"], row["game"], row["recording"], row["hud"], row["duration"]),
     "identify": identify,
     "pack": hud.pack,
+    "recorded": lambda row: hud.recorded(*row),
+    "notice": lambda row: [notices.victim(row[0], row[1]), notices.meaning(*row)],
     "unpack": lambda row: [{"time": s["time"], "text": s["text"], "signals": {
         k: v for k, v in s.items() if k not in {"time", "text"}}} for s in hud.unpack(row)],
     "normalize": hud.normalize,
@@ -129,7 +130,6 @@ ASK = {
     "game": lambda name: [games.key(name), games.canonical(name), games.family(name), games.instruction(name),
                           places.game_key(name)],
     "same": lambda row: games.same(*row),
-    "settled": lambda row: bool(games.settled(*row)),
     "answer": games.answer,
     "known titles": lambda row: list(games.known_titles()),
     "from segments": lambda row: games.from_segments(row[0], [ClipEvidence(game=game) for game in row[1]]),
@@ -217,6 +217,8 @@ TRACED = [
         "hud": facts, "segments": plain(segments), "interval": float(seconds)}),
     (hud, "describe", "describe", lambda metadata, game, recording, facts, duration: {
         "metadata": metadata, "game": game, "recording": recording, "hud": facts, "duration": float(duration)}),
+    (hud, "recorded", "recorded", lambda facts, recording: [facts, recording]),
+    (notices, "meaning", "notice", lambda game, line, capitals: [game, line, bool(capitals)]),
     (hud, "pack", "pack", timed),
     (hud, "unpack", "unpack", lambda raw, interval=.5: raw),
     (hud, "normalize", "normalize", lambda text: text),
@@ -234,7 +236,6 @@ TRACED = [
     (games, "canonical", "game", lambda name: name or ""),
     (games, "family", "game", lambda name: name),
     (games, "same", "same", lambda label, layout: [label, layout]),
-    (games, "settled", "settled", lambda payload, version="game-id-v2": [payload, version]),
     (games, "answer", "answer", lambda text: text),
     (games, "from_segments", "from segments", lambda found, parts: [found, [part.game for part in parts]]),
     (game_names, "agree", "agree", list),
@@ -292,14 +293,13 @@ def traced():
         inside.append((module, name, inner, others))
 
     inner_identify, inner_classify = games.identify, taxonomy.TaxonomyEngine.classify
-    inner_pages = games._read_pages
 
-    def watch_identify(filename, recording, frames, vision, check_cancel=lambda: None, previous=None, *,
+    def watch_identify(filename, recording, frames, vision, check_cancel=lambda: None, *,
                        folders="", stills=None):
         answers, pages = [], []
 
         def watch_pages(paths):
-            found = inner_pages(paths)
+            found = reading(paths)
             pages.append(found)
             return found
 
@@ -311,13 +311,12 @@ def traced():
 
         reading, games._read_pages = games._read_pages, watch_pages
         try:
-            result = inner_identify(filename, recording, frames, Listener(), check_cancel, previous,
+            result = inner_identify(filename, recording, frames, Listener(), check_cancel,
                                     folders=folders, stills=stills)
         finally:
             games._read_pages = reading
         note("identify", {"filename": filename, "recording": recording, "frames": len(frames),
-                          "layout": result["layout"], "answers": answers, "previous": previous,
-                          "folders": folders, "pages": pages[0] if pages else None})
+                          "answers": answers, "folders": folders, "pages": pages[0] if pages else None})
         return result
 
     def watch_tags(engine, seen, game):
@@ -330,7 +329,7 @@ def traced():
     for row in TRACED:
         watch(*row)
     games.identify, taxonomy.TaxonomyEngine.classify = watch_identify, watch_tags
-    files = "context event_accuracy game_context game_identification games highlights organize recorders " \
+    files = "context event_accuracy notices game_context game_identification games highlights organize recorders " \
             "round_results synthesis taxonomy titles search".split()
     try:
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(sys.stderr):
@@ -373,6 +372,7 @@ The Witcher III|untitled|Marvel_Rivals_win""".replace("\n", "|").split("|")
 GAMES = ("Valorant", "Fortnite", "Overwatch", "Overwatch 2", "Marvel Rivals", "Minecraft", "Marathon", "Among Us",
          "Forza Horizon 6", "Gamble With Your Friends", "Rocket League", "Roblox", "Counter-Strike 2", "Unknown",
          "Example Arena", "PEAK", "Vein", "Rainbow Six Siege")
+NOTICED = ("GTA V", "Red Dead Redemption 2", "Elden Ring", "Apex Legends", "Call of Duty", "Rust", "PUBG", "Halo 3")
 LINES = """ACE|CLUTCH|TEAM ACE|WON|LOST|VICTORY|DEFEAT|MATCH POINT|OVERTIME|BUY PHASE|ENEMY TEAM ELIMINATED|TEAM ELIMINATED
 ROUND TEAM ELIMINATED|SPIKE PLANTED|SPIKE DEFUSED|BOMB PLANTED|MATCH REPLAY|QUICK MATCH|YOU DIED|You died|Respawn
 ELIMINATED BY sample|Killed by: sample|YOU WERE ELIMINATED BY sample|ELIMINATED sample|YOU ELIMINATED sample
@@ -381,7 +381,8 @@ SPECTATING sample|KILL CAM|GOAL +100|SAVE|ASSIST +50|You scored|1ST PLACE|FINISH
 Target 1:07.530|MAP EXAMPLE YARD|map sample ridge|ROUND 3|ROUND 12|Day 12|DAY 3|LEVEL UP|Achievement unlocked
 Advancement Made!|FLAWLESS|THRIFTY|sample fell from a high place|sample was slain by Zombie|Player was shot by Skeleton
 PLACED #1|YOU PLACED #7|1234-5678-9012|STORM EYE CLOSING|NEW STORM CIRCLE|TIMED CHALLENGE|first place|12|3/5|0:45
-you fragged sample|you clutched|ATTACK|DEFEND|ESCORT|CAPTURE THE OBJECTIVE|POINT A|LAP 2/3|POSITION 3/12""".replace(
+you fragged sample|you clutched|WASTED|YOU DIED|You killed sample with M416|ELIMINATED sample|sample killed you
+ENEMY KILLED|YOU ARE THE CHAMPIONS|VICTORY ACHIEVED|DOUBLE KILL|DEAD|You have slain sample 120 m|ATTACK|DEFEND|ESCORT|CAPTURE THE OBJECTIVE|POINT A|LAP 2/3|POSITION 3/12""".replace(
     "\n", "|").split("|")
 EVENTS = """kill|kill|kill|kill|death|death|victory|defeat|ace|clutch|team ace|assist|double kill|triple kill|goal|save
 match point|buy phase|round start|spike planted|spike defused|bomb defused|team wipe|advancement|achievement|drift
@@ -529,6 +530,15 @@ class Maker:
                 "duration": max(.5, len(samples) / 2 - rng.choice((0, .25, 1.0))),
                 "transcript": rng.choice(("", "Sample words are spoken here. " * rng.randint(1, 20)))}
 
+    def marked(self, facts):
+        """What a recorder may have saved beside these events."""
+        rng = self.rng
+        times = [event["start"] for event in facts] + [rng.choice((0.0, 4.5, 20.0, 60.0))]
+        names = ("Kill", "kills", "Death", "Round won", "Victory", "Double Kill", "Clip saved", "Eliminated", "Assist",
+                 "Goal", "Match lost", "ACE", "Enemy killed")
+        return {"media": {"markers": [{"name": rng.choice(names), "start": max(0, rng.choice(times) + rng.choice(
+            (0, .4, -2, 3, 12, 24)))} for _ in range(rng.randint(0, 5))]}}
+
     def event(self, start):
         rng = self.rng
         kind = rng.choice(EVENTS)
@@ -598,23 +608,17 @@ def made_names(seed, count):
         recording = {"game": rng.choice(("", "", "", hint, rng.choice(GAMES)))}
         if rng.random() < .7:
             recording["media"] = {"source": source}
-        previous = rng.choice((None, None, {"game": games.answer(rng.choice(ANSWERS)) or "Unknown",
-                                            "source": rng.choice(("vision", "layout", "unresolved")), "layout": ""}))
         yield "made games", "identify", {
             "filename": f"{hint}.mp4", "recording": recording, "frames": rng.choice((0, 1, 2, 3, 5, 9, 20, 40)),
-            "layout": rng.choice(("", "", "", "", rng.choice(GAMES[:5]))), "answers": answers(6),
-            "previous": previous, "folders": folders, "pages": rng.choice((None, pages(), pages(), pages()))}
+            "answers": answers(6), "folders": folders, "pages": rng.choice((None, pages(), pages(), pages()))}
         yield "made games", "agree", votes(6)
         yield "made games", "on screen", pages()
         yield "made games", "supports", [votes(3), games.answer(rng.choice(ANSWERS)) or "Valorant"]
         yield "made games", "mentioned", [games.answer(rng.choice(ANSWERS)) or "Valorant", f"{hint} {folders}"]
         found = {"game": rng.choice(("Unknown", "Unknown", "Unknown", "Valorant")), "family": "general",
-                 "source": rng.choice(("unresolved", "unresolved", "unresolved", "conflict")), "layout": ""}
+                 "source": rng.choice(("unresolved", "unresolved", "unresolved", "conflict"))}
         yield "made games", "from segments", [found | rng.choice(({}, {
             "votes": votes(3), "screen": sorted(set(votes(2))), "pictures": rng.choice((1, 3, 20))})), answers(9)]
-        yield "made games", "settled", [{"game": rng.choice(ANSWERS), "layout": rng.choice(("", "Valorant")),
-                                         "source": rng.choice(("vision", "recorder", "recorder + layout"))},
-                                        rng.choice(games.COMPATIBLE)]
 
 
 def made(kinds, seed, clips, small):
@@ -626,9 +630,11 @@ def made(kinds, seed, clips, small):
         row = maker.title()
         yield "made titles", "title", row
         yield "made titles", "rules", [row[0], row[3]]
+        yield "made titles", "recorded", [{"events": row[3], "game": row[0]}, maker.marked(row[3])]
         name, line = maker.rng.choice(maker.names), maker.line()
         yield "made words", "classify", line
         yield "made words", "award", line
+        yield "made words", "notice", [maker.rng.choice(GAMES + NOTICED), hud.normalize(line), maker.rng.random() < .5]
         yield "made words", "killer", [row[0], maker.line()]
         yield "made words", "named", [name, maker.misread(name)]
         yield "made words", "closest", [maker.misread(name), maker.rng.sample(maker.names, 12) + [name], .8]

@@ -21,6 +21,7 @@ pub struct Coordinator {
     storage: Arc<Storage>,
     discovery: Arc<DiscoveryService>,
     process_queue: Box<dyn Fn() -> Result<Json> + Send + Sync>,
+    pictures: Box<dyn Fn() -> Result<()> + Send + Sync>,
     emit: Emit,
     poll_seconds: f64,
     cooldown_seconds: f64,
@@ -36,11 +37,13 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Coordinator {
-    /// Python's defaults are 5 poll seconds and 60 cooldown seconds.
+    /// Python's defaults are 5 poll seconds and 60 cooldown seconds. `pictures` makes missing pictures.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         storage: Arc<Storage>,
         discovery: Arc<DiscoveryService>,
         process_queue: Box<dyn Fn() -> Result<Json> + Send + Sync>,
+        pictures: Box<dyn Fn() -> Result<()> + Send + Sync>,
         emit: Emit,
         poll_seconds: f64,
         cooldown_seconds: f64,
@@ -52,6 +55,7 @@ impl Coordinator {
             storage,
             discovery,
             process_queue,
+            pictures,
             emit,
             poll_seconds,
             cooldown_seconds,
@@ -101,6 +105,10 @@ impl Coordinator {
                 (self.emit)("libraryChanged", json!({"newJobIds": jobs}));
             }
         }
+        let playing = lock(&self.state).game_active;
+        if !playing && !self.is_set("paused")? {
+            (self.pictures)()?;
+        }
         let watched = self.is_set("gameBundleIDs")?;
         let queued = self.storage.list_jobs(&[JobState::Queued, JobState::FailedRetryable], None)?.len();
         let paused = self.is_set("paused")?;
@@ -134,6 +142,10 @@ impl Coordinator {
             }
         });
         *thread = started.ok();
+    }
+
+    pub fn stopping(&self) -> bool {
+        *lock(&self.stopped)
     }
 
     /// Sleeps until the next round. True once the monitor should stop.

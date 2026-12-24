@@ -227,6 +227,9 @@ struct State {
     /// Crops that wait for a process, by page mode, in the order the modes were first used.
     waiting: Vec<(u8, Vec<Crop>)>,
     closed: bool,
+    /// How many crops were read, and how many could not be.
+    done: usize,
+    failed: usize,
 }
 
 struct Shared {
@@ -239,9 +242,17 @@ struct Shared {
 }
 
 /// `Reader`: reads crops for many threads at once, and an identical crop only once.
+///
+/// A crop that can't be read counts as blank. One of them used to cost a clip all its
+/// events. Only when most crops fail is there something wrong to report.
 pub struct Reader {
     shared: Arc<Shared>,
     workers: Vec<JoinHandle<()>>,
+}
+
+/// Whether the program itself failed, as it can for a single odd crop.
+fn trouble(error: &EngineError) -> bool {
+    error.is("SubprocessError") || error.is("OSError")
 }
 
 /// A thread that panicked must not stop the others, so its lock stays usable.
@@ -280,7 +291,11 @@ impl Reader {
 
     /// `read_rows`: one text for each label stacked on a sheet, including blank rows.
     pub fn rows(&self, sheet: &Img, height: usize) -> Result<Vec<String>> {
-        self.shared.program.rows(sheet, height)
+        match self.shared.program.rows(sheet, height) {
+            // These name the area. Events don't need them.
+            Err(error) if trouble(&error) => Ok(vec![String::new(); sheet.h / height]),
+            read => read,
+        }
     }
 }
 
@@ -314,6 +329,34 @@ impl Shared {
         self.turn.notify_one();
     }
 
+    /// The lines of each crop of a batch. If the batch fails, each crop gets its own try, so
+    /// that the others keep their text.
+    fn pages(&self, images: &[Arc<Img>], mode: u8) -> Result<Vec<Vec<String>>> {
+        match self.program.pages(images, mode) {
+            Err(error) if trouble(&error) => images.iter().map(|image| self.alone(image, mode)).collect(),
+            read => {
+                lock(&self.state).done += images.len();
+                read
+            }
+        }
+    }
+
+    fn alone(&self, image: &Arc<Img>, mode: u8) -> Result<Vec<String>> {
+        let read = self.program.pages(std::slice::from_ref(image), mode);
+        let mut state = lock(&self.state);
+        match read {
+            Err(error) if trouble(&error) => {
+                state.failed += 1;
+                let hopeless = state.done == 0 || state.failed >= PAGES && 2 * state.failed > state.done;
+                if hopeless { Err(error) } else { Ok(vec![]) }
+            }
+            read => {
+                state.done += 1;
+                Ok(read?.concat())
+            }
+        }
+    }
+
     /// Reads up to `PAGES` crops at a time, of the page mode that most crops wait for.
     fn work(&self) {
         loop {
@@ -333,7 +376,7 @@ impl Shared {
             };
             let (images, slots): (Vec<_>, Vec<_>) = batch.into_iter().unzip();
             // Whatever happens, nobody may wait forever.
-            let pages = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.program.pages(&images, mode)))
+            let pages = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.pages(&images, mode)))
                 .unwrap_or_else(|_| Err(EngineError::runtime("reading text failed")));
             match pages {
                 Ok(pages) if pages.len() == slots.len() => {
@@ -440,6 +483,41 @@ mod tests {
             }
         });
         assert!(reader.run(|| reader.read(&gray(1, 1, 0), 7)).is_ok());
+    }
+
+    /// Fails for a batch that holds a crop of this width.
+    struct Odd(usize);
+
+    impl Program for Odd {
+        fn pages(&self, images: &[Arc<Img>], _: u8) -> Result<Vec<Vec<String>>> {
+            if images.iter().any(|image| image.w == self.0) {
+                return Err(EngineError::new("CalledProcessError", "odd crop"));
+            }
+            Ok(images.iter().map(|image| vec![image.w.to_string()]).collect())
+        }
+
+        fn rows(&self, _: &Img, _: usize) -> Result<Vec<String>> {
+            Err(EngineError::new("TimeoutExpired", "too slow"))
+        }
+    }
+
+    #[test]
+    fn a_crop_that_fails_is_blank_and_the_others_keep_their_text() {
+        let reader = Reader::with(Odd(3));
+        let read = |w: usize| reader.run(|| reader.read(&gray(w, 1, 0), 7)).unwrap();
+        assert_eq!(read(1), ["1"]);
+        thread::scope(|scope| {
+            for w in 2..=FRAMES {
+                scope.spawn(move || {
+                    let wanted = if w == 3 { vec![] } else { vec![w.to_string()] };
+                    assert_eq!(read(w), wanted);
+                });
+            }
+        });
+        assert_eq!(reader.rows(&gray(1, 20, 0), 10).unwrap(), ["", ""]);
+        // Nothing was ever read, so something is wrong.
+        let reader = Reader::with(Odd(3));
+        assert!(reader.run(|| reader.read(&gray(3, 1, 0), 7)).is_err());
     }
 
     #[test]

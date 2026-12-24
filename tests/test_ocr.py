@@ -49,13 +49,30 @@ def test_the_page_mode_and_the_size_are_part_of_a_crop(monkeypatch):
 
 
 def test_a_failed_process_reaches_every_waiting_frame(monkeypatch):
-    def fail(images, mode, near):
+    def fail(images, mode, *config, near=None):
         raise subprocess.CalledProcessError(1, "tesseract")
 
-    monkeypatch.setattr(ocr, "read_pages", fail)
+    monkeypatch.setattr(ocr, "_run", fail)
     monkeypatch.setattr(hud, "_load", lambda frame: page("anything", (1920, 1080)).convert("RGB"))
     with pytest.raises(subprocess.CalledProcessError):
         hud.collect(["frame"] * 30, "Overwatch")
+
+
+def test_a_crop_that_cannot_be_read_does_not_cost_the_others_their_text(monkeypatch):
+    from PIL import Image
+
+    def run(images, mode, *config, near=None):
+        if any(image.width == 13 for image in images):
+            raise subprocess.TimeoutExpired("tesseract", 30)
+        return "\f".join(f"{image.width}\n" for image in images)
+
+    monkeypatch.setattr(ocr, "_run", run)
+    crops = [Image.new("L", (width, 9), 255) for width in range(10, 40)]
+    with ocr.Reader() as read, ThreadPoolExecutor(len(crops)) as pool:
+        monkeypatch.setattr(read, "turn", threading.Semaphore(len(crops)))
+        assert read.run(read, crops[0]) == ["10"]
+        assert list(pool.map(lambda crop: read.run(read, crop), crops)) == [
+            [] if width == 13 else [str(width)] for width in range(10, 40)]
 
 
 @needs_tesseract

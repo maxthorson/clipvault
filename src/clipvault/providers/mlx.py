@@ -11,7 +11,8 @@ from clipvault.domain import ClipEvidence, EmbeddingBatch, ProviderIdentity, Tra
 from clipvault.providers.base import no_event
 
 
-VISION_MODEL = "mlx-community/Qwen2.5-VL-7B-Instruct-4bit"
+VISION_MODEL = "lmstudio-community/Qwen3.5-9B-MLX-4bit"
+VISION_REVISION = "b455506b0f574c74616dbcd56879bde38fafcff3"
 WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 EMBEDDING_MODEL = "bge-small"
 
@@ -55,14 +56,14 @@ def _json_object(text: str) -> dict:
         try:
             value, _ = decoder.raw_decode(candidate[start:])
         except json.JSONDecodeError:
-            continue
-        if isinstance(value, dict):
-            return value
-    # If generation hit its token limit inside the final field, preserve only
-    # complete top-level fields. This is deterministic and cannot invent data.
-    for start, character in enumerate(candidate):
-        if character != "{":
-            continue
+            pass
+        else:
+            if isinstance(value, dict):
+                return value
+        # If generation hit its token limit inside the final field, preserve only
+        # complete top-level fields. This is deterministic and cannot invent data.
+        # Do this before looking further in, where a nested object would pass for
+        # the whole answer.
         stack = []
         boundaries = []
         in_string = False
@@ -113,7 +114,7 @@ class MLXVisionProvider(_Reporting):
         self.max_tokens = max_tokens
         self.identity = ProviderIdentity(
             "mlx-vlm", VISION_MODEL,
-            model_revision=f"generation-v2-text-repair-max-{max_tokens}",
+            model_revision=f"{VISION_REVISION[:12]}-no-thinking-text-repair-max-{max_tokens}",
             quantization="4bit",
         )
 
@@ -170,6 +171,8 @@ class MLXVisionProvider(_Reporting):
                 self._config,
                 instruction,
                 num_images=len(attempt_images or ()),
+                # Left on, the reasoning uses up the tokens meant for the answer.
+                enable_thinking=False,
             )
             output = generate(
                 self._model,

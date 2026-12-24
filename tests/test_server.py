@@ -239,3 +239,92 @@ def test_original_export_preserves_non_mp4_container(tmp_path: Path):
 
     assert result["format"] == "original"
     assert destination.read_bytes() == source.read_bytes()
+
+
+def only_old_video_model(backend, monkeypatch):
+    """A library whose video model was replaced by an update, with the other two in place."""
+    downloads = backend.model_downloads
+
+    def snapshot(repo_id, **kwargs):
+        if "Qwen" in repo_id:
+            raise FileNotFoundError(repo_id)
+        return str(downloads.cache_dir)
+
+    downloads._snapshot_download = snapshot
+    (downloads.cache_dir / "models--mlx-community--Qwen2.5-VL-7B-Instruct-4bit" / "snapshots" / "old").mkdir(parents=True)
+    (downloads.cache_dir / "models--mlx-community--Qwen2.5-VL-7B-Instruct-4bit" / "snapshots" / "old" / "config.json").touch()
+
+    class Search(FakeEmbeddingProvider):
+        is_loaded = False
+
+        def __init__(self, path):
+            super().__init__()
+
+        def embed(self, texts):
+            self.is_loaded = True
+            return super().embed(texts)
+
+        def unload(self):
+            self.is_loaded = False
+
+    monkeypatch.setattr("clipvault.providers.mlx.MLXEmbeddingProvider", Search)
+
+
+def test_old_video_model_still_searches_and_asks_for_the_new_one(tmp_path: Path, monkeypatch):
+    storage = Storage(tmp_path / "data")
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    _, job_id, _ = storage.discover_clip(source, "print")
+    first = Backend(storage, fake_provider_factory)
+    first.media = FakeMedia()
+    first.dispatch("processQueueNow", {})
+    assert storage.get_job(job_id)["state"] == JobState.COMPLETE
+
+    # The results stand in for real ones, which an engine with real models keeps.
+    monkeypatch.setattr("clipvault.fake_mode.discard_results", lambda _storage: 0)
+    backend = Backend(storage)
+    only_old_video_model(backend, monkeypatch)
+    vision = next(row for row in backend.dispatch("getModelStatus", {}) if row["key"] == "vision")
+    assert vision["state"] == "missing" and "replaces Qwen2.5-VL 7B" in vision["notice"]
+
+    found = backend.dispatch("searchWithStatus", {"query": "clip"})
+    assert [clip["id"] for clip in found["clips"]] == [1] and found["warning"] == ""
+    logged = lambda: [entry for entry in backend.dispatch("listLogs", {})["entries"]
+                      if entry["source"] == "models" and entry["level"] != "info"]
+    assert logged() == []
+    runtime = backend.dispatch("getModelRuntimeStatus", {})
+    assert [m["key"] for m in runtime["models"] if m["loaded"]] == ["embedding"]
+    backend.dispatch("unloadModels", {})
+    assert backend.dispatch("getModelRuntimeStatus", {})["state"] == "unloaded"
+
+    for method, params in (("processJobs", {"jobIds": [job_id]}), ("loadModels", {})):
+        with pytest.raises(RuntimeError, match="replaces Qwen2.5-VL 7B"):
+            backend.dispatch(method, params)
+    assert {(entry["code"], entry["action"]) for entry in logged()} == {("models_missing", "downloadModels")}
+    assert storage.get_job(job_id)["state"] == JobState.COMPLETE
+    assert len(backend.dispatch("listClips", {})) == 1
+
+
+def test_a_search_keeps_its_model_while_indexing_starts(tmp_path: Path, monkeypatch):
+    """The new video model can arrive while a search is still using the search model."""
+    backend = Backend(Storage(tmp_path / "data"))
+    only_old_video_model(backend, monkeypatch)
+    search = backend.search_model()
+    search.embed(["clip"])
+    backend.provider_factory = fake_provider_factory
+
+    assert backend.providers()[2] is search and search.is_loaded
+    assert backend.search_model() is search
+    backend.dispatch("unloadModels", {})
+    assert not search.is_loaded
+
+
+def test_missing_search_model_is_named_as_the_reason(tmp_path: Path):
+    backend = Backend(Storage(tmp_path / "data"))
+
+    def missing(repo_id, **kwargs):
+        raise FileNotFoundError(repo_id)
+
+    backend.model_downloads._snapshot_download = missing
+    assert "BGE Small" in backend.dispatch("searchWithStatus", {"query": "clip"})["warning"]
+    assert backend.dispatch("listLogs", {})["entries"][0]["code"] == "search_words_only"

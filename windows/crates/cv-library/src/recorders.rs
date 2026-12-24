@@ -125,9 +125,8 @@ static RECORDERS: LazyLock<Vec<Recorder>> = LazyLock::new(|| {
     let nvidia = format!(r"(?P<game>.+?) {dotted} - (?P<H>\d\d)[.](?P<M>\d\d)[.](?P<S>\d\d)\.\d{{1,3}}");
     let amd = format!(r"{dotted}-(?P<H>\d\d)\.(?P<M>\d\d)(?:\.(?P<S>\d\d))?(?:_\d+)?");
     let overwolf_clock = r"[ _](?P<H>\d{1,2})-(?P<M>\d{1,2})-(?P<S>\d{1,2})-\d{1,3}(?:_\d+)?";
-    let overwolf = format!(
-        r"(?P<game>.+?)[ _](?P<m>0?[1-9]|1[0-2])-(?P<d>0?[1-9]|[12]\d|3[01])-(?P<y>20\d\d){overwolf_clock}"
-    );
+    let overwolf =
+        format!(r"(?P<game>.+?)[ _](?P<m>0?[1-9]|1[0-2])-(?P<d>0?[1-9]|[12]\d|3[01])-(?P<y>20\d\d){overwolf_clock}");
     let uuid = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
     vec![
         Recorder {
@@ -165,9 +164,7 @@ static RECORDERS: LazyLock<Vec<Recorder>> = LazyLock::new(|| {
             "Steam",
             "",
             vec![
-                name(format!(
-                    r"(?P<game>.+?) - {dashed} (?P<H>\d{{1,2}})-(?P<M>\d\d)-(?P<S>\d\d) (?P<half>[AP]M)"
-                )),
+                name(format!(r"(?P<game>.+?) - {dashed} (?P<H>\d{{1,2}})-(?P<M>\d\d)-(?P<S>\d\d) (?P<half>[AP]M)")),
                 name(r"clip_(?P<ms>\d(?:,\d{3}){4})"),
                 name(r"(?:clip|bg|fg)_\d+_(?P<y>20\d\d)(?P<m>\d\d)(?P<d>\d\d)_(?P<H>\d\d)(?P<M>\d\d)(?P<S>\d\d)"),
             ],
@@ -362,9 +359,7 @@ fn squash(name: &str) -> String {
 
 /// Every title Clipvault knows, by its name without spaces.
 static KNOWN: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
-    let families = games::FAMILIES.iter().flat_map(|(_, names)| *names);
-    let aliases = games::aliases().map(|(key, _)| key).chain(games::aliases().map(|(_, title)| title));
-    let names = families.chain(aliases).chain(games::LAYOUT_TITLES).filter(|name| !name.is_empty());
+    let names = games::known_titles().iter().map(String::as_str).chain(games::aliases().map(|(key, _)| *key));
     names.map(|name| (squash(name), games::canonical(name))).collect()
 });
 
@@ -378,9 +373,12 @@ fn separate(name: &str) -> (String, bool) {
     if let Some(known) = KNOWN.get(&squash(name)).filter(|title| !title.is_empty()) {
         return (known.clone(), false);
     }
-    let name = OF.replace_all(name, |found: &fancy_regex::Captures<'_, str>| {
-        if found.get(1).is_some() { " of the" } else { " of" }
-    });
+    let name = OF.replace_all(
+        name,
+        |found: &fancy_regex::Captures<'_, str>| {
+            if found.get(1).is_some() { " of the" } else { " of" }
+        },
+    );
     (EDGE.replace_all(&name, " ").into_owned(), true)
 }
 
@@ -537,9 +535,8 @@ pub fn identify(path: &Path, data: &Json) -> Option<Found> {
     }
     if !found.game.is_empty() {
         found.game_evidence = "filename".into();
-        found.detected = named
-            .as_ref()
-            .is_some_and(|(_, form, _)| recorder.detects_game && (at_home(home, owner) || !form.weak));
+        found.detected =
+            named.as_ref().is_some_and(|(_, form, _)| recorder.detects_game && (at_home(home, owner) || !form.weak));
     }
     let (kept, known) = match home {
         Some((index, end)) if index == owner => folder_game(&above[end..]),
@@ -600,8 +597,7 @@ pub fn sound_only(path: &Path) -> bool {
 }
 
 pub fn steam_notice(count: usize) -> String {
-    let kind =
-        if count == 1 { "1 Steam recording was".into() } else { format!("{count} Steam recordings were") };
+    let kind = if count == 1 { "1 Steam recording was".into() } else { format!("{count} Steam recordings were") };
     format!("{kind} not added. {STEAM_HELP}")
 }
 

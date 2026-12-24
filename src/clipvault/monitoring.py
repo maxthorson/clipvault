@@ -18,6 +18,7 @@ class BackgroundCoordinator:
         process_queue: Callable[[], object], emit: Callable[[str, dict], None],
         *, poll_seconds: float = 5.0, cooldown_seconds: float = 60.0,
         clock: Callable[[], float] = time.monotonic,
+        pictures: Callable[[], object] | None = None,
     ):
         self.storage = storage
         self.discovery = discovery
@@ -26,6 +27,7 @@ class BackgroundCoordinator:
         self.poll_seconds = poll_seconds
         self.cooldown_seconds = cooldown_seconds
         self.clock = clock
+        self.pictures = pictures
         self._game_active = bool(storage.get_setting("gameActive", False))
         self._inactive_since = None if self._game_active else self.clock()
         self._stop = threading.Event()
@@ -62,6 +64,8 @@ class BackgroundCoordinator:
             jobs = self.discovery.scan(source)
             if jobs:
                 self.emit("libraryChanged", {"newJobIds": jobs})
+        if self.pictures and not self._game_active and not self.storage.get_setting("paused", False):
+            self.pictures()
         watched_games = self.storage.get_setting("gameBundleIDs", [])
         queued = self.storage.list_jobs([JobState.QUEUED, JobState.FAILED_RETRYABLE])
         ready = (
@@ -75,6 +79,10 @@ class BackgroundCoordinator:
             result = self.process_queue()
             self.emit("batchChanged", {"state": "finished", "result": result})
             self._inactive_since = self.clock()
+
+    @property
+    def stopping(self) -> bool:
+        return self._stop.is_set()
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
