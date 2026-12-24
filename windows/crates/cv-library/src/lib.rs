@@ -15,6 +15,7 @@ pub mod fingerprint;
 pub mod logbook;
 pub mod monitoring;
 pub mod organize;
+mod moment;
 mod paths;
 pub mod recorders;
 pub mod recording;
