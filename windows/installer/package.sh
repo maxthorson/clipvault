@@ -25,6 +25,7 @@ need() { for file in "$@"; do [ -s "$file" ] || { echo "$file is missing" >&2; e
 need "$built/clipvault.exe" "$built/clipvault-engine.exe"
 cp "$built/clipvault.exe" app/ClipVault.exe
 cp "$built/clipvault-engine.exe" app/
+x86_64-w64-mingw32-objdump -h app/ClipVault.exe | grep -q '\.rsrc' || { echo "ClipVault.exe has no icon" >&2; exit 1; }
 # FFmpeg's libraries are loaded by the app too, and Tesseract looks for tessdata beside itself.
 cp "$programs"/ffmpeg/bin/*.dll "$programs"/ffmpeg/bin/ffmpeg.exe "$programs"/ffmpeg/bin/ffprobe.exe app/
 cp -R "$programs/tesseract/tesseract.exe" "$programs/tesseract/tessdata" app/
