@@ -1,6 +1,7 @@
 # Clipvault engineering handoff
 
-Checkpoint on December 18, 2026. Start with the current branch, `git status -sb`
+Checkpoint on December 18, 2026, updated since. [Where work stands](CLOUD_SESSION.md)
+lists the open jobs. Start with the current branch, `git status -sb`
 and `git log -5 --oneline`. This guide and the linked files should be enough
 to resume without the original chat. The repository contains the source,
 reference features and tests. Each installation supplies its own clips, models
@@ -20,7 +21,8 @@ and someone else's, and reliable local indexing over longer generated prose.
 Keep the product free and local, with no telemetry or cloud clip processing.
 The owner directs the visual design. The reference machine is an Apple Silicon
 Mac with 48 GB unified memory. The active target is macOS 15+. The headless
-boundary supports future ports. Other operating systems remain future work.
+boundary supports future ports. A Windows version in Rust is in
+progress on the `windows-rust` branch.
 
 ## Start from a clean clone
 
