@@ -172,16 +172,14 @@ class Eyes:
         return ClipEvidence(game=self.names.pop(0) if self.names else "Unknown")
 
 
-def test_recorder_game_stands_unless_the_picture_disagrees(monkeypatch):
-    monkeypatch.setattr(games, "visual_vote", lambda frames: "")
-
+def test_recorder_game_stands_unless_the_picture_proves_another():
     def identify(path, *seen):
         found = games.identify(Path(path).name, read(path)[0], list(range(30)), Eyes(*seen))
         return found["game"], found["source"]
 
     detected = "Discord Clips/Made_Up_01234567-89ab-4cde-8f01-23456789abcd.mp4"
     assert identify(detected) == ("Made Up", "filename")
-    assert identify(detected, "Other Game", "Other Game") == ("Other Game", "vision")
+    assert identify(detected, "Other Game", "Other Game") == ("Made Up", "filename")
     assert identify("Medal/Clips/Minecraft/x.mp4") == ("Minecraft", "folder")
     assert identify("Medal/Clips/Made Up/x.mp4") == ("Unknown", "unresolved")
     assert identify("Medal/Clips/Made Up/x.mp4", "Made Up")[0] == "Made Up"
@@ -500,42 +498,6 @@ def test_av1_without_a_decoder_is_explained(tmp_path, monkeypatch):
     assert FFmpegMedia()._reading(clip)[0] == ["-hwaccel", "videotoolbox"]
     with pytest.raises(MediaError, match="M3"):
         FFmpegMedia(ffmpeg="/usr/bin/false").extract_frames(clip, tmp_path / "frames", 1)
-
-
-@needs_ffmpeg
-def test_older_results_stand_on_reimport(tmp_path, monkeypatch):
-    """SteelSeries clips are not probed again. Others are probed, and nothing else reruns."""
-    monkeypatch.setattr(hud, "ocr_path", lambda: None)
-    meta = json.dumps({"last_game_name": "Minecraft", "recording_timestamp": "2026-04-07T10:11:12-04:00"})
-    steel = make(tmp_path / "a" / "Minecraft__2026-04-07__10-11-12.mp4",
-                 extra=("-metadata", f"STEELSERIES_META0000={meta}", "-movflags", "use_metadata_tags"))
-    plain = make(tmp_path / "b" / "Minecraft 2026-04-07 10-11-12.mp4", size="352x180")
-    storage = Storage(tmp_path / "data")
-    jobs = DiscoveryService(storage).scan_files([steel, plain], assume_stable=True)
-
-    class Counting(FakeVisionProvider):
-        calls = 0
-
-        def analyze(self, images, prompt):
-            Counting.calls += 1
-            return super().analyze(images, prompt)
-
-    def run():
-        engine = IndexEngine(storage, FFmpegMedia(), Counting(), FakeTranscriptionProvider(), FakeEmbeddingProvider())
-        return [engine.run_job(job) for job in jobs]
-    assert all(job["state"] == JobState.COMPLETE for job in run())
-    before = [storage.get_clip_detail(job["clip_id"]) for job in run()]
-    with storage.connect() as db:  # What an index made before recorder support looks like.
-        db.execute("UPDATE artifacts SET prompt_version=replace(prompt_version,'media-v3:','media-v2:') WHERE stage='probe'")
-    probed, probe = [], FFmpegMedia.probe
-    monkeypatch.setattr(FFmpegMedia, "probe", lambda self, path: probed.append(path.name) or probe(self, path))
-    monkeypatch.setattr(FFmpegMedia, "extract_frames", lambda *_: pytest.fail("frames were read again"))
-    Counting.calls = 0
-    after = [storage.get_clip_detail(job["clip_id"]) for job in run()]
-    assert probed == [plain.name] and Counting.calls == 0
-    for old, new in zip(before, after):
-        assert {k: v for k, v in old.items() if k != "updated_at"} == {k: v for k, v in new.items() if k != "updated_at"}
-    assert storage.get_artifact(before[0]["id"], "probe")["prompt_version"].startswith("media-v2:")
 
 
 def test_only_new_labels_are_identified_again():

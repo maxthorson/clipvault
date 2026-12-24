@@ -136,9 +136,9 @@ from the library view until they are analyzed again, which takes minutes each.
    transcripts and the clips with an unknown game. Report only the counts.
 4. Build with `bash tools/build_presentation.sh --context`. Connect the clips drive and open the app without
    `CLIPVAULT_FAKE_PROVIDERS`. Logs should say how many clips came from test models.
-5. Ask the owner before scanning the whole library. A scan re-analyzes the queued clips, and looks once more at each
-   finished clip with an unknown game. That second look happens once per `games.VERSION`, so decide first whether
-   Qwen3.5 (job 1) should land before it. To try a few clips only, use a separate library.
+5. Ask the owner before scanning the whole library. A scan reads every finished clip again after the new ones,
+   because the rules and the video model changed. That runs in the background for about 100 seconds per clip.
+   To try a few clips only, use a separate library.
 6. While clips are being analyzed: scroll the library, switch pages, search, open and play a clip, export one, and
    quit. If the cursor still spins, see "Keep the window answering" in the handoff.
 7. Count again as in step 3, and listen to a few clips that still have no transcript.

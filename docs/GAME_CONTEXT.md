@@ -1,9 +1,14 @@
 # Game context
 
 The desktop build ships a local vocabulary, classifier coefficients and numeric
-minimap features. It requires no online lookups or hosted inference. No private
-recordings went into the map and place models. The game layout weights are
-numbers fitted to recordings and contain no frames.
+minimap features. It requires no online lookups or hosted inference. Nothing in it
+was learned from anyone's library. The one exception is the shape of ten digits in
+Valorant's fixed font, averaged from checked frames. They read every clip the same way.
+
+A clip in the first library and a clip added a year later must turn out the same. So
+no rule may depend on which clips someone already has, and no weights may be fitted
+to a private collection. Tests use drawn pictures. A private clip can show that a rule
+is wrong, but the new rule must follow from how the game works, for every player.
 
 ## Data and rebuild
 
@@ -44,20 +49,18 @@ checkpoint version bump and refreshed metadata.
 
 ## Game identification
 
-`games.py` averages signed edges over 15 frames. Moving scenery cancels and the
-HUD stays. A linear model scores the whole clip and each third. A game gets a
-vote only above its own threshold, when at least two thirds agree. A game also
-needs two recording sessions and must be recognized in most held-out clips.
-Other games stay in the model as examples of what the voting games are not.
+`games.py` compares the label with the picture. It holds no weights and treats every
+game alike. `game_names.TITLES` lists widely played games from general knowledge. The
+list tells a title from other words, and a game that is not on it can still be named.
 
-- The recorder writes the filename, so the two together count as one label. A
-  label that agrees with the layout, or meets no layout vote, is accepted.
-- A layout vote names a generic capture without using the vision model.
-- When a layout contradicts the label, the vision model looks at up to three
-  frame groups. Two must support a side. Otherwise a game the model knows
-  becomes Unknown and an unfamiliar game keeps its label.
+- The recorder writes the filename, so the two together count as one label.
+- The vision model takes one look at a labelled clip. If it sees the same game or
+  nothing certain, the label stands.
+- If it sees another game, it takes two more looks. Two must agree with none against,
+  and text on screen must belong to that game alone. Otherwise the label stands.
+- If the recorder and the filename disagree, the picture decides between them.
 
-A clip with no label and no layout vote needs two pieces of evidence. One answer
+A clip with no label needs two pieces of evidence. One answer
 from the vision model is never enough. These pairs can name it:
 
 - Two looks at different frames that agree, with fewer than two looks against.
@@ -79,17 +82,7 @@ stay Unknown costs more: Tesseract reads up to six large frames, then the model
 gets up to three more looks at two larger frames each. A desktop or web page
 gets no more looks. A model that gives the same wrong answer twice is still believed.
 
-A new `games.VERSION` gives finished clips with an unknown game one more look.
-`Storage.unidentified_jobs` lists them, and the next scan in the app runs them
-after the new clips. They stay in the library until their turn. Named clips
-are not looked at again if `COMPATIBLE` lists their version.
-
-Rebuild with `PYTHONPATH=src python tools/train_game_layouts.py manifest.csv`.
-The private manifest lists frame folders, checked games and recording sessions.
-Keep holdout clips out of it. The tool tests each clip without its session, then
-removes whole games to measure votes on unknown ones. Bump `games.VERSION` after
-a rebuild. Layouts shift with aspect ratio, black bars and windowed capture, so
-the vote usually abstains there. The Forza Horizon edition comes from the label.
+Aspect ratio, black bars and windowed capture do not matter to these rules.
 
 ## Printed context
 

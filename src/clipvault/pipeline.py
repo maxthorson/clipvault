@@ -20,13 +20,29 @@ from clipvault.synthesis import (
     merge_clip_evidence,
     synthesize,
 )
-from clipvault.taxonomy import TaxonomyEngine
+from clipvault.taxonomy import TAXONOMY_VERSION, TaxonomyEngine
 
 
 SYSTEM_IDENTITY = ProviderIdentity("clipvault", "pipeline")
 VISION_CHUNK_SIZE = 6
 SYNTHESIS_VERSION = "synthesis-v7-context"
 PROBE_VERSION = "media-v3:"
+
+
+def rules() -> str:
+    """Every rule that decides what a clip turns into.
+
+    A finished clip remembers the rules it was read with. When they change it is read
+    again, so clips from before and after end up the same.
+    """
+    from clipvault.model_downloads import DEFAULT_MODELS
+    models = [spec.repo_id for spec in DEFAULT_MODELS if spec.key in {"vision", "transcription"}]
+    return "|".join((PROBE_VERSION, games.VERSION, VISION_PROMPT_VERSION, speech.VERSION, hud.VERSION, places.VERSION,
+                     TAXONOMY_VERSION, SYNTHESIS_VERSION, *models))
+
+
+# Marks a clip that was finished without its on-screen text, so that it is tried again.
+WITHOUT_TEXT = "|no-text"
 
 
 class IndexingCancelled(Exception):
@@ -84,18 +100,6 @@ def _vision_checkpoint_version(
         f"sample-interval={TIMELINE_SAMPLE_INTERVAL_SECONDS}",
         f"frame-width={frame_width}",
     ))
-
-
-def _earlier_game_stands(artifact: dict | None, fingerprint: str, identity: ProviderIdentity,
-                         suffix: str, label: str) -> tuple[bool, bool]:
-    """Whether an older identification is of the same footage, and whether it can be kept."""
-    for older in games.COMPATIBLE:
-        # The oldest versions did not mark the label.
-        prompts = {older + suffix, older + suffix + label} if older != "game-id-v2" else {older + suffix}
-        if any(_artifact_matches(artifact, fingerprint, identity, prompt) for prompt in prompts):
-            return True, (artifact["prompt_version"] == older + suffix + label or older == "game-id-v2"
-                          ) and games.settled(artifact["payload"], older)
-    return False, False
 
 
 def _taxonomy_checkpoint_version(
@@ -207,6 +211,8 @@ class IndexEngine:
         clip_id = job["clip_id"]
         fingerprint = job["fingerprint"]
         work_dir = self.storage.data_dir / "temp" / f"job-{job_id}"
+        # A clip that is read again keeps its earlier result if this run does not finish.
+        finished = job["state"] == JobState.COMPLETE.value
         run = activity.Run(self.storage, job, self.log)
         try:
             if not source.exists():
@@ -221,12 +227,7 @@ class IndexEngine:
             run.enter("probing")
             self._check_cancel()
             probe_artifact = self.storage.get_artifact(clip_id, "probe")
-            # Recorder support changed how other apps' files are read. SteelSeries
-            # files read the same, so their older results stand.
-            if (_artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, PROBE_VERSION + source.name)
-                    or (_artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, "media-v2:" + source.name)
-                        and probe_artifact["payload"]["recording"].get("media", {}).get("recorder")
-                        == "SteelSeries Moments")):
+            if _artifact_matches(probe_artifact, fingerprint, SYSTEM_IDENTITY, PROBE_VERSION + source.name):
                 probe_payload = probe_artifact["payload"]
                 probe = ProbeResult(
                     duration=float(probe_payload["duration"]),
@@ -259,9 +260,7 @@ class IndexEngine:
                 label = games.label_key(source.name, probe.recording)
                 version = games.VERSION + suffix + label
                 cached_game = self.storage.get_artifact(clip_id, "game-identification")
-                earlier, stands = _earlier_game_stands(
-                    cached_game, fingerprint, self.vision.identity, suffix, label)
-                if _artifact_matches(cached_game, fingerprint, self.vision.identity, version) or stands:
+                if _artifact_matches(cached_game, fingerprint, self.vision.identity, version):
                     identification = cached_game["payload"]
                 else:
                     run.work()
@@ -272,7 +271,6 @@ class IndexEngine:
                     self._transition_job(job_id, JobState.ANALYZING_VISION)
                     identification = games.identify(source.name, probe.recording, frames,
                                                     self.vision, self._check_cancel,
-                                                    previous=cached_game["payload"] if earlier else None,
                                                     folders=recorders.nearest_folders(source),
                                                     stills=self._stills(source, work_dir / "game", frames))
                     self.storage.put_artifact(clip_id, "game-identification", fingerprint,
@@ -397,10 +395,9 @@ class IndexEngine:
             run.enter("audio")
             transcript_artifact = self.storage.get_artifact(clip_id, "transcript")
             names = probe.recording.get("tracks", [])
-            version = transcript_artifact["prompt_version"] if transcript_artifact else ""
             if (
-                _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity, version)
-                and speech.usable(transcript_artifact["payload"], version, probe.audio_streams, names)
+                _artifact_matches(transcript_artifact, fingerprint, self.transcription.identity, speech.VERSION)
+                and speech.usable(transcript_artifact["payload"], probe.audio_streams)
             ):
                 transcript_text = str(transcript_artifact["payload"]["text"])
                 transcript_segments = [part for part in transcript_artifact["payload"]["segments"]
@@ -626,18 +623,24 @@ class IndexEngine:
                     vector=vector,
                 )
             self.storage.complete_clip(clip_id, metadata, vector)
+            used = rules() + (WITHOUT_TEXT if facts is not None and not facts.get("ocr") else "")
+            if not _artifact_matches(self.storage.get_artifact(clip_id, "rules"), fingerprint, SYSTEM_IDENTITY, used):
+                self.storage.put_artifact(clip_id, "rules", fingerprint, SYSTEM_IDENTITY, {}, prompt_version=used)
             self._transition_job(job_id, JobState.COMPLETE)
             run.complete(metadata)
             return self.storage.get_job(job_id)
         except IndexingCancelled:
-            self._transition_job(job_id, JobState.CANCELLED)
+            self._transition_job(job_id, JobState.COMPLETE if finished else JobState.CANCELLED)
             run.cancelled()
             return self.storage.get_job(job_id)
         except Exception as error:
-            self._transition_job(
-                job_id, JobState.FAILED_RETRYABLE,
-                error_code=type(error).__name__, error_message=str(error),
-            )
+            if finished:
+                self._transition_job(job_id, JobState.COMPLETE)
+            else:
+                self._transition_job(
+                    job_id, JobState.FAILED_RETRYABLE,
+                    error_code=type(error).__name__, error_message=str(error),
+                )
             run.failed(error)
             return self.storage.get_job(job_id)
         finally:

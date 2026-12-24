@@ -23,7 +23,7 @@ from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia, MediaError
 from clipvault.model_downloads import ModelDownloadError, ModelDownloadManager
 from clipvault.monitoring import BackgroundCoordinator
-from clipvault.pipeline import IndexEngine
+from clipvault.pipeline import IndexEngine, rules
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
 from clipvault.search import SearchService
 from clipvault.storage import SCHEMA_VERSION, Storage
@@ -88,6 +88,8 @@ class Backend:
             self._background_event, pictures=self.make_pictures,
         )
         self._no_picture: set[tuple] = set()
+        self._outdated: set[int] = set()
+        self._read_again: set[int] = set()
         self._dark: list[dict[str, Any]] | None = None
         for clip in storage.recovered:
             level, source, message, _, action = activity.PROBLEMS["interrupted"]
@@ -582,13 +584,23 @@ class Backend:
         return {"paused": paused}
 
     def _jobs_to_run(self) -> list[int]:
-        """Waiting clips first, including those whose drive has come back. Then
-        finished ones whose unknown game deserves another look."""
-        jobs = [int(job["id"]) for job in self.storage.list_jobs((*PENDING, JobState.UNAVAILABLE))
+        """Waiting clips first. Then finished ones that were read with older rules."""
+        jobs = self._waiting_jobs()
+        # One try for each start of the engine, so a clip that fails is not tried for ever.
+        # Without a text reader another look would find less than the first one did.
+        again = [job for job in self.storage.outdated_jobs(rules()) if job not in self._read_again
+                 ] if hud.ocr_path() or not isinstance(self.media, FFmpegMedia) else []
+        self._outdated = set(again)
+        if again:
+            self.log.add("info", "pipeline", "rules_changed",
+                         "Clips finished by an earlier version are read again, so that all clips follow the same rules. "
+                         "They stay in the library meanwhile, and new clips go first.", activity.count(len(again), "clip"))
+        return jobs + again
+
+    def _waiting_jobs(self) -> list[int]:
+        """New clips, including those whose drive has come back."""
+        return [int(job["id"]) for job in self.storage.list_jobs((*PENDING, JobState.UNAVAILABLE))
                 if job["state"] != JobState.UNAVAILABLE or Path(job["filepath"]).is_file()]
-        if isinstance(self.media, FFmpegMedia):  # Only real footage is identified.
-            jobs += self.storage.unidentified_jobs(games.VERSION)
-        return jobs
 
     def process_queue(self, params: dict[str, Any]) -> dict[str, Any]:
         return self._process_job_ids(self._jobs_to_run(), background=bool(params.get("background")))
@@ -711,10 +723,16 @@ class Backend:
             log=self.log,
         )
         completed = []
-        for job_id in job_ids:
-            if self._batch_cancel.is_set():
-                break
+        waiting, tried = list(job_ids), set()
+        while waiting and not self._batch_cancel.is_set():
+            if waiting[0] in self._outdated:
+                # Reading a library again takes long. Clips that came in meanwhile go first.
+                waiting = [new for new in self._waiting_jobs() if new not in tried | set(waiting)] + waiting
+            job_id = waiting.pop(0)
+            tried.add(job_id)
             completed.append(engine.run_job(job_id))
+            if job_id in self._outdated and not self._batch_cancel.is_set():
+                self._read_again.add(job_id)
         return {
             "started": True,
             "jobs": completed,

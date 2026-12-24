@@ -20,7 +20,7 @@ class RealVision:
 
     def analyze(self, images, prompt):
         self.calls += 1
-        return ClipEvidence(scene="a rooftop fight", tags=["fight"])
+        return ClipEvidence(scene="a rooftop fight", tags=["combat"])
 
 
 class RealSpeech:

@@ -326,13 +326,17 @@ class Storage:
                 f"""SELECT c.id,c.filename,c.filepath FROM jobs j JOIN clips c ON c.id=j.clip_id
                 WHERE j.state IN ({placeholders}) ORDER BY j.id""", values)]
             connection.execute("UPDATE runs SET outcome='interrupted' WHERE outcome='running'")
+            # A clip that was being read again keeps its earlier result. Only finished clips are searchable.
+            again = connection.execute(
+                f"""UPDATE jobs SET state=?,updated_at=CURRENT_TIMESTAMP WHERE state IN ({placeholders})
+                AND clip_id IN (SELECT clip_id FROM clips_fts)""", (JobState.COMPLETE.value, *values)).rowcount
             cursor = connection.execute(
                 f"""UPDATE jobs SET state=?,error_code='interrupted',
                 error_message='Indexing was interrupted; retry will resume from saved checkpoints.',
                 updated_at=CURRENT_TIMESTAMP WHERE state IN ({placeholders})""",
                 (JobState.FAILED_RETRYABLE.value, *values),
             )
-            return cursor.rowcount
+            return cursor.rowcount + again
 
     def set_setting(self, key: str, value: Any) -> None:
         with self.connect() as connection:
@@ -443,21 +447,21 @@ class Storage:
         return activity.job_rows(
             self, [str(getattr(state, "value", state)) for state in states or ()], job_id)
 
-    def unidentified_jobs(self, version: str) -> list[int]:
-        """Finished clips whose game is unknown and was last looked for by an older version.
+    def outdated_jobs(self, rules: str) -> list[int]:
+        """Finished clips that were read with other rules, those with the least to show first.
 
-        They stay finished, and so stay in the library, until their turn comes. A
-        look saves its version, so each clip is listed once per version. One whose
+        They stay finished, and so stay in the library, until their turn comes. One whose
         file is away is left out, because running it would only hide the clip.
         """
         with self.connect() as connection:
             rows = connection.execute(
-                """SELECT j.id,c.filepath,(SELECT prompt_version FROM artifacts WHERE clip_id=c.id
-                    AND stage='game-identification' ORDER BY id DESC LIMIT 1) AS looked
-                FROM jobs j JOIN clips c ON c.id=j.clip_id
-                WHERE j.state=? AND c.game='Unknown' ORDER BY j.id""", (JobState.COMPLETE.value,)).fetchall()
-        return [row["id"] for row in rows
-                if not (row["looked"] or "").startswith(version + ":") and Path(row["filepath"]).exists()]
+                """SELECT j.id,c.filepath,(SELECT prompt_version FROM artifacts WHERE clip_id=c.id AND stage='rules'
+                    AND input_fingerprint=c.fingerprint ORDER BY id DESC LIMIT 1) AS used
+                FROM jobs j JOIN clips c ON c.id=j.clip_id LEFT JOIN highlights h ON h.clip_id=c.id
+                WHERE j.state=? ORDER BY c.game<>'Unknown',
+                    COALESCE(json_array_length(h.facts,'$.events'),0)>0, c.id DESC""",
+                (JobState.COMPLETE.value,)).fetchall()
+        return [row["id"] for row in rows if row["used"] != rules and Path(row["filepath"]).exists()]
 
     def transition_job(
         self, job_id: int, state: JobState, *, error_code: str = "", error_message: str = "",
