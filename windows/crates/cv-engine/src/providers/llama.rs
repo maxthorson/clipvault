@@ -21,6 +21,8 @@ use crate::process;
 const MAX_TOKENS: u64 = 320;
 /// The llama.cpp build in `native/PROGRAMS.md`. Another build can answer differently.
 const BUILD: &str = "b13368";
+/// The prompt asks for at most six phrases. A second attempt holds the model to it.
+const MOST_PHRASES: u64 = 6;
 
 pub struct LlamaVision {
     program: PathBuf,
@@ -83,6 +85,18 @@ pub fn evidence(
     Ok(found.unwrap_or_else(|_| unread()))
 }
 
+/// Some screens make the model count on, as in "166", "165", "164", until its answer is cut off. All that
+/// follows in the answer is then lost. It is asked once more with short lists, which it cannot leave.
+/// `ask` is told whether to keep the lists short.
+fn whole_answer(images: &[PathBuf], mut ask: impl FnMut(bool) -> Result<Answer>) -> Result<Answer> {
+    let first = ask(false)?;
+    if images.is_empty() || first.finish != "length" {
+        return Ok(first);
+    }
+    let whole = |answer: &Answer| answer.finish == "stop" && parse_evidence(&answer.text).is_ok();
+    Ok(ask(true).ok().filter(whole).unwrap_or(first))
+}
+
 impl LlamaVision {
     pub fn new(program: &Path, plan: &ModelPlan, files: VisionFiles) -> Self {
         let (program, plan) = (program.into(), plan.clone());
@@ -90,8 +104,8 @@ impl LlamaVision {
     }
 
     /// Starts the model if it is not running, asks, and starts it once more if it died.
-    fn ask(&self, images: &[PathBuf], prompt: &str) -> Result<Answer> {
-        let body = question(images, prompt)?;
+    fn ask(&self, images: &[PathBuf], prompt: &str, short_lists: bool) -> Result<Answer> {
+        let body = question(images, prompt, short_lists)?;
         let mut server = self.server.lock().unwrap();
         for _ in 0..2 {
             if server.is_none() {
@@ -125,14 +139,15 @@ impl LlamaVision {
 impl VisionProvider for LlamaVision {
     fn identity(&self) -> ProviderIdentity {
         ProviderIdentity {
-            model_revision: format!("generation-v2-text-repair-max-{MAX_TOKENS}+{BUILD}"),
+            model_revision: format!("generation-v2-text-repair-short-lists-max-{MAX_TOKENS}+{BUILD}"),
             quantization: self.files.quantization.into(),
             ..ProviderIdentity::new("llama.cpp", self.files.repository)
         }
     }
 
     fn analyze(&self, images: &[PathBuf], prompt: &str) -> Result<ClipEvidence> {
-        evidence(images, prompt, |images, prompt| self.ask(images, prompt), |kind, facts| self.report(kind, facts))
+        let ask = |images: &[PathBuf], prompt: &str| whole_answer(images, |short| self.ask(images, prompt, short));
+        evidence(images, prompt, ask, |kind, facts| self.report(kind, facts))
     }
 
     fn set_event_hook(&self, hook: EventHook) {
@@ -160,7 +175,7 @@ impl VisionProvider for LlamaVision {
     }
 }
 
-fn question(images: &[PathBuf], prompt: &str) -> Result<Json> {
+fn question(images: &[PathBuf], prompt: &str, short_lists: bool) -> Result<Json> {
     let mut content = vec![];
     for image in images {
         let bytes = std::fs::read(image).map_err(|error| EngineError::file(&error, image))?;
@@ -170,13 +185,30 @@ fn question(images: &[PathBuf], prompt: &str) -> Result<Json> {
         }));
     }
     content.push(json!({"type": "text", "text": prompt}));
-    Ok(json!({
+    let mut body = json!({
         "messages": [{"role": "user", "content": content}],
         "temperature": 0,
         "max_tokens": MAX_TOKENS,
         // A reused prompt can change the answer.
         "cache_prompt": false,
-    }))
+    });
+    if short_lists {
+        let schema = json!({"name": "evidence", "strict": true, "schema": short_lists_schema()});
+        body["response_format"] = json!({"type": "json_schema", "json_schema": schema});
+    }
+    Ok(body)
+}
+
+/// The object that the prompt describes, in the same order.
+fn short_lists_schema() -> Json {
+    let text = json!({"type": "string"});
+    let list = json!({"type": "array", "items": text, "maxItems": MOST_PHRASES});
+    let fields = json!({
+        "game": text, "onscreen_text": list, "locations": list, "notable": list,
+        "scene": text, "action": text, "characters": list, "tags": list,
+    });
+    let names: Vec<&String> = fields.as_object().expect("an object").keys().collect();
+    json!({"type": "object", "properties": fields, "required": names, "additionalProperties": false})
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -355,6 +387,48 @@ mod tests {
             assert_eq!(base64(bytes.as_bytes()), text);
         }
         assert_eq!(base64(&[0xff, 0xef, 0xbe]), "/+++");
+    }
+
+    fn said(text: &str, finish: &str) -> Answer {
+        Answer { text: text.into(), finish: finish.into(), tokens: Json::Null }
+    }
+
+    #[test]
+    fn a_cut_off_answer_is_asked_for_again_with_short_lists() {
+        const CUT: &str = r#"{"game":"Racer","onscreen_text":["166","165","164","#;
+        const WHOLE: &str = r#"{"game":"Racer","onscreen_text":["166"],"scene":"track"}"#;
+        let pictures = [PathBuf::from("frame.jpg")];
+        // The pictures, both answers, how often it asks, and the answer it keeps.
+        for (pictures, first, second, times, kept) in [
+            (&pictures[..], (WHOLE, "stop"), None, 1, WHOLE),
+            (&pictures[..], (CUT, "length"), Some((WHOLE, "stop")), 2, WHOLE),
+            (&pictures[..], (CUT, "length"), Some((WHOLE, "length")), 2, CUT),
+            (&pictures[..], (CUT, "length"), Some(("no", "stop")), 2, CUT),
+            (&pictures[..], (CUT, "length"), None, 2, CUT),
+            // A repair has no pictures to look at again.
+            (&[], (CUT, "length"), None, 1, CUT),
+        ] {
+            let mut asked = vec![];
+            let answer = whole_answer(pictures, |short| {
+                asked.push(short);
+                let answer = if short { second } else { Some(first) };
+                answer.map(|(text, finish)| said(text, finish)).ok_or_else(|| EngineError::runtime("stopped"))
+            });
+            assert_eq!(answer.unwrap().text, kept);
+            assert_eq!(asked, [false, true][..times]);
+        }
+    }
+
+    #[test]
+    fn only_the_second_attempt_limits_the_lists() {
+        assert!(question(&[], "Describe it.", false).unwrap().get("response_format").is_none());
+        let limited = question(&[], "Describe it.", true).unwrap();
+        let schema = &limited["response_format"]["json_schema"]["schema"];
+        assert_eq!(schema["properties"]["onscreen_text"]["maxItems"], MOST_PHRASES);
+        // The order matters: the model writes the fields as they are listed.
+        let names = ["game", "onscreen_text", "locations", "notable", "scene", "action", "characters", "tags"];
+        assert_eq!(schema["required"], json!(names));
+        assert!(schema["properties"].as_object().unwrap().keys().eq(names));
     }
 
     #[test]
