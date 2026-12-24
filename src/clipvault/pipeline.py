@@ -242,7 +242,14 @@ class IndexEngine:
                      "recording": probe.recording}, prompt_version=PROBE_VERSION + source.name,
                 )
 
-            thumbnail = self.storage.data_dir / "thumbnails" / f"{clip_id}.jpg"
+            thumbnail = self.storage.thumbnail_file(clip_id)
+            if not thumbnail.exists():
+                # First, so that the clip has a picture even if a later stage fails.
+                # A clip without one is still worth finding, so this never stops it.
+                try:
+                    self.media.extract_thumbnail(source, thumbnail, probe.duration)
+                except (MediaError, OSError) as error:
+                    run.no_picture(error)
             known_game = game_from_filename(job["filename"])
             unnamed = False
             frames = None
@@ -306,7 +313,6 @@ class IndexEngine:
                     self._transition_job(job_id, JobState.EXTRACTING_FRAMES)
                     frames = self.media.extract_frames(source, work_dir / "frames", probe.duration)
                     self._transition_job(job_id, JobState.ANALYZING_VISION)
-                thumbnail = self.media.extract_thumbnail(source, thumbnail, probe.duration)
                 groups = [
                     frames[index : index + self.vision_chunk_size]
                     for index in range(0, len(frames), self.vision_chunk_size)
@@ -586,8 +592,6 @@ class IndexEngine:
                 run.work()
                 self._check_cancel()
                 self._transition_job(job_id, JobState.SYNTHESIZING)
-                if not thumbnail.exists():
-                    thumbnail = self.media.extract_thumbnail(source, thumbnail, probe.duration)
                 metadata = synthesize(
                     job["filename"], evidence, transcript_text, probe.duration, str(thumbnail),
                     governed_tags=list(taxonomy_payload.get("tags", [])),

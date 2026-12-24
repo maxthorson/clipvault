@@ -20,7 +20,7 @@ from typing import Any, Callable
 from clipvault import PROTOCOL_VERSION, __version__, activity, fake_mode, games, hud, logbook, organize
 from clipvault.discovery import FORMATS, DiscoveryService
 from clipvault.domain import JobState
-from clipvault.media import FFmpegMedia
+from clipvault.media import FFmpegMedia, MediaError
 from clipvault.model_downloads import ModelDownloadError, ModelDownloadManager
 from clipvault.monitoring import BackgroundCoordinator
 from clipvault.pipeline import IndexEngine
@@ -85,8 +85,10 @@ class Backend:
         self._poll_error: tuple[str, float] = ("", 0.0)
         self.coordinator = BackgroundCoordinator(
             storage, self.discovery, lambda: self.process_queue({"background": True}),
-            self._background_event,
+            self._background_event, pictures=self.make_pictures,
         )
+        self._no_picture: set[tuple] = set()
+        self._dark: list[dict[str, Any]] | None = None
         for clip in storage.recovered:
             level, source, message, _, action = activity.PROBLEMS["interrupted"]
             self.log.add(level, source, "interrupted", message, clip=clip, action=action)
@@ -100,6 +102,39 @@ class Backend:
                 self.log.add("error", "library", "repair_failed",
                              "The library could not be checked for results that need to be made again. "
                              "Restart Clipvault to try again.", error=error)
+
+    def make_pictures(self, seconds: float = 4.0) -> int:
+        """Give clips without a picture one, a few at a time and newest first.
+
+        This covers waiting clips, and clips whose picture was lost or never made. Runs
+        between folder checks, so a large library does not hold anything else up.
+        """
+        if not (shutil.which(self.media.ffmpeg) and shutil.which(self.media.ffprobe)):
+            return 0
+        began, made = time.monotonic(), 0
+        waiting = self.storage.clips_without_picture()
+        if self._dark is None:
+            # Pictures made before black frames were passed over get one more try.
+            self._dark = [] if self.storage.get_setting("picturesChecked", False) else self.storage.dark_pictures()
+        for clip in waiting + self._dark:
+            key = clip["id"], clip["fingerprint"]
+            source = Path(clip["filepath"])
+            if key in self._no_picture or not source.is_file():
+                continue
+            if time.monotonic() - began > seconds or self.coordinator.stopping:
+                break
+            self._no_picture.add(key)  # One try for each start of the engine.
+            try:
+                duration = clip["duration"] or self.media.probe(source).duration
+                self.media.extract_thumbnail(source, self.storage.thumbnail_file(clip["id"]), duration)
+                made += 1
+            except (MediaError, OSError, ValueError):
+                continue
+        else:
+            self.storage.set_setting("picturesChecked", True)
+        if made:
+            self.emit("libraryChanged", {"newJobIds": []})
+        return made
 
     def _background_event(self, event: str, payload: dict[str, Any]) -> None:
         self.emit(event, payload)
