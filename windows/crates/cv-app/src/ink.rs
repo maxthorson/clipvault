@@ -33,6 +33,12 @@ pub fn line(p: &Painter, side: Side, x: f32, y: f32, max: f32, text: &str, t: Ty
     rect
 }
 
+/// [`line`] in letters of one width, from the left.
+pub fn mono_line(p: &Painter, x: f32, y: f32, text: &str, t: Type, color: Color32) {
+    let g = p.layout_job(LayoutJob::single_section(text.to_owned(), theme::mono(t, color)));
+    p.add(TextShape::new(pos2(x, y + 0.378 * t.size - baseline(&g)), g, color));
+}
+
 /// A number whose digits are all as wide as a zero: SwiftUI's
 /// `monospacedDigit`. Inter has such digits, but egui cannot ask for them.
 pub fn number(p: &Painter, side: Side, x: f32, y: f32, text: &str, kind: Type, color: Color32) -> Rect {
@@ -61,6 +67,34 @@ pub fn paragraph(p: &Painter, side: Side, x: f32, top: f32, max: f32, rows: usiz
     let bounds = g.rect.translate(vec2(x, top));
     p.add(TextShape::new(pos2(x, top + t.line_height() / 2.0 + 0.378 * t.size - baseline(&g)), g, color));
     bounds
+}
+
+/// Text that can be selected and copied, wrapped from `top` down. `format` is
+/// [`theme::format`] or [`theme::mono`] of the same type.
+pub fn selectable(ui: &mut Ui, at: Pos2, max: f32, text: &str, t: Type, format: egui::TextFormat) -> Rect {
+    let mut job = LayoutJob::single_section(text.to_owned(), egui::TextFormat { line_height: Some(t.line_height()), ..format });
+    // A path is one long word, so it may break anywhere.
+    job.wrap = TextWrapping { max_width: max.max(1.0), ..Default::default() };
+    let g = ui.painter().layout_job(job);
+    let place = Rect::from_min_size(at + vec2(0.0, t.line_height() / 2.0 + 0.378 * t.size - baseline(&g)), g.size());
+    ui.scope_builder(egui::UiBuilder::new().max_rect(place).id_salt((text, place.min.y as i32)), |ui| ui.add(egui::Label::new(g).selectable(true)));
+    Rect::from_min_size(at, place.size())
+}
+
+/// `text` with its middle left out when it is wider than `max`.
+pub fn middle(p: &Painter, text: &str, t: Type, max: f32) -> String {
+    if width(p, text, t) <= max { return text.to_owned() }
+    let letters: Vec<char> = text.chars().collect();
+    let cut = |keep: usize| -> String {
+        let head = keep.div_ceil(2);
+        letters[..head].iter().chain(&['…']).chain(&letters[letters.len() - (keep - head)..]).collect()
+    };
+    let (mut low, mut high) = (0, letters.len());
+    while low < high {
+        let keep = (low + high).div_ceil(2);
+        if width(p, &cut(keep), t) <= max { low = keep } else { high = keep - 1 }
+    }
+    cut(low)
 }
 
 /// The same as [`paragraph`], but inside egui's own layout. For pages that
