@@ -34,6 +34,10 @@ cargo build --target x86_64-pc-windows-gnu       # for Windows
 ./build-release.sh                               # release programs for Windows
 ```
 
+Before building `cv-app` for Windows, run `. native/env.sh win` in bash. Without it, clang's headers clash with mingw's
+and `ffmpeg-sys-next` fails at `__tile1024i_str`. If it still fails after that, delete its folders in
+`target/x86_64-pc-windows-gnu/release/build`: Cargo keeps the bad result.
+
 Always publish what `build-release.sh` makes. A plain `cargo build --release` writes your home
 folder into the program.
 

@@ -68,7 +68,7 @@ The installed app has also run on the owner's Windows 11 laptop. See "Results on
 | `cv-vision` | Ported. 460 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
 | `cv-rules` | Ported. 7,356 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
 | `cv-library` | Ported. 1,183 public comparisons, none different. Private comparisons have not run |
-| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. The three real models ran with it on the Windows laptop. See "Model files" below |
+| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (127 questions, 144 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. The three real models ran with it on the Windows laptop. See "Model files" below |
 | `cv-app` | All pages are written, and compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
 | `cv-player` | Written, tested with generated clips and used by the clip page. On the Windows laptop the graphics card decoded H.264 and HEVC |
 | `native/` | `ffmpeg.sh win` and `programs.sh` (Tesseract, llama.cpp, whisper.cpp) build every Windows program on Ubuntu 24.04. All start under Wine. All but `whisper-cli` were checked by hand on Windows, and it ran there as part of indexing. The `linux` target is new and untested |
@@ -115,7 +115,10 @@ clips. None is a holdout clip. **Six are finished and compared, 28 are left.** T
   model that way about 6 cut-off parts, and all 6 came back whole. 6 good parts stayed sensible. The Rust code for it has
   only had its unit tests. It changes the vision model's version, so clips are looked at again.
 
-Next: install a build with this fix, index the other clips, and compare them with `evaluation/full_review_observations.csv`.
+An installer with this fix and the engine fixes of December 24 was built in a cloud session and given to the owner. It has not
+been installed anywhere yet. The app, player and engine tests pass on Linux with a software graphics driver.
+
+Next: install that build, index the other clips, and compare them with `evaluation/full_review_observations.csv`.
 
 When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
 
