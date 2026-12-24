@@ -21,7 +21,7 @@ from clipvault import PROTOCOL_VERSION, __version__, activity, fake_mode, games,
 from clipvault.discovery import FORMATS, DiscoveryService
 from clipvault.domain import JobState
 from clipvault.media import FFmpegMedia
-from clipvault.model_downloads import ModelDownloadManager
+from clipvault.model_downloads import ModelDownloadError, ModelDownloadManager
 from clipvault.monitoring import BackgroundCoordinator
 from clipvault.pipeline import IndexEngine
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
@@ -70,7 +70,8 @@ class Backend:
         )
         self.model_downloads = ModelDownloadManager(storage.data_dir / "models")
         self._providers = None
-        self._providers_lock = threading.Lock()
+        self._providers_lock = threading.RLock()
+        self._search_only = None
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         self._batch_state_lock = threading.Lock()
@@ -132,11 +133,32 @@ class Backend:
         with self._providers_lock:
             if self._providers is None:
                 providers = self.provider_factory()
+                if self._search_only is not None:
+                    # A search may be using it on another thread, so keep it loaded.
+                    providers = (*providers[:2], self._search_only)
                 for key, provider in zip(self._provider_keys, providers, strict=False):
-                    if hasattr(provider, "on_event"):
-                        provider.on_event = partial(logbook.model_event, self.log, key)
-                self._providers = providers
+                    self._listen(key, provider)
+                self._providers, self._search_only = providers, None
             return self._providers
+
+    def _listen(self, key, provider) -> None:
+        if hasattr(provider, "on_event"):
+            provider.on_event = partial(logbook.model_event, self.log, key)
+
+    def search_model(self):
+        """The search model alone. It must work while a new video model is not downloaded yet."""
+        with self._providers_lock:
+            try:
+                return self.providers()[2]
+            except ModelDownloadError:
+                model = self._search_only
+                if model is None:
+                    from clipvault.providers.mlx import MLXEmbeddingProvider
+
+                    model = MLXEmbeddingProvider(self.model_downloads.local_path("embedding"))
+                    self._listen("embedding", model)
+                    self._search_only = model
+                return model
 
     def taxonomy(self, embeddings) -> TaxonomyEngine:
         if self._taxonomy_engine is None:
@@ -298,9 +320,12 @@ class Backend:
         return {"status": "complete", "models": statuses}
 
     def model_runtime_status(self) -> dict[str, Any]:
-        providers = self._providers or ()
+        if self._providers is None and self._search_only is not None:
+            running = [("embedding", self._search_only)]
+        else:
+            running = zip(self._provider_keys, self._providers or (), strict=False)
         models = []
-        for key, provider in zip(self._provider_keys, providers, strict=False):
+        for key, provider in running:
             models.append({
                 "key": key,
                 "loaded": bool(getattr(provider, "is_loaded", True)),
@@ -343,8 +368,9 @@ class Backend:
         return self.model_runtime_status()
 
     def _unload_models(self) -> None:
-        providers = self._providers or ()
+        providers = [*(self._providers or ()), *([self._search_only] if self._search_only else [])]
         self._providers = None
+        self._search_only = None
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         for provider in providers:
@@ -729,7 +755,7 @@ class Backend:
     def search_with_status(self, params: dict[str, Any]) -> dict[str, Any]:
         warning = ""
         try:
-            _, _, embeddings = self.providers()
+            embeddings = self.search_model()
         except (OSError, RuntimeError, ValueError, ImportError) as error:
             embeddings = None
             self._log_search(error)

@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from clipvault.providers.mlx import VISION_MODEL, VISION_REVISION
+
 
 ProgressCallback = Callable[[dict[str, Any]], None]
 
@@ -60,15 +62,29 @@ class ModelSpec:
     repo_id: str
     revision: str | None = None
     ignore_patterns: tuple[str, ...] = ("*.onnx", "*.gguf", "*.bin")
+    download_size: str = ""
 
+
+# Models used by earlier versions. Clips made with them stay in the library.
+RETIRED_MODELS = {
+    "vision": {"mlx-community/Qwen2.5-VL-7B-Instruct-4bit": "Qwen2.5-VL 7B 4-bit"},
+}
 
 DEFAULT_MODELS = (
-    ModelSpec("vision", "Qwen2.5-VL 7B 4-bit", "mlx-community/Qwen2.5-VL-7B-Instruct-4bit"),
+    ModelSpec("vision", "Qwen3.5 9B 4-bit", VISION_MODEL, VISION_REVISION, download_size="6 GB"),
     ModelSpec("transcription", "Whisper large-v3-turbo", "mlx-community/whisper-large-v3-turbo"),
     ModelSpec("embedding", "BGE Small English v1.5", "BAAI/bge-small-en-v1.5"),
     ModelSpec("decision-primary", "Laya typed decisions (MLX)", "aac6fef/laya-mlx"),
     ModelSpec("decision-challenger", "GLiClass Edge v3", "knowledgator/gliclass-edge-v3.0"),
 )
+
+
+def model_names() -> dict[str, str]:
+    """The name shown for each model id a clip or a log entry can mention."""
+    names = {repo_id: name for retired in RETIRED_MODELS.values() for repo_id, name in retired.items()}
+    names.update((spec.repo_id, spec.display_name) for spec in DEFAULT_MODELS)
+    names["bge-small"] = names["BAAI/bge-small-en-v1.5"]
+    return names
 
 
 class ModelDownloadError(RuntimeError):
@@ -130,9 +146,21 @@ class ModelDownloadManager:
             )
         except Exception as error:
             raise ModelDownloadError(
-                f"{spec.display_name} is not downloaded. Open Settings and download models first."
+                self.upgrade_notice(key)
+                or f"{spec.display_name} is not downloaded. Open Settings and download models first."
             ) from error
         return Path(value)
+
+    def upgrade_notice(self, key: str) -> str:
+        """Explain a missing model to someone who still has the one it replaced."""
+        spec = self._spec(key)
+        for repo_id, name in RETIRED_MODELS.get(key, {}).items():
+            snapshots = self.cache_dir / f"models--{repo_id.replace('/', '--')}" / "snapshots"
+            if snapshots.is_dir() and any(snapshots.iterdir()):
+                size = f" (about {spec.download_size})" if spec.download_size else ""
+                return (f"{spec.display_name} is not downloaded. It replaces {name}. Download it in Settings{size} "
+                        "to index new clips. Clips you already have keep working.")
+        return ""
 
     def status(self) -> list[dict[str, Any]]:
         rows = []
@@ -147,6 +175,7 @@ class ModelDownloadManager:
                 "state": state,
                 "local_path": str(path) if path else "",
                 "message": message,
+                "notice": "" if path else self.upgrade_notice(spec.key),
             })
         return rows
 

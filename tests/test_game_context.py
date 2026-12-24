@@ -267,6 +267,7 @@ def test_unexplained_headings_are_not_maps():
         rows = [{"time": i / 2, "text": [title]} for i in range(6)]
         return hud.analyze(rows, game, segments=[part([title], text)])["map"]
     assert named("Vein", "Employee Locker", ["EMPLOYEE LOCKER", "INVENTORY"]) == ""
+    assert named("Gamble With Your Friends", "Packing Box", ["PACKING BOX", "WAKE UP"]) == ""
     assert named("Sledding", "Loading...", ["Loading..."]) == ""
     assert named("Unknown", "Employee Locker", []) == ""
     assert named("Unknown", "Breeze", []) == "Breeze"

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from clipvault import games, minimap, ocr, places, player_events, screen, titles
@@ -534,6 +535,7 @@ def _round_results(segments):
 
     One bare word can be a misread. Require the banner's own subtitle or the
     same outcome in the next group of frames, and never a contradictory reading.
+    `corroborate` also wants a trace of the banner in the on-screen text.
     """
     readings = [{normalize(line) for text in part.onscreen_text for line in text.splitlines()}
                 for part in segments]
@@ -550,6 +552,29 @@ def _round_results(segments):
                 while index + 1 < len(readings) and word in readings[index + 1]:
                     index += 1
         index += 1
+
+
+# What the on-screen reader makes of each notice, at best garbled.
+PRINTED = {
+    "victory": ("won", "enemy team eliminated", "round team elimination"),
+    "defeat": ("lost", "team eliminated"),
+}
+
+
+def _traced(hud, label, start, end):
+    """Whether the on-screen reader saw something close to this notice.
+
+    The vision model can write a likely phrase that is not on screen, and can
+    write it twice. Of 36 clips, .7 kept every real trace. Unrelated text
+    reached it in about 1 of 100 windows. A phrase printed whole inside a longer
+    line, such as "MATCH REPLAY 01:22 / 14:30", also counts. One word does not.
+    """
+    raw = hud.get("raw") or {}
+    lines = {k for at in raw.get("at", ())[max(0, int(start*2)):int(end*2)] for k in at}
+    texts = [text for k in lines if len(text := normalize(raw["lines"][k])) >= 3]
+    return any(SequenceMatcher(None, text, phrase).ratio() >= .7
+               or " " in phrase and f" {phrase} " in f" {text} "
+               for text in texts for phrase in PRINTED.get(label, (label,)))
 
 
 def corroborate(hud, segments, seconds_per_segment):
@@ -572,7 +597,8 @@ def corroborate(hud, segments, seconds_per_segment):
         for index, label in _round_results(segments):
             start = index * seconds_per_segment
             # Direct HUD text wins, including when it shows the other result.
-            if not any(e["type"] in {"victory", "defeat"} and abs(e["start"]-start) < 12 for e in events):
+            if (not any(e["type"] in {"victory", "defeat"} and abs(e["start"]-start) < 12 for e in events)
+                    and _traced(hud, label, start - 1, start + 2*seconds_per_segment + 1)):
                 events.append(_event(label, start, "match", "vision", {"result": "round"}))
     for label in ("buy phase", "match replay", "quick match"):
         if label == "buy phase" and games.family(hud.get("game", "")) != "shooter":
@@ -586,8 +612,10 @@ def corroborate(hud, segments, seconds_per_segment):
             normalize(hud["map"]) in {normalize(line) for line in segments[hits[0]].onscreen_text}
         ):
             continue
-        if not any(e["type"] == label for e in events):
-            events.append(_event(label, hits[0] * seconds_per_segment, "match", "vision"))
+        start = hits[0] * seconds_per_segment
+        if (not any(e["type"] == label for e in events)
+                and _traced(hud, label, start - 1, start + 2*seconds_per_segment + 1)):
+            events.append(_event(label, start, "match", "vision"))
     return dict(hud, events=_resolve(events))
 
 

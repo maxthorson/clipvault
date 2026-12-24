@@ -11,7 +11,7 @@ from statistics import median
 
 from clipvault import logbook, places
 from clipvault.domain import JobState
-from clipvault.model_downloads import DEFAULT_MODELS
+from clipvault.model_downloads import model_names
 
 STAGES = (
     ("probing", "Read the file"), ("game", "Identify the game"), ("vision", "Watch the video"),
@@ -359,8 +359,7 @@ def _tally(events):
 
 
 def _model_names(found):
-    names = {spec.repo_id: spec.display_name for spec in DEFAULT_MODELS}
-    names["bge-small"] = names["BAAI/bge-small-en-v1.5"]
+    names = model_names()
     models = [{"role": role, "name": names.get(found[stage]["model_id"], found[stage]["model_id"])}
               for stage, role in (("vision", "Video"), ("transcript", "Speech"), ("embedding", "Search")) if stage in found]
     if "hud" in found:
