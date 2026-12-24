@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use cv_core::{EngineError, Json, Result, pytext};
 use serde_json::json;
+use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
 use crate::models::VisionModel;
@@ -23,7 +24,8 @@ pub struct Consent(pub(crate) ());
 pub struct ModelFile {
     pub name: &'static str,
     pub bytes: u64,
-    pub sha256: &'static str,
+    /// SHA-256. For a small file the site only tells Git's own hash of it, a SHA-1 of 40 letters.
+    pub hash: &'static str,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -41,18 +43,18 @@ const QWEN25: ModelSpec = ModelSpec {
     key: "vision",
     display_name: "Qwen2.5-VL 7B 4-bit",
     repository: "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF",
-    commit: "main",
+    commit: "508edd0afaa66bb9e9f40587acc2184f02daf1f6",
     quantization: "Q4_K_M",
     files: &[
         ModelFile {
             name: "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
             bytes: 4_683_072_032,
-            sha256: "9258bf05b12686d097ff3b6b18d968ab393649780aa2b3cd67fec43d50554392",
+            hash: "9258bf05b12686d097ff3b6b18d968ab393649780aa2b3cd67fec43d50554392",
         },
         ModelFile {
             name: "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf",
             bytes: 853_119_712,
-            sha256: "2ddb555391bae966e412deab9e07b58afa18bcc06930ba0f1c78a3695ab9e506",
+            hash: "2ddb555391bae966e412deab9e07b58afa18bcc06930ba0f1c78a3695ab9e506",
         },
     ],
 };
@@ -61,19 +63,19 @@ const QWEN35: ModelSpec = ModelSpec {
     key: "vision",
     display_name: "Qwen3.5 9B 4-bit",
     repository: "unsloth/Qwen3.5-9B-GGUF",
-    commit: "main",
+    commit: "3885219b6810b007914f3a7950a8d1b469d598a5",
     quantization: "Q4_K_M",
     files: &[
         ModelFile {
             name: "Qwen3.5-9B-Q4_K_M.gguf",
             bytes: 5_680_522_464,
-            sha256: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+            hash: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
         },
         // F16, because older cards cannot use BF16.
         ModelFile {
             name: "mmproj-F16.gguf",
             bytes: 918_166_080,
-            sha256: "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+            hash: "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
         },
     ],
 };
@@ -82,12 +84,12 @@ const WHISPER: ModelSpec = ModelSpec {
     key: "transcription",
     display_name: "Whisper large-v3-turbo",
     repository: "ggerganov/whisper.cpp",
-    commit: "main",
+    commit: "5359861c739e955e79d9a303bcbc70fb988958b1",
     quantization: "",
     files: &[ModelFile {
         name: "ggml-large-v3-turbo.bin",
         bytes: 1_624_555_275,
-        sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+        hash: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
     }],
 };
 
@@ -95,13 +97,17 @@ const BGE: ModelSpec = ModelSpec {
     key: "embedding",
     display_name: "BGE Small English v1.5",
     repository: "BAAI/bge-small-en-v1.5",
-    commit: "main",
+    commit: "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
     quantization: "",
-    files: &[ModelFile {
-        name: "model.safetensors",
-        bytes: 133_466_304,
-        sha256: "3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad",
-    }],
+    files: &[
+        ModelFile { name: "config.json", bytes: 743, hash: "3992bf890728a92476c700e6e657fd696eb94160" },
+        ModelFile { name: "tokenizer.json", bytes: 711_396, hash: "688882a79f44442ddc1f60d70334a7ff5df0fb47" },
+        ModelFile {
+            name: "model.safetensors",
+            bytes: 133_466_304,
+            hash: "3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad",
+        },
+    ],
 };
 
 /// The model id a clip or a log entry can mention, and the name shown for it.
@@ -402,7 +408,7 @@ fn fetch_file(agent: &ureq::Agent, address: &str, path: &Path, file: &ModelFile,
         }
         output.sync_all().map_err(named(&part))?;
     }
-    if have > file.bytes || checksum(&part)? != file.sha256 {
+    if have > file.bytes || !matches(&part, file.hash)? {
         let _ = (fs::remove_file(&part), fs::remove_file(&note));
         return Err(failure(format!("{} did not match its checksum, so it was removed", file.name)));
     }
@@ -411,15 +417,23 @@ fn fetch_file(agent: &ureq::Agent, address: &str, path: &Path, file: &ModelFile,
     Ok(())
 }
 
-fn checksum(path: &Path) -> Result<String> {
-    let mut file = File::open(path).map_err(|error| EngineError::file(&error, path))?;
-    let (mut hash, mut block) = (Sha256::new(), vec![0; 1 << 20]);
-    loop {
-        match file.read(&mut block)? {
-            0 => return Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()),
-            read => hash.update(&block[..read]),
+/// Whether a file has the hash of a [`ModelFile`].
+fn matches(path: &Path, expected: &str) -> Result<bool> {
+    fn read<D: Digest>(path: &Path, start: &str) -> Result<String> {
+        let mut file = File::open(path).map_err(|error| EngineError::file(&error, path))?;
+        let (mut hash, mut block) = (D::new_with_prefix(start), vec![0; 1 << 20]);
+        loop {
+            match file.read(&mut block)? {
+                0 => return Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()),
+                read => hash.update(&block[..read]),
+            }
         }
     }
+    let found = match expected.len() {
+        40 => read::<Sha1>(path, &format!("blob {}\0", path.metadata()?.len()))?,
+        _ => read::<Sha256>(path, "")?,
+    };
+    Ok(found == expected)
 }
 
 fn offline() -> bool {
@@ -466,7 +480,7 @@ mod tests {
         repository: "someone/model",
         commit: "abc",
         quantization: "",
-        files: &[ModelFile { name: "model.bin", bytes: 20, sha256: "" }],
+        files: &[ModelFile { name: "model.bin", bytes: 20, hash: "" }],
     };
 
     /// Answers each request with the next reply, and passes on what was asked.
@@ -495,7 +509,7 @@ mod tests {
 
     fn downloads(folder: &Path, site: String) -> Downloads {
         let hash = Sha256::digest(TEXT).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-        let file = ModelFile { sha256: hash.leak(), ..SPEC.files[0] };
+        let file = ModelFile { hash: hash.leak(), ..SPEC.files[0] };
         let spec = ModelSpec { files: vec![file].leak(), ..SPEC };
         Downloads { specs: Mutex::new(vec![spec]), site, pause: Duration::ZERO, ..Downloads::new(folder) }
     }
@@ -528,6 +542,19 @@ mod tests {
         assert_eq!(fs::read_dir(place).unwrap().count(), 1);
         // Finished files are not asked for again.
         assert_eq!(run(&downloads).1, ["planned", "downloading", "modelComplete", "complete"]);
+    }
+
+    #[test]
+    fn a_file_matches_its_sha256_or_the_hash_git_gives_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("model.bin");
+        fs::write(&path, TEXT).unwrap();
+        // From `git hash-object`.
+        let git = "56ff40728f21b53527a89782b698b6b9cf15bc65";
+        let sha256 = Sha256::digest(TEXT).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        assert!(matches(&path, git).unwrap() && matches(&path, &sha256).unwrap());
+        fs::write(&path, b"0123456789abcdefghiX").unwrap();
+        assert!(!matches(&path, git).unwrap() && !matches(&path, &sha256).unwrap());
     }
 
     #[test]

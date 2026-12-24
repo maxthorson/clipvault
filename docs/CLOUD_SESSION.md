@@ -58,7 +58,7 @@ Still to do:
 ## Job 2: the Windows version (`windows-rust`)
 
 Read `windows/README.md`, `windows/PLAN.md` and `windows/native/PROGRAMS.md` on that branch.
-The whole workspace builds for Windows. The Windows engine has run under Wine, a stand-in for Windows on Linux.
+The whole workspace builds for Windows. The Windows engine, the app's window and the app's tests have run under Wine, a stand-in for Windows on Linux.
 **Nothing has ever run on Windows itself.**
 
 | Part | State |
@@ -70,14 +70,13 @@ The whole workspace builds for Windows. The Windows engine has run under Wine, a
 | `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. llama.cpp, whisper.cpp and the search model have never run with it. See "Model files" below |
 | `cv-app` | All pages are written, and compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
 | `cv-player` | Written, tested with generated clips and used by the clip page. Hardware decoding on Windows has never run |
-| `native/` | `ffmpeg.sh` works for Mac and Windows. Its `linux` target is new and untested. Tesseract, llama.cpp and whisper.cpp have recipes, not scripts |
-| `installer/` | A working NSIS script from an early trial. It must learn the engine and model programs |
+| `native/` | `ffmpeg.sh` works for Mac and Windows. Its `linux` target is new and untested. `programs.sh` builds Tesseract, llama.cpp and whisper.cpp from fixed commits |
+| `installer/` | `package.sh` makes the installer and stops if a program, library or licence is missing. Tried with stand-ins only |
 
 Next: make the installer, with the engine and the model programs, and try it on the Windows laptop.
 
-**Model files:** `cv-engine/src/downloads.rs` checks each file's size and SHA-256, but still asks Hugging Face for
-`main` instead of a fixed commit. The search model also needs the size and SHA-256 of its `tokenizer.json` and
-`config.json`. Until they are added, search by meaning cannot work on Windows.
+**Model files:** `cv-engine/src/downloads.rs` asks Hugging Face for fixed commits and checks every file's size and
+hash. They were compared with what the site says on December 24, 2026. No model has been downloaded or run with it.
 
 When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
 

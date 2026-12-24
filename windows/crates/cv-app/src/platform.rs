@@ -29,6 +29,9 @@ pub fn color_title_bar(window: &impl HasWindowHandle, theme: Theme) { system::co
 /// Shows a file in File Explorer.
 pub fn reveal(path: &Path) { let _ = system::reveal(path).spawn(); }
 
+/// Says why the app cannot start, when there is no window to say it in.
+pub fn fatal(message: &str) { system::fatal(message) }
+
 /// Watches for games, given their file names. Sends whether one is running,
 /// each time that changes. macOS tells the Mac app about this. Windows has no
 /// such notice for an ordinary program, so this looks every five seconds.
@@ -137,6 +140,7 @@ mod system {
     pub fn comfort() -> Comfort { Comfort::default() }
     pub fn color_title_bar(_: &impl HasWindowHandle, _: Theme) {}
     pub fn programs() -> Vec<String> { vec![] }
+    pub fn fatal(message: &str) { eprintln!("{message}") }
     pub fn reveal(path: &Path) -> std::process::Command {
         let mut command = std::process::Command::new("/usr/bin/open");
         command.arg("-R").arg(path);
@@ -155,7 +159,7 @@ mod system {
         Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
         System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS},
         UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
-        UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SystemParametersInfoW},
+        UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SystemParametersInfoW},
     };
 
     pub fn comfort() -> Comfort {
@@ -200,6 +204,13 @@ mod system {
             CloseHandle(snapshot);
         }
         names
+    }
+
+    pub fn fatal(message: &str) {
+        let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (message, title) = (wide(message), wide("Clipvault"));
+        // SAFETY: both texts end in a zero and live until the box is closed.
+        unsafe { MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR) };
     }
 
     pub fn reveal(path: &Path) -> std::process::Command {
