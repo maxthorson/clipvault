@@ -1,16 +1,21 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from clipvault.model_downloads import (
+    DEFAULT_MODELS,
+    RETIRED_MODELS,
     InsufficientDiskSpace,
     ModelDownloadError,
     ModelDownloadManager,
     ModelSpec,
     OfflineModelError,
     default_models_root,
+    model_names,
 )
+from clipvault.providers import mlx
 
 
 class FakeHub:
@@ -99,3 +104,70 @@ def test_local_path_has_actionable_error(tmp_path: Path):
 def test_default_models_root_honors_portable_data_override(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("CLIPVAULT_DATA_DIR", str(tmp_path / "clipvault-data"))
     assert default_models_root() == tmp_path / "clipvault-data" / "models"
+
+
+def test_vision_model_is_pinned_and_matches_the_provider():
+    spec = DEFAULT_MODELS[0]
+    assert (spec.key, spec.repo_id, spec.revision) == ("vision", mlx.VISION_MODEL, mlx.VISION_REVISION)
+    assert len(spec.revision) == 40
+    assert spec.revision[:12] in mlx.MLXVisionProvider("weights").identity.model_revision
+
+
+def test_pinned_revision_is_used_for_every_lookup_and_download(tmp_path: Path):
+    hub = FakeHub(tmp_path)
+    downloads = ModelDownloadManager(
+        tmp_path / "models", (ModelSpec("test", "Test model", "owner/test", "abc123"),),
+        snapshot_download=hub, disk_usage=lambda _: SimpleNamespace(free=3_000_000_000))
+    downloads.download_all()
+    downloads.local_path("test")
+    assert len(hub.calls) >= 4 and {call[1]["revision"] for call in hub.calls} == {"abc123"}
+
+
+def old_vision_model(root: Path) -> None:
+    repo_id = next(iter(RETIRED_MODELS["vision"]))
+    snapshot = root / "huggingface" / f"models--{repo_id.replace('/', '--')}" / "snapshots" / "old"
+    snapshot.mkdir(parents=True)
+    (snapshot / "config.json").write_text("{}")
+
+
+def test_someone_with_the_old_video_model_is_told_what_changed(tmp_path: Path):
+    downloads = ModelDownloadManager(tmp_path, snapshot_download=FakeHub(tmp_path))
+    before = {row["key"]: row for row in downloads.status()}
+    assert before["vision"]["state"] == "missing" and before["vision"]["notice"] == ""
+
+    old_vision_model(tmp_path)
+    rows = {row["key"]: row for row in downloads.status()}
+    assert rows["vision"]["state"] == "missing"
+    assert "Qwen3.5 9B" in rows["vision"]["notice"] and "Qwen2.5-VL 7B" in rows["vision"]["notice"]
+    assert "6 GB" in rows["vision"]["notice"] and "keep working" in rows["vision"]["notice"]
+    assert rows["transcription"]["notice"] == ""
+
+    downloads.download_all(["vision"])
+    assert {row["key"]: row for row in downloads.status()}["vision"]["notice"] == ""
+
+
+def test_an_unfinished_download_is_not_ready(tmp_path: Path):
+    """The real hub client, offline, with the list of files it keeps beside a download."""
+    pytest.importorskip("huggingface_hub")
+    spec = DEFAULT_MODELS[0]
+    downloads = ModelDownloadManager(tmp_path)
+    folder = downloads.cache_dir / f"models--{spec.repo_id.replace('/', '--')}"
+    snapshot = folder / "snapshots" / spec.revision
+    with pytest.raises(ModelDownloadError):
+        downloads.local_path("vision")
+    snapshot.mkdir(parents=True)
+    (folder / "trees").mkdir()
+    (folder / "trees" / f"{spec.revision}.json").write_text(json.dumps({"format_version": 1, "files": {
+        name: {"size": 2, "blob_id": "0" * 40} for name in ("config.json", "model.safetensors")}}))
+    (snapshot / "config.json").write_text("{}")
+    with pytest.raises(ModelDownloadError):
+        downloads.local_path("vision")
+    (snapshot / "model.safetensors").write_text("{}")
+    assert downloads.local_path("vision") == snapshot
+
+
+def test_models_of_older_clips_keep_a_readable_name():
+    names = model_names()
+    assert names["mlx-community/Qwen2.5-VL-7B-Instruct-4bit"] == "Qwen2.5-VL 7B 4-bit"
+    assert names[mlx.VISION_MODEL] == "Qwen3.5 9B 4-bit"
+    assert names[mlx.EMBEDDING_MODEL]

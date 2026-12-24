@@ -1,21 +1,14 @@
-{"kind":"listen","input":[[["Bye watch out behind you he is on the left None",[{"start":0.4,"end":2.525,"text":"Bye","no_speech_prob":0.95,"avg_logprob":-0.2},{"start":1.65,"end":3.775,"text":"watch out behind you","no_speech_prob":0.6,"avg_logprob":-1.2},{"start":4.65,"end":4.65,"text":"he is on the left","no_speech_prob":0.7,"avg_logprob":-0.5},{"start":5.050000000000001,"end":5.550000000000001,"text":null,"no_speech_prob":0.95,"avg_logprob":-0.2}]],["",[]],["...",[{"start":1.25,"end":1.75,"text":"12"},{"start":1.65,"end":2.15,"text":"\u266a","no_speech_prob":0.6,"avg_logprob":-1.2},{"start":2.9,"end":3.4,"text":"he is on the left"},{"start":3.3,"end":3.8,"text":"Thank you."}]]],["Mix","Mic","Chat"],0.0,{}],"output":[[["",[]],["",[]],["12 he is on the left Thank you.",[{"start":1.25,"end":1.75,"text":"12"},{"start":2.9,"end":3.4,"text":"he is on the left"},{"start":3.3,"end":3.8,"text":"Thank you."}]]],1,[[1,"en"],[2,"en"]]]}
-{"kind":"listen","input":[[["",[]]],["Game","Mix","Chat"],0.0,{}],"output":[[["",[]]],0,[[0,"en"]]]}
-{"kind":"listen","input":[[["",[]],["",[]],["...",[]]],["Mix","Mic","Chat"],0.0,{}],"output":[[["",[]],["",[]],["",[]]],0,[[1,"en"],[2,"en"],[0,"en"]]]}
-{"kind":"listen","input":[[["",[{"start":3.0,"end":3.5,"text":" Thanks for watching! ","no_speech_prob":0.7,"avg_logprob":-0.6},{"start":3.4,"end":5.525,"text":"\u266a"},{"start":3.8,"end":"nan","text":"you","no_speech_prob":0.6,"avg_logprob":-0.6},{"start":3.8,"end":3.8,"text":"he is on the left"}]],["Thank you.",[{"start":"1.5","end":3.375,"text":"Thank you.","no_speech_prob":0.6,"avg_logprob":-1.2}]]],["Track 1","Track 2"],30.0,{"0":"unread"}],"output":[[["",[]],["Thank you.",[{"start":1.5,"end":3.375,"text":"Thank you."}]]],0,[[1,"en"]]]}
-{"kind":"listen","input":[[["THANK  YOU so much Bye Thank you. n\u00e9 \u00e7a",[{"start":1.25,"end":"nan","text":"THANK  YOU so much"},{"start":4.25,"end":0,"text":"Bye","no_speech_prob":0.7,"avg_logprob":-0.5},{"start":4.65,"end":4.65,"text":"Thank you."},{"start":4.65,"end":"nan","text":"n\u00e9 \u00e7a"}]],["",[]],["Someone is here",[]]],["Mix","Mic","Chat"],0.0,{"2":"unread"}],"output":[[["THANK  YOU so much Bye Thank you. n\u00e9 \u00e7a",[{"start":1.25,"end":1.25,"text":"THANK  YOU so much"},{"start":4.25,"end":4.25,"text":"Bye"},{"start":4.65,"end":4.65,"text":"Thank you."},{"start":4.65,"end":4.65,"text":"n\u00e9 \u00e7a"}]],["",[]],["",[]]],0,[[1,"en"],[0,"en"]]]}
-{"kind":"listen","input":[[["Someone is here",[{"start":1.25,"end":1.75,"text":"\u266a","no_speech_prob":0.95,"avg_logprob":-0.5}]]],["Track 1","Track 2"],0.0,{}],"output":[[["",[]]],1,[[0,"en"]]]}
-{"kind":"listen","input":[[["",[]]],[],30.0,{}],"output":[[["",[]]],0,[[0,"en"]]]}
-{"kind":"listen","input":[[["",[]]],["Game","Mic","Chat"],30.0,{}],"output":[[["",[]]],0,[[0,"en"]]]}
-{"kind":"listen","input":[[["n\u00e9 \u00e7a n\u00e9 \u00e7a",[{"start":null,"end":5.125,"text":"n\u00e9 \u00e7a","no_speech_prob":0.7,"avg_logprob":-0.6},{"start":4.25,"end":6.375,"text":"n\u00e9 \u00e7a","no_speech_prob":0.6,"avg_logprob":-1.2}]],["...",[]],["",[]]],["Mix","Mic","Desktop"],30.0,{}],"output":[[["n\u00e9 \u00e7a n\u00e9 \u00e7a",[{"start":0.0,"end":5.125,"text":"n\u00e9 \u00e7a"},{"start":4.25,"end":6.375,"text":"n\u00e9 \u00e7a"}]],["",[]],["",[]]],0,[[1,"en"],[2,"en"],[0,"en"]]]}
-{"kind":"listen","input":[[["",[]]],["Mix","Game","Mic"],30.0,{}],"output":[[["",[]]],0,[[0,"en"]]]}
-{"kind":"listen","input":[[["Someone is here",[]],["...",[{"start":1.25,"end":1.75,"text":"watch out behind you","no_speech_prob":0.1,"avg_logprob":-0.5},{"start":2.5,"end":true,"text":" ","no_speech_prob":0.1,"avg_logprob":-1.2},{"start":2.5,"end":4.625,"text":"he is on the left","no_speech_prob":0.1,"avg_logprob":-0.2},{"start":5.5,"end":7.625,"text":"..."}]],["Someone is here",[{"start":1.25,"end":1.75,"text":"12","no_speech_prob":0.95,"avg_logprob":-0.5},{"start":1.65,"end":3.775,"text":"Bye"}]]],["Game","Mix","Chat"],30.0,{}],"output":[[["Someone is here",[{"start":0.0,"end":30.0,"text":"Someone is here"}]],["watch out behind you he is on the left",[{"start":1.25,"end":1.75,"text":"watch out behind you"},{"start":2.5,"end":4.625,"text":"he is on the left"}]],["Someone is here",[{"start":1.25,"end":1.75,"text":"12"},{"start":1.65,"end":3.775,"text":"Bye"}]]],1,[[0,"en"],[2,"en"],[1,"en"]]]}
-{"kind":"listen","input":[[["Thank you. he is on the left None ...",[{"start":3.0,"end":3.5,"text":"Thank you.","no_speech_prob":0.95,"avg_logprob":-1.2},{"start":4.25,"end":6.375,"text":"he is on the left","no_speech_prob":0.6,"avg_logprob":-0.5},{"start":4.65,"end":6.775,"text":null},{"start":5.9,"end":5.9,"text":"..."}]],["\u266a",[{"start":1.25,"end":1.75,"text":"\u266a"}]],["",[]]],["Game","Mic","Chat"],30.0,{"1":"silent"}],"output":[[["he is on the left None",[{"start":4.25,"end":6.375,"text":"he is on the left"},{"start":4.65,"end":6.775,"text":"None"}]],["",[]],["",[]]],2,[[0,"en"],[2,"en"]]]}
-{"kind":"listen","input":[[["Someone is here",[{"start":0.0,"end":2.125,"text":"watch out behind you","no_speech_prob":0.1,"avg_logprob":-0.6}]]],["Mix","Game","Mic"],30.0,{}],"output":[[["Someone is here",[{"start":0.0,"end":2.125,"text":"watch out behind you"}]]],0,[[0,"en"]]]}
-{"kind":"listen","input":[[[" \u266a Bye \u266a",[{"start":3.0,"end":5.125,"text":""},{"start":3.4,"end":3.4,"text":"\u266a"},{"end":3.9,"text":"Bye","no_speech_prob":0.95,"avg_logprob":-0.6},{"start":null,"end":6.775,"text":"\u266a"}]],["",[]],["",[]]],["Game","Mix","Chat"],30.0,{}],"output":[[["",[]],["",[]],["",[]]],3,[[0,"en"],[2,"en"],[1,"en"]]]}
-{"kind":"listen","input":[[["",[{"start":1.25,"end":3.375,"text":"Stra\u00dfe frei"},{"start":2.5,"end":3.0,"text":""}]],["Push left now. Push left now.  Thanks for watching!  watch out behind you",[{"start":0.0,"end":0.0,"text":"Push left now."},{"start":1.25,"end":1.75,"text":"Push left now."},{"start":1.25,"end":true,"text":" Thanks for watching! "},{"start":1.65,"end":3.775,"text":"watch out behind you","no_speech_prob":0.1,"avg_logprob":-1.2}]]],["Track 1","Track 2"],0.0,{}],"output":[[["Stra\u00dfe frei",[{"start":1.25,"end":3.375,"text":"Stra\u00dfe frei"}]],["Push left now. Push left now.  Thanks for watching!  watch out behind you",[{"start":0.0,"end":0.0,"text":"Push left now."},{"start":1.25,"end":1.75,"text":"Push left now."},{"start":1.25,"end":1.25,"text":"Thanks for watching!"},{"start":1.65,"end":3.775,"text":"watch out behind you"}]]],0,[[0,"en"],[1,"en"]]]}
-{"kind":"listen","input":[[["Someone is here",[{"start":3.0,"end":5.125,"text":"left, now push"}]],["\u266a Thank you.",[{"start":1.25,"end":1.75,"text":"\u266a","no_speech_prob":0.7,"avg_logprob":-0.2},{"start":1.65,"end":1.65,"text":"Thank you."}]],["",[{"start":0.0,"end":0.0,"text":null,"no_speech_prob":0.6,"avg_logprob":-1.2}]]],["Mix","Mic","Chat"],0.0,{"0":"partial"}],"output":[[["",[]],["Thank you.",[{"start":1.65,"end":1.65,"text":"Thank you."}]],["None",[{"start":0.0,"end":0.0,"text":"None"}]]],1,[[1,"en"],[2,"en"]]]}
-{"kind":"listen","input":[[["...",[]]],["Mix","Mic","Chat"],30.0,{"0":"unread"}],"output":[[["",[]]],0,[]]}
-{"kind":"listen","input":[[["None None",[{"start":3.0,"end":5.125,"text":null},{"start":4.25,"end":4.25,"text":null}]],["...",[]]],["Track 1","Track 2"],30.0,{}],"output":[[["None None",[{"start":3.0,"end":5.125,"text":"None"},{"start":4.25,"end":4.25,"text":"None"}]],["",[]]],0,[[0,"en"],[1,"en"]]]}
+{"kind":"listen","input":[[],[],0.0,{}],"output":[[],0,[]]}
+{"kind":"listen","input":[[["Thank you.",[{"start":0.4,"end":0.4,"text":"Thank you."}]]],["Mix","Mic","Desktop"],30.0,{}],"output":[[["Thank you.",[{"start":0.4,"end":0.4,"text":"Thank you."}]]],0,[[0,"en"]]]}
+{"kind":"listen","input":[[["",[{"start":1.25,"end":3.375,"text":"you"},{"start":2.5,"end":2.5,"text":"12","no_speech_prob":0.95,"avg_logprob":-0.2},{"start":3.75,"end":4.25,"text":"\u266a","no_speech_prob":0.95,"avg_logprob":-0.5},{"start":4.15,"end":6.275,"text":" Thanks for watching! "}]],["Someone is here",[{"start":1.25,"end":3.375,"text":null},{"start":1.25,"end":1.75,"text":"\u266a","no_speech_prob":0.95,"avg_logprob":-0.6},{"start":2.5,"end":2.5,"text":"Push left now.","no_speech_prob":0.7,"avg_logprob":-0.6},{"start":2.9,"end":"nan","text":"watch out behind you","no_speech_prob":0.7,"avg_logprob":-0.6}]],["...",[]]],["Mix","Game","Mic"],30.0,{"2":"silent"}],"output":[[["12 Thanks for watching!",[{"start":2.5,"end":2.5,"text":"12"},{"start":4.15,"end":6.275,"text":"Thanks for watching!"}]],["None Push left now. watch out behind you",[{"start":1.25,"end":3.375,"text":"None"},{"start":2.5,"end":2.5,"text":"Push left now."},{"start":2.9,"end":2.9,"text":"watch out behind you"}]],["",[]]],2,[[1,"en"],[0,"en"]]]}
+{"kind":"listen","input":[[["",[{"start":0.0,"end":0.0,"text":"\u266a","no_speech_prob":0.7,"avg_logprob":-1.2},{"start":0.4,"end":0.9,"text":" ","no_speech_prob":0.6,"avg_logprob":-0.5}]]],["Track 1","Track 2"],30.0,{"0":"partial"}],"output":[[["",[]]],1,[[0,"en"]]]}
+{"kind":"listen","input":[[["left, now push ... n\u00e9 \u00e7a  ",[{"start":1.25,"end":1.75,"text":"left, now push","no_speech_prob":0.1,"avg_logprob":-0.6},{"start":4.25,"end":6.375,"text":"..."},{"start":7.25,"end":9.375,"text":"n\u00e9 \u00e7a","no_speech_prob":0.7,"avg_logprob":-0.6},{"start":7.65,"end":9.775,"text":" ","no_speech_prob":0.6,"avg_logprob":-0.5}]],["Someone is here",[{"start":-2,"end":0.5,"text":"watch out behind you","no_speech_prob":0.95,"avg_logprob":-1.2}]],["\u266a 12",[{"start":1.25,"end":3.375,"text":"\u266a","no_speech_prob":0.7,"avg_logprob":-0.5},{"start":-2,"end":3.775,"text":"12"}]]],["Mix","Game","Mic"],0.0,{}],"output":[[["left, now push n\u00e9 \u00e7a",[{"start":1.25,"end":1.75,"text":"left, now push"},{"start":7.25,"end":9.375,"text":"n\u00e9 \u00e7a"}]],["Someone is here",[{"start":0.0,"end":0.5,"text":"watch out behind you"}]],["12",[{"start":0.0,"end":3.775,"text":"12"}]]],2,[[1,"en"],[2,"en"],[0,"en"]]]}
+{"kind":"listen","input":[[["\u266a you he is on the left  Thanks for watching! ",[{"start":0.4,"end":0.9,"text":"\u266a","no_speech_prob":0.95,"avg_logprob":-1.2},{"start":0.4,"end":0,"text":"you"},{"start":0.4,"end":0.9,"text":"he is on the left"},{"start":0.8,"end":1.3,"text":" Thanks for watching! ","no_speech_prob":0.7,"avg_logprob":-0.5}]]],["Game","Mic","Chat"],30.0,{}],"output":[[["you he is on the left Thanks for watching!",[{"start":0.4,"end":0.4,"text":"you"},{"start":0.4,"end":0.9,"text":"he is on the left"},{"start":0.8,"end":1.3,"text":"Thanks for watching!"}]]],1,[[0,"en"]]]}
+{"kind":"listen","input":[[["",[{"start":0.4,"end":0.9,"text":"..."}]],["he is on the left Stra\u00dfe frei",[{"start":0.0,"end":0.0,"text":"he is on the left"},{"start":1.25,"end":3.375,"text":"Stra\u00dfe frei","no_speech_prob":0.6,"avg_logprob":-0.2}]],[" Thanks for watching!  watch out behind you  Thank you.",[{"start":0.0,"end":0,"text":" Thanks for watching! ","no_speech_prob":0.7,"avg_logprob":-0.2},{"start":0.4,"end":0.9,"text":"watch out behind you","no_speech_prob":0.7,"avg_logprob":-1.2},{"start":1.65,"end":2.15,"text":""},{"start":4.65,"end":6.775,"text":"Thank you.","no_speech_prob":0.1,"avg_logprob":-0.5}]]],["Mix"],30.0,{}],"output":[[["",[]],["he is on the left Stra\u00dfe frei",[{"start":0.0,"end":0.0,"text":"he is on the left"},{"start":1.25,"end":3.375,"text":"Stra\u00dfe frei"}]],["Thanks for watching!  watch out behind you  Thank you.",[{"start":0.0,"end":0.0,"text":"Thanks for watching!"},{"start":0.4,"end":0.9,"text":"watch out behind you"},{"start":4.65,"end":6.775,"text":"Thank you."}]]],1,[[0,"en"],[1,"en"],[2,"en"]]]}
+{"kind":"listen","input":[[["",[]],["...",[]],["watch out behind you",[{"start":0.4,"end":2.525,"text":"watch out behind you","no_speech_prob":0.1,"avg_logprob":-1.2}]]],["Game","Mic","Chat"],0.0,{"2":"silent"}],"output":[[["",[]],["",[]],["",[]]],0,[[0,"en"],[1,"en"]]]}
+{"kind":"listen","input":[[["THANK  YOU so much",[{"start":1.25,"end":1.75,"text":"THANK  YOU so much","no_speech_prob":0.7,"avg_logprob":-0.2}]]],[],0.0,{}],"output":[[["THANK  YOU so much",[{"start":1.25,"end":1.75,"text":"THANK  YOU so much"}]]],0,[[0,"en"]]]}
+{"kind":"listen","input":[[["Someone is here",[]],["...",[]],["left, now push",[{"start":0.4,"end":0.4,"text":"left, now push","no_speech_prob":0.6,"avg_logprob":-0.6}]]],["Mix","Mic","Chat"],0.0,{"1":"silent"}],"output":[[["",[]],["",[]],["left, now push",[{"start":0.4,"end":0.4,"text":"left, now push"}]]],0,[[2,"en"]]]}
+{"kind":"listen","input":[[["you",[{"start":0.0,"end":2.125,"text":"you"}]],["None None",[{"start":3.0,"end":5.125,"text":null},{"start":4.25,"end":4.25,"text":null}]],["...",[]]],["Game","Mic","Chat"],30.0,{}],"output":[[["you",[{"start":0.0,"end":2.125,"text":"you"}]],["None None",[{"start":3.0,"end":5.125,"text":"None"},{"start":4.25,"end":4.25,"text":"None"}]],["",[]]],0,[[0,"en"],[1,"en"],[2,"en"]]]}
 {"kind":"listen","input":[[["THANK  YOU so much Thank you.",[{"start":3.0,"end":5.125,"text":"THANK  YOU so much","no_speech_prob":0.95,"avg_logprob":-0.5},{"start":3.0,"end":5.125,"text":"Thank you."}]],["Bye watch out behind you you ...",[{"start":0.0,"end":0.5,"text":"Bye"},{"start":1.25,"end":1.25,"text":"watch out behind you"},{"start":1.65,"end":2.15,"text":"you","no_speech_prob":0.6,"avg_logprob":-0.2},{"start":2.9,"end":2.9,"text":"..."}]],["Push left now. you",[{"start":-2,"end":2.525,"text":"Push left now."},{"start":0.8,"end":0.8,"text":"you"}]]],["Mix","Game","Mic"],0.0,{"0":"unread"}],"output":[[["",[]],["Bye watch out behind you you",[{"start":0.0,"end":0.5,"text":"Bye"},{"start":1.25,"end":1.25,"text":"watch out behind you"},{"start":1.65,"end":2.15,"text":"you"}]],["Push left now. you",[{"start":0.0,"end":2.525,"text":"Push left now."},{"start":0.8,"end":0.8,"text":"you"}]]],1,[[1,"en"],[2,"en"]]]}
 {"kind":"listen","input":[[["",[]]],["Mix","Mic","Chat"],30.0,{}],"output":[[["",[]]],0,[[0,"en"]]]}
 {"kind":"listen","input":[[["",[]]],["Mix"],30.0,{}],"output":[[["",[]]],0,[[0,"en"]]]}
@@ -398,6 +391,13 @@
 {"kind":"listen","input":[[["Someone is here",[]]],["Mix","Mic","Chat"],0.0,{}],"output":[[["Someone is here",[{"start":0.0,"end":0.0,"text":"Someone is here"}]]],0,[[0,"en"]]]}
 {"kind":"listen","input":[[["Push left now.  ",[{"end":2.525,"text":"Push left now."},{"start":-2,"end":2.15,"text":" "}]],["Someone is here",[{"start":3.0,"end":true,"text":"Thank you.","no_speech_prob":0.6,"avg_logprob":-1.2}]]],["Track 1","Track 2"],30.0,{}],"output":[[["Push left now.",[{"start":0.0,"end":2.525,"text":"Push left now."}]],["Someone is here",[{"start":3.0,"end":3.0,"text":"Thank you."}]]],0,[[0,"en"],[1,"en"]]]}
 {"kind":"listen","input":[[[" ... you 12",[{"start":3.0,"end":3.0},{"start":3.0,"end":3.0,"text":"...","no_speech_prob":0.7,"avg_logprob":-0.6},{"start":null,"end":3.0,"text":"you","no_speech_prob":0.6,"avg_logprob":-0.6},{"start":6.0,"end":8.125,"text":"12","no_speech_prob":0.1,"avg_logprob":-0.5}]]],["Track 1","Track 2"],0.0,{}],"output":[[["you 12",[{"start":0.0,"end":3.0,"text":"you"},{"start":6.0,"end":8.125,"text":"12"}]]],1,[[0,"en"]]]}
+{"kind":"listen","input":[[["...",[{"start":3.0,"end":5.125,"text":"Push left now.","no_speech_prob":0.1,"avg_logprob":-1.2}]],["...",[{"start":3.0,"text":" "},{"start":4.25,"end":4.25,"text":"Stra\u00dfe frei"},{"start":4.25,"end":4.75,"text":"Stra\u00dfe frei"},{"start":4.65,"end":6.775,"text":"you","no_speech_prob":0.95,"avg_logprob":-0.5}]]],["Track 1","Track 2"],0.0,{"0":"silent"}],"output":[[["",[]],["Stra\u00dfe frei Stra\u00dfe frei you",[{"start":4.25,"end":4.25,"text":"Stra\u00dfe frei"},{"start":4.25,"end":4.75,"text":"Stra\u00dfe frei"},{"start":4.65,"end":6.775,"text":"you"}]]],0,[[1,"en"]]]}
+{"kind":"listen","input":[[],[],0.0,{}],"output":[[],0,[]]}
+{"kind":"listen","input":[[["",[]]],[],0.0,{}],"output":[[["",[]]],0,[[0,"en"]]]}
+{"kind":"listen","input":[[["left, now push Bye",[{"start":3.0,"end":5.125,"text":"left, now push","no_speech_prob":0.95,"avg_logprob":-0.2},{"start":3.4,"end":5.525,"text":"Bye"}]]],["Mix","Mic","Chat"],30.0,{}],"output":[[["left, now push Bye",[{"start":3.0,"end":5.125,"text":"left, now push"},{"start":3.4,"end":5.525,"text":"Bye"}]]],0,[[0,"en"]]]}
+{"kind":"listen","input":[[["",[]],["Someone is here",[{"start":3.0,"end":3.0,"text":"left, now push"},{"start":4.25,"end":6.375,"text":"he is on the left","no_speech_prob":0.1,"avg_logprob":-0.6}]]],["Track 1","Track 2"],30.0,{"0":"partial","1":"silent"}],"output":[[["",[]],["",[]]],0,[[0,"en"]]]}
+{"kind":"listen","input":[[["",[]]],["Mix"],30.0,{}],"output":[[["",[]]],0,[[0,"en"]]]}
+{"kind":"listen","input":[[["he is on the left  Thanks for watching! ",[{"start":0.0,"end":0.5,"text":"he is on the left"},{"start":0.0,"end":0.0,"text":" Thanks for watching! ","no_speech_prob":0.7,"avg_logprob":-1.2}]],["",[{"start":0.0,"end":0.0,"text":"\u266a"},{"start":3.0,"end":3.0,"text":" "},{"start":4.25,"end":6.375,"text":"Stra\u00dfe frei"},{"start":4.25,"end":4.75,"text":"you"}]],["Bye",[{"start":0.0,"end":2.125,"text":"Bye"}]]],[],0.0,{}],"output":[[["he is on the left",[{"start":0.0,"end":0.5,"text":"he is on the left"}]],["Stra\u00dfe frei you",[{"start":4.25,"end":6.375,"text":"Stra\u00dfe frei"},{"start":4.25,"end":4.75,"text":"you"}]],["Bye",[{"start":0.0,"end":2.125,"text":"Bye"}]]],2,[[0,"en"],[1,"en"],[2,"en"]]]}
 {"kind":"has words","input":["Push left now."],"output":true}
 {"kind":"has words","input":["Thank you."],"output":true}
 {"kind":"has words","input":[" Thanks for watching! "],"output":true}
@@ -418,111 +418,43 @@
 {"kind":"has words","input":["\u0301"],"output":false}
 {"kind":"has words","input":["\u2460"],"output":true}
 {"kind":"has words","input":["\u2026?"],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"",2,["Game","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Game","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Game","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"",2,["Game","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Game","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Game","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"",2,["Game","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Game","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Game","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"",2,["Game","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Game","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Game","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Game","Mic"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Game","Mic"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Game","Mic"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Game","Mic"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"",2,["Mix","Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Game","Mic"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"",2,["Mix","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Mic","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Mic","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"",2,["Mix"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"",2,["Mix"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"",2,["Mix"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"",2,["Mix"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Mic","Desktop"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Mic","Desktop"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Mic","Desktop"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Mic","Desktop"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Mic","Desktop"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Mic","Desktop"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"",2,["Mix","Mic","Desktop"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Mic","Desktop"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Mic","Desktop"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"",2,["Mix","Mic","Desktop"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Mix","Mic","Desktop"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Mix","Mic","Desktop"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"",2,[]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,[]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,[]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"",2,[]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,[]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,[]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"",2,[]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,[]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,[]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"",2,[]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,[]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,[]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"",2,["Game","Mix","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Game","Mix","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Game","Mix","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"",2,["Game","Mix","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Game","Mix","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Game","Mix","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"",2,["Game","Mix","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Game","Mix","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Game","Mix","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"",2,["Game","Mix","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Game","Mix","Chat"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Game","Mix","Chat"]],"output":false}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"",2,["Track 1","Track 2"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Track 1","Track 2"]],"output":true}
-{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Track 1","Track 2"]],"output":false}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"",2,["Track 1","Track 2"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Track 1","Track 2"]],"output":true}
-{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Track 1","Track 2"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"",2,["Track 1","Track 2"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Track 1","Track 2"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Track 1","Track 2"]],"output":false}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"",2,["Track 1","Track 2"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v2:en",2,["Track 1","Track 2"]],"output":true}
-{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},"speech-v1:en",2,["Track 1","Track 2"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":1,"language":"en"},"",2,["Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":1,"language":"en"},"speech-v2:en",2,["Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en","unread":[1]},"",2,["Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en","unread":[1]},"speech-v2:en",2,["Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en","unread":[]},"",2,["Game","Mic"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en","unread":[]},"speech-v2:en",2,["Game","Mic"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"de"},"",2,["Game","Mic"]],"output":false}
-{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"de"},"speech-v2:en",2,["Game","Mic"]],"output":true}
-{"kind":"usable","input":[{"text":"hello","tracks":2},"",2,[]],"output":false}
+{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},1],"output":false}
+{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},1],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},1],"output":false}
+{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},1],"output":false}
+{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},0],"output":false}
+{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},0],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},0],"output":false}
+{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},0],"output":false}
+{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},3],"output":false}
+{"kind":"usable","input":[{"text":"","segments":[],"tracks":2,"language":"en"},2],"output":true}
+{"kind":"usable","input":[{"text":"...","segments":[],"tracks":2,"language":"en"},2],"output":true}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en"},2],"output":true}
+{"kind":"usable","input":[{"text":null,"segments":[],"tracks":2,"language":"en"},2],"output":true}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":1,"language":"en"},2],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en","unread":[1]},2],"output":false}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"en","unread":[]},2],"output":true}
+{"kind":"usable","input":[{"text":"hello","segments":[],"tracks":2,"language":"de"},2],"output":true}
+{"kind":"usable","input":[{"text":"hello","tracks":2},2],"output":false}
 {"kind":"transcript status","input":[{"input_fingerprint":"x","payload":{"text":"hello","segments":[],"tracks":2,"language":"en"}},"x","complete"],"output":"ready"}
 {"kind":"transcript status","input":[{"input_fingerprint":"x","payload":{"text":"hello","segments":[],"tracks":2,"language":"en"}},"x","failed_retryable"],"output":"ready"}
 {"kind":"transcript status","input":[{"input_fingerprint":"x","payload":{"text":"hello","segments":[],"tracks":2,"language":"en"}},"x","queued"],"output":"ready"}

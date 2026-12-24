@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
 from typing import Protocol
 
 from clipvault.domain import ClipEvidence
 
 
-TAXONOMY_VERSION = "controlled-visual-v3"
-COUNCIL_TAXONOMY_VERSION = "controlled-visual-council-v2"
+TAXONOMY_VERSION = "controlled-visual-v4"
+COUNCIL_TAXONOMY_VERSION = "controlled-visual-council-v3"
 DECISION_PROVIDER_ID = "keyword-decision-v1"
 
 
@@ -318,38 +316,6 @@ FIELD_WEIGHTS = {
 }
 
 
-BASE_GAME_PRIORS: dict[str, dict[str, float]] = {
-    "astroneer": {"perspective/third-person": 0.92},
-    "among us": {
-        "gameplay/social-deduction": 0.98,
-        "perspective/top-down": 0.95,
-    },
-}
-
-
-def _game_key(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
-
-
-def _load_game_priors() -> dict[str, dict[str, float]]:
-    profiles = {key: dict(value) for key, value in BASE_GAME_PRIORS.items()}
-    path = Path(__file__).with_name("game_profiles_v1.json")
-    if not path.is_file():
-        return profiles
-    data = json.loads(path.read_text(encoding="utf-8"))
-    for game, value in data.get("games", {}).items():
-        priors = value.get("priors", {}) if isinstance(value, dict) else {}
-        profiles.setdefault(_game_key(game), {}).update({
-            str(tag): float(confidence)
-            for tag, confidence in priors.items()
-            if isinstance(tag, str) and isinstance(confidence, (int, float))
-        })
-    return profiles
-
-
-GAME_PRIORS = _load_game_priors()
-
-
 EVENT_EXTRA_FIELDS: dict[str, set[str]] = {
     # These concepts are commonly visible as UI/state rather than described as
     # an action. Other events stay limited to action and readable screen text.
@@ -375,13 +341,9 @@ class KeywordDecisionProvider:
     def decide(
         self, family: str, candidates: tuple[TagDefinition, ...], context: EvidenceContext
     ) -> list[TagDecision]:
-        priors = GAME_PRIORS.get(_game_key(context.game), {})
         decisions = []
         for candidate in candidates:
             matches: list[tuple[float, str]] = []
-            prior = priors.get(candidate.path)
-            if prior is not None:
-                matches.append((prior, f"game-context:{context.game}"))
             for field_name, values in context.fields.items():
                 event_fields = {"action", "onscreen_text"} | EVENT_EXTRA_FIELDS.get(
                     candidate.path, set()
@@ -566,17 +528,8 @@ class TaxonomyEngine:
             decisions = self.decision_provider.decide(family, candidates, context)
             reviews.extend(getattr(self.decision_provider, "last_reviews", ()))
             if family == "perspective" and decisions:
-                game_priors = [
-                    value for value in decisions
-                    if any(item.startswith("game-context:") for item in value.evidence)
-                ]
-                if game_priors:
-                    decisions = game_priors
-                else:
-                    strongest = max(value.confidence for value in decisions)
-                    decisions = [
-                        value for value in decisions if value.confidence == strongest
-                    ]
+                strongest = max(value.confidence for value in decisions)
+                decisions = [value for value in decisions if value.confidence == strongest]
             if family == "mode" and decisions:
                 decisions = [max(decisions, key=lambda value: value.confidence)]
             if family == "setting":
@@ -585,16 +538,7 @@ class TaxonomyEngine:
                 }
                 base = [value for value in decisions if value.path in exclusive]
                 modifiers = [value for value in decisions if value.path not in exclusive]
-                game_prior_base = [
-                    value for value in base
-                    if any(item.startswith("game-context:") for item in value.evidence)
-                ]
-                selected_base = (
-                    game_prior_base
-                    if game_prior_base
-                    else ([max(base, key=lambda value: value.confidence)] if base else [])
-                )
-                decisions = modifiers + selected_base
+                decisions = modifiers + ([max(base, key=lambda value: value.confidence)] if base else [])
             assignments.extend(decisions)
         proposals = self._govern_proposals(
             self.novelty_provider.propose(context, tuple(assignments)), families

@@ -13,8 +13,6 @@ use crate::recorders;
 
 pub const LANGUAGE: &str = "en";
 pub const VERSION: &str = "speech-v2:en";
-/// Transcripts from before versions. They stand unless `usable` finds a known fault.
-pub const EARLIER: &str = "";
 
 const SEPARATE: [&str; 4] = ["Game", "Mic", "Chat", "Desktop"];
 /// What Whisper writes for silence and hum. People say these too, so the phrase alone
@@ -199,21 +197,11 @@ pub fn listen<P: AsRef<Path>>(
     Ok((found, noise))
 }
 
-/// Whether a saved transcript still stands. Most earlier ones do, and each costs minutes to redo.
-pub fn usable(payload: &Object, version: &str, tracks: usize, names: &[String]) -> bool {
-    if !payload.contains_key("segments")
-        || payload.get("tracks") != Some(&json!(tracks))
-        || payload.get("unread").is_some_and(pytext::truthy)
-    {
-        return false;
-    }
-    let language = payload.get("language").is_none_or(|language| language == LANGUAGE);
-    version == VERSION || version == EARLIER && language && !unheard(payload, names)
-}
-
-/// Earlier versions never listened to a mix, even when the other tracks were silent.
-pub fn unheard(payload: &Object, names: &[String]) -> bool {
-    !mixes(names).is_empty() && !has_words(&said(payload.get("text")))
+/// Whether a saved transcript covers the whole clip, so that it need not be made again.
+pub fn usable(payload: &Object, tracks: usize) -> bool {
+    payload.contains_key("segments")
+        && payload.get("tracks") == Some(&json!(tracks))
+        && !payload.get("unread").is_some_and(pytext::truthy)
 }
 
 /// The words of a stored transcript, or nothing if it holds none.

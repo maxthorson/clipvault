@@ -359,6 +359,19 @@ impl<'a> Run<'a> {
         }
     }
 
+    pub fn no_picture(&mut self, error: &EngineError) {
+        self.log.add(Entry {
+            level: "warning",
+            source: "media",
+            code: "no_picture",
+            message: "No picture could be made for {clip}. The clip itself is not affected.",
+            clip: Some(&self.clip),
+            action: "retryClip",
+            error: Some(error),
+            ..Entry::default()
+        });
+    }
+
     pub fn missing(&mut self) {
         let folder = Path::new(text(&self.clip, "filepath")).parent().unwrap_or(Path::new(""));
         if folder.as_os_str().is_empty() || folder.is_dir() {
@@ -649,7 +662,8 @@ pub fn job_rows(storage: &Storage, states: &[JobState], job: Option<i64>) -> Res
         LEFT JOIN runs r ON r.id=(SELECT MAX(id) FROM runs WHERE clip_id=c.id)
         {only} ORDER BY j.created_at,j.id"
     );
-    let mut found = rows(&storage.connect()?, &sql, params_from_iter(values), object)?;
+    let found = rows(&storage.connect()?, &sql, params_from_iter(values), object)?;
+    let mut found = storage.with_pictures(found, "clip_id")?;
     for row in &mut found {
         let facts = row.shift_remove("facts");
         let (title, moments) = headline(text(row, "game"), facts.as_ref().and_then(Json::as_str))?;
@@ -711,7 +725,7 @@ fn tally<'a>(events: impl Iterator<Item = &'a &'a Object>) -> String {
 }
 
 /// Everything the activity pane shows about one clip. `models` holds (id, name to show),
-/// which Python takes from `DEFAULT_MODELS`. Older results call the search model `bge-small`.
+/// which Python takes from `model_names`. Older results call the search model `bge-small`.
 pub fn job_activity(storage: &Storage, log: &Logbook, job: i64, models: &[(&str, &str)]) -> Result<Object> {
     let unknown = || EngineError::key(&format!("unknown job {job}"));
     let job = job_rows(storage, &[], Some(job))?.into_iter().next().ok_or_else(unknown)?;

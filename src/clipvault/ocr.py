@@ -13,6 +13,7 @@ from pathlib import Path
 WORKERS = 4
 FRAMES = 24  # Frames in flight. While all wait for text, their crops share processes.
 PAGES = 8
+TROUBLE = OSError, subprocess.SubprocessError
 
 
 def path():
@@ -47,7 +48,11 @@ def read_pages(images, mode, near=None):
 def read_rows(sheet, height, near=None):
     """Restore each label stacked on a sheet to its row, including blank rows."""
     labels = [[] for _ in range(sheet.height // height)]
-    for line in _run([sheet], 6, "tsv", near=near).splitlines()[1:]:
+    try:
+        table = _run([sheet], 6, "tsv", near=near)
+    except TROUBLE:
+        return ["" for _ in labels]  # These name the area. Events don't need them.
+    for line in table.splitlines()[1:]:
         cells = line.split("\t", 11)
         if len(cells) == 12 and cells[0] == "5":
             row = (int(cells[7]) + int(cells[9]) // 2) // height
@@ -60,11 +65,14 @@ class Reader:
     """Read crops for many threads at once. An identical crop is read only once.
 
     Crops wait in the folder of the frames, so they are removed with them.
+    A crop that can't be read counts as blank. One of them used to cost a clip
+    all its events. Only when most crops fail is there something wrong to report.
     """
 
     def __init__(self, folder=None):
         self.folder = folder
         self.lock, self.waiting, self.known = threading.Lock(), {}, {}
+        self.done = self.failed = 0
         self.pool = ThreadPoolExecutor(max_workers=WORKERS)
         self.turn = threading.Semaphore(WORKERS)
 
@@ -99,8 +107,29 @@ class Reader:
         if not batch:
             return
         try:
-            for (_, text), lines in zip(batch, read_pages([image for image, _ in batch], mode, self.folder)):
+            try:
+                pages = read_pages([image for image, _ in batch], mode, self.folder)
+                with self.lock:
+                    self.done += len(batch)
+            except TROUBLE:
+                pages = [self._alone(image, mode) for image, _ in batch]
+            for (_, text), lines in zip(batch, pages):
                 text.set_result(lines)
         except BaseException as error:
             for _, text in batch:
-                text.set_exception(error)
+                if not text.done():
+                    text.set_exception(error)
+
+    def _alone(self, image, mode):
+        """One crop of a batch that failed, so that the others keep their text."""
+        try:
+            lines = read(image, mode, self.folder)
+        except TROUBLE:
+            with self.lock:
+                self.failed += 1
+                if not self.done or self.failed >= PAGES and self.failed > self.done / 2:
+                    raise
+            return []
+        with self.lock:
+            self.done += 1
+        return lines

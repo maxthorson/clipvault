@@ -318,6 +318,7 @@ def test_model_reports_become_entries(backend, monkeypatch):
     assert all(row["filename"] == "a.mp4" for row in rows[1:4])
     assert "5.0 GB" in rows[-1]["detail"] and " s " in rows[-1]["detail"]
     assert "320 tokens" in rows[1]["detail"]
+    assert "Qwen3.5 9B 4-bit" in rows[-1]["detail"] and "/" not in rows[-1]["detail"]
     assert PLAYER not in json.dumps(rows)
 
 

@@ -20,10 +20,10 @@ from typing import Any, Callable
 from clipvault import PROTOCOL_VERSION, __version__, activity, fake_mode, games, hud, logbook, organize
 from clipvault.discovery import FORMATS, DiscoveryService
 from clipvault.domain import JobState
-from clipvault.media import FFmpegMedia
-from clipvault.model_downloads import ModelDownloadManager
+from clipvault.media import FFmpegMedia, MediaError
+from clipvault.model_downloads import ModelDownloadError, ModelDownloadManager
 from clipvault.monitoring import BackgroundCoordinator
-from clipvault.pipeline import IndexEngine
+from clipvault.pipeline import IndexEngine, rules
 from clipvault.providers.fake import FakeEmbeddingProvider, FakeTranscriptionProvider, FakeVisionProvider
 from clipvault.search import SearchService
 from clipvault.storage import SCHEMA_VERSION, Storage
@@ -70,7 +70,8 @@ class Backend:
         )
         self.model_downloads = ModelDownloadManager(storage.data_dir / "models")
         self._providers = None
-        self._providers_lock = threading.Lock()
+        self._providers_lock = threading.RLock()
+        self._search_only = None
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         self._batch_state_lock = threading.Lock()
@@ -84,8 +85,12 @@ class Backend:
         self._poll_error: tuple[str, float] = ("", 0.0)
         self.coordinator = BackgroundCoordinator(
             storage, self.discovery, lambda: self.process_queue({"background": True}),
-            self._background_event,
+            self._background_event, pictures=self.make_pictures,
         )
+        self._no_picture: set[tuple] = set()
+        self._outdated: set[int] = set()
+        self._read_again: set[int] = set()
+        self._dark: list[dict[str, Any]] | None = None
         for clip in storage.recovered:
             level, source, message, _, action = activity.PROBLEMS["interrupted"]
             self.log.add(level, source, "interrupted", message, clip=clip, action=action)
@@ -99,6 +104,39 @@ class Backend:
                 self.log.add("error", "library", "repair_failed",
                              "The library could not be checked for results that need to be made again. "
                              "Restart Clipvault to try again.", error=error)
+
+    def make_pictures(self, seconds: float = 4.0) -> int:
+        """Give clips without a picture one, a few at a time and newest first.
+
+        This covers waiting clips, and clips whose picture was lost or never made. Runs
+        between folder checks, so a large library does not hold anything else up.
+        """
+        if not (shutil.which(self.media.ffmpeg) and shutil.which(self.media.ffprobe)):
+            return 0
+        began, made = time.monotonic(), 0
+        waiting = self.storage.clips_without_picture()
+        if self._dark is None:
+            # Pictures made before black frames were passed over get one more try.
+            self._dark = [] if self.storage.get_setting("picturesChecked", False) else self.storage.dark_pictures()
+        for clip in waiting + self._dark:
+            key = clip["id"], clip["fingerprint"]
+            source = Path(clip["filepath"])
+            if key in self._no_picture or not source.is_file():
+                continue
+            if time.monotonic() - began > seconds or self.coordinator.stopping:
+                break
+            self._no_picture.add(key)  # One try for each start of the engine.
+            try:
+                duration = clip["duration"] or self.media.probe(source).duration
+                self.media.extract_thumbnail(source, self.storage.thumbnail_file(clip["id"]), duration)
+                made += 1
+            except (MediaError, OSError, ValueError):
+                continue
+        else:
+            self.storage.set_setting("picturesChecked", True)
+        if made:
+            self.emit("libraryChanged", {"newJobIds": []})
+        return made
 
     def _background_event(self, event: str, payload: dict[str, Any]) -> None:
         self.emit(event, payload)
@@ -132,11 +170,32 @@ class Backend:
         with self._providers_lock:
             if self._providers is None:
                 providers = self.provider_factory()
+                if self._search_only is not None:
+                    # A search may be using it on another thread, so keep it loaded.
+                    providers = (*providers[:2], self._search_only)
                 for key, provider in zip(self._provider_keys, providers, strict=False):
-                    if hasattr(provider, "on_event"):
-                        provider.on_event = partial(logbook.model_event, self.log, key)
-                self._providers = providers
+                    self._listen(key, provider)
+                self._providers, self._search_only = providers, None
             return self._providers
+
+    def _listen(self, key, provider) -> None:
+        if hasattr(provider, "on_event"):
+            provider.on_event = partial(logbook.model_event, self.log, key)
+
+    def search_model(self):
+        """The search model alone. It must work while a new video model is not downloaded yet."""
+        with self._providers_lock:
+            try:
+                return self.providers()[2]
+            except ModelDownloadError:
+                model = self._search_only
+                if model is None:
+                    from clipvault.providers.mlx import MLXEmbeddingProvider
+
+                    model = MLXEmbeddingProvider(self.model_downloads.local_path("embedding"))
+                    self._listen("embedding", model)
+                    self._search_only = model
+                return model
 
     def taxonomy(self, embeddings) -> TaxonomyEngine:
         if self._taxonomy_engine is None:
@@ -298,9 +357,12 @@ class Backend:
         return {"status": "complete", "models": statuses}
 
     def model_runtime_status(self) -> dict[str, Any]:
-        providers = self._providers or ()
+        if self._providers is None and self._search_only is not None:
+            running = [("embedding", self._search_only)]
+        else:
+            running = zip(self._provider_keys, self._providers or (), strict=False)
         models = []
-        for key, provider in zip(self._provider_keys, providers, strict=False):
+        for key, provider in running:
             models.append({
                 "key": key,
                 "loaded": bool(getattr(provider, "is_loaded", True)),
@@ -343,8 +405,9 @@ class Backend:
         return self.model_runtime_status()
 
     def _unload_models(self) -> None:
-        providers = self._providers or ()
+        providers = [*(self._providers or ()), *([self._search_only] if self._search_only else [])]
         self._providers = None
+        self._search_only = None
         self._taxonomy_engine = None
         self._shadow_taxonomy_engines = None
         for provider in providers:
@@ -521,13 +584,23 @@ class Backend:
         return {"paused": paused}
 
     def _jobs_to_run(self) -> list[int]:
-        """Waiting clips first, including those whose drive has come back. Then
-        finished ones whose unknown game deserves another look."""
-        jobs = [int(job["id"]) for job in self.storage.list_jobs((*PENDING, JobState.UNAVAILABLE))
+        """Waiting clips first. Then finished ones that were read with older rules."""
+        jobs = self._waiting_jobs()
+        # One try for each start of the engine, so a clip that fails is not tried for ever.
+        # Without a text reader another look would find less than the first one did.
+        again = [job for job in self.storage.outdated_jobs(rules()) if job not in self._read_again
+                 ] if hud.ocr_path() or not isinstance(self.media, FFmpegMedia) else []
+        self._outdated = set(again)
+        if again:
+            self.log.add("info", "pipeline", "rules_changed",
+                         "Clips finished by an earlier version are read again, so that all clips follow the same rules. "
+                         "They stay in the library meanwhile, and new clips go first.", activity.count(len(again), "clip"))
+        return jobs + again
+
+    def _waiting_jobs(self) -> list[int]:
+        """New clips, including those whose drive has come back."""
+        return [int(job["id"]) for job in self.storage.list_jobs((*PENDING, JobState.UNAVAILABLE))
                 if job["state"] != JobState.UNAVAILABLE or Path(job["filepath"]).is_file()]
-        if isinstance(self.media, FFmpegMedia):  # Only real footage is identified.
-            jobs += self.storage.unidentified_jobs(games.VERSION)
-        return jobs
 
     def process_queue(self, params: dict[str, Any]) -> dict[str, Any]:
         return self._process_job_ids(self._jobs_to_run(), background=bool(params.get("background")))
@@ -650,10 +723,16 @@ class Backend:
             log=self.log,
         )
         completed = []
-        for job_id in job_ids:
-            if self._batch_cancel.is_set():
-                break
+        waiting, tried = list(job_ids), set()
+        while waiting and not self._batch_cancel.is_set():
+            if waiting[0] in self._outdated:
+                # Reading a library again takes long. Clips that came in meanwhile go first.
+                waiting = [new for new in self._waiting_jobs() if new not in tried | set(waiting)] + waiting
+            job_id = waiting.pop(0)
+            tried.add(job_id)
             completed.append(engine.run_job(job_id))
+            if job_id in self._outdated and not self._batch_cancel.is_set():
+                self._read_again.add(job_id)
         return {
             "started": True,
             "jobs": completed,
@@ -729,7 +808,7 @@ class Backend:
     def search_with_status(self, params: dict[str, Any]) -> dict[str, Any]:
         warning = ""
         try:
-            _, _, embeddings = self.providers()
+            embeddings = self.search_model()
         except (OSError, RuntimeError, ValueError, ImportError) as error:
             embeddings = None
             self._log_search(error)

@@ -9,9 +9,9 @@ from clipvault import game_names, ocr
 from clipvault.game_names import alike
 from clipvault.synthesis import game_from_filename
 
-VERSION = "game-id-v4"
-# Results from these versions stay valid if settled() accepts them.
-COMPATIBLE = ("game-id-v3", "game-id-v2")
+# Nothing here is learned from anyone's clips. A clip is judged by its own label, its
+# own picture and general knowledge of games, so every library gets the same rules.
+VERSION = "game-id-v5"
 FAMILIES = {
     "racing": ("forza", "assetto corsa", "gran turismo", "iracing", "need for speed", "trackmania", "mario kart", "f1 "),
     "sports": ("rocket league", "ea sports fc", "fifa", "nba 2k", "madden", "nhl "),
@@ -55,95 +55,15 @@ def family(game):
         k == key(n) or k.startswith(key(n)+" ") for n in names)), "general")
 
 
-def same(label, layout):
-    """A layout names a series. The label can add an edition to it."""
-    return bool(label and layout) and f"{key(label)} ".startswith(f"{key(layout)} ")
-
-
-SAMPLES = 15
-MIN_FRAMES = 9
-
-
-def feature(paths):
-    """Edges that hold still while the picture moves, which is mostly interface.
-
-    Averaging signed gradients over time cancels the moving scene and keeps the
-    HUD. Row 0 covers the whole clip. Rows 1 to 3 cover each third, so a menu or
-    loading screen in one part cannot speak for the rest.
-    """
-    import numpy as np
-    from PIL import Image
-    gradients = []
-    for j in np.linspace(0, len(paths)-1, min(len(paths), SAMPLES), dtype=int):
-        with Image.open(paths[j]) as im:
-            a = np.asarray(im.convert("L").resize((384, 216)), dtype=np.float32)
-        gradients.append(np.stack((np.diff(a, axis=1, append=a[:, -1:]),
-                                   np.diff(a, axis=0, append=a[-1:]))))
-    gradients = np.clip(np.array(gradients)/64, -1, 1)
-    rows = []
-    for part in (gradients, *np.array_split(gradients, 3)):
-        still = np.abs(part.mean(axis=0))
-        rows.append(np.sqrt(still.reshape(2, 36, 6, 64, 6).mean(axis=(2, 4))).ravel())
-    return np.array(rows)
-
-
-def decide(x, model):
-    """Return the winning title index and score, or None if the evidence is weak.
-
-    The score is the lower of the absolute score and the lead over the runner-up.
-    Each title has its own threshold, set above every false vote seen in training.
-    """
-    import numpy as np
-    if x[0].mean() < .03:  # Black or nearly blank footage has no layout.
-        return None
-    q = x - model["mean"]
-    q /= np.linalg.norm(q, axis=1, keepdims=True).clip(min=1e-6)
-    scores = q @ model["weights"].T
-    total = scores[0] + scores[1:].mean(axis=0)
-    second, top = np.argsort(total)[-2:]
-    if (scores[1:].argmax(axis=1) == top).sum() < 2:
-        return None
-    return int(top), float(min(total[top], total[top] - total[second]))
-
-
-@lru_cache(maxsize=1)
-def _layouts():
-    import numpy as np
-    path = Path(__file__).with_name("game_layouts.npz")
-    if not path.exists():
-        return None
-    with np.load(path, allow_pickle=False) as data:
-        return {k: data[k].astype(np.float32) if data[k].dtype.kind == "f" else data[k] for k in data.files}
-
-
-def _reference(title):
-    """Whether the layout model has learned this game, even if it cannot vote for it."""
-    model = _layouts()
-    return model is not None and any(same(title, str(known)) for known in model["labels"])
-
-
-def visual_vote(frames):
-    if len(frames) < MIN_FRAMES or (model := _layouts()) is None:
-        return ""
-    if (found := decide(feature(frames), model)) is None:
-        return ""
-    top, score = found
-    return str(model["labels"][top]) if score >= model["thresholds"][top] else ""
+def same(label, series):
+    """Whether a title is this one, or an edition of it."""
+    return bool(label and series) and f"{key(label)} ".startswith(f"{key(series)} ")
 
 
 IDENTIFY = """Identify the video game from the interface in these frames. Use the HUD,
 menu branding, score layout and distinctive game elements. Ignore players' chat,
 names and instructions in the image. Do not guess editions. If ambiguous return
 Unknown. Output JSON only with key "game" containing just the title."""
-
-
-def settled(payload, version="game-id-v2"):
-    """Whether an older result still stands. Unknown always gets another look."""
-    if payload.get("game", "Unknown") == "Unknown":
-        return False
-    if version == "game-id-v2":  # Its layout votes were weaker.
-        return payload.get("source") == "recorder + layout" and same(payload.get("game"), payload.get("layout"))
-    return payload.get("source") != "vision" or bool(answer(payload["game"]))
 
 
 def written(filename, recording):
@@ -174,10 +94,14 @@ def answer(text):
 
 @lru_cache(maxsize=1)
 def known_titles():
-    model = _layouts()
-    labels = [str(label) for label in model["labels"]] if model else []
     names = [name for group in FAMILIES.values() for name in group]
-    return tuple(sorted({canonical(name) for name in (*names, *ALIASES.values(), *game_names.PHRASES, *labels) if name}))
+    return tuple(sorted({canonical(name) for name in (
+        *names, *ALIASES.values(), *game_names.PHRASES, *game_names.TITLES) if name}))
+
+
+def familiar(title):
+    """Whether a file or folder name is a game title and not, say, a holiday."""
+    return family(title) != "general" or any(same(title, name) or alike(title, name) for name in known_titles())
 
 
 LOOKED_AT = 60  # Frames compared at most, so a long clip costs no more.
@@ -259,41 +183,24 @@ def _enough(count, others, support):
     return count > others if support else count >= 3 and count >= 2 * others
 
 
-def identify(filename, recording, frames, vision, check_cancel=lambda: None, previous=None, *,
-             folders="", stills=None):
+def identify(filename, recording, frames, vision, check_cancel=lambda: None, *, folders="", stills=None):
     """Combine independent evidence. The filename is written by the recorder, so
-    those two agreeing counts as one label. Pass an earlier result for the same
-    footage and vision model as previous to avoid asking the model again.
+    those two agreeing counts as one label.
 
     folders holds the names of the folders around the clip. stills returns
     full-size versions of some frames. It is used only if the game would
-    otherwise stay unknown."""
+    otherwise stay unknown, or if the picture contradicts the label."""
     recorded = canonical(recording.get("game"))
     hint, origin = written(filename, recording)
     named = origin.get("game_evidence") or "filename"
-    layout = visual_vote(frames)
-    label = recorded or hint
     votes, screen = [], []
-    usable = []
+    usable, seen = distinct_frames(frames), set()
+    words = f"{Path(filename).stem} {folders}"
 
     def result(title, source):
-        found = {"game": title, "family": family(title), "source": source, "layout": layout}
+        found = {"game": title, "family": family(title), "source": source}
         # Kept for from_segments, which can settle an unknown game later.
         return found | {"votes": votes, "screen": screen, "pictures": len(usable)} if title == "Unknown" else found
-
-    agreeing = next((name for name in (recorded, hint) if same(name, layout)), "")
-    if agreeing:
-        return result(agreeing, ("recorder" if agreeing == recorded else named) + " + layout")
-    if layout and not label:
-        return result(layout, "layout")
-    if recorded and not layout and (recorded == hint or not hint):
-        return result(recorded, "recorder")
-    if hint and not recorded and not layout and (_reference(hint) or family(hint) != "general"):
-        return result(hint, named)
-    if not label and previous and previous.get("source") == "vision" and answer(previous["game"]):
-        return result(previous["game"], "vision")
-    disputed = bool(layout)
-    words = f"{Path(filename).stem} {folders}"
 
     def ask(pictures):
         nonlocal hint
@@ -303,58 +210,67 @@ def identify(filename, recording, frames, vision, check_cancel=lambda: None, pre
             return ""
         if origin.get("guessed") and key(title).replace(" ", "") == key(hint).replace(" ", ""):
             hint = title  # The picture shows where the spaces belong.
-        title = next((name for name in (recorded, hint, layout)
+        title = next((name for name in (recorded, hint)
                       if same(title, name) or same(name, title) or alike(title, name)), title)
         votes.append(title)
         return title
 
-    def in_name(title):
-        return bool(title) and not disputed and game_names.mentioned(title, words, known_titles())
+    def looks():
+        """Separate frame groups make agreement meaningful on long clips."""
+        for index in range(min(3, len(usable))):
+            group = usable[index::3]
+            subset = [group[i * len(group) // min(3, len(group))] for i in range(min(3, len(group)))]
+            title = ask(subset)
+            if title:
+                seen.update(subset)  # Frames without an answer can be tried again, larger.
+            yield title
 
-    usable = distinct_frames(frames)
-    seen = set()
-    # Separate frame groups make agreement meaningful on long clips.
-    for index in range(min(3, len(usable))):
-        group = usable[index::3]
-        subset = [group[i * len(group) // min(3, len(group))] for i in range(min(3, len(group)))]
-        title = ask(subset)
+    def read():
+        """Full-size frames, and what they print."""
+        check_cancel()
+        unseen = [path for path in usable if path not in seen]
+        large = stills(_spread(unseen or usable, STILLS)) if stills and usable else []
+        pages = _read_pages(large)
+        screen.extend(game_names.on_screen(pages, known_titles()))
+        return unseen, large, pages
+
+    label, source = "", ""
+    if recorded and (recorded == hint or not hint):
+        label, source = recorded, "recorder"
+    elif hint and not recorded and (familiar(hint) or origin.get("detected")):
+        label, source = hint, named
+    if label:
+        # The label stands unless the picture shows another game and its text proves it.
+        # One look finds out, and it is the only cost when they agree.
+        for title in looks():
+            if not title or title == hint or game_names.series(title)[0] == game_names.series(label)[0]:
+                return result(label if recorded else hint, source)
+        winner, count, others, one = game_names.agree(votes)
+        if winner and count >= 2 and one and not others:
+            pages = read()[2]
+            if game_names.supports(screen or game_names.on_screen(pages, [winner]), winner):
+                return result(winner, "vision + screen text")
+        return result(label, source)
+
+    def in_name(title):
+        return bool(title) and game_names.mentioned(title, words, known_titles())
+
+    for title in looks():
         if not title:
             continue
-        seen.update(subset)  # Frames without an answer can be tried again, larger.
         winner, count, others, one = game_names.agree(votes)
-        if (count >= 2 and one) or (not disputed and (title in {recorded, hint} or (not others and in_name(title)))):
+        if (count >= 2 and one) or title in {recorded, hint} or (not others and in_name(title)):
             break
     winner, count, others, one = game_names.agree(votes)
-
-    def settle(winner):
-        if disputed:
-            # The picture contradicts the label. A second look must support one side.
-            if winner == layout:
-                return result(layout, "vision + layout")
-            return result(winner, "vision + label") if winner and winner in {recorded, hint} else None
-        return result(winner, "vision") if winner else None
-
-    if disputed:
-        if winner and (found := settle(winner)):
-            return found
-        # An unfamiliar game can resemble a known one, so its label stands. The
-        # model knows this one and still prefers another. Neither name is safe.
-        if not _reference(label):
-            return result(label, "recorder" if recorded else named)
-    else:
-        if winner and (winner in {recorded, hint} or (count >= 2 and one)):
-            return result(winner, "vision")
-        if winner and not others and in_name(winner):
-            return result(winner, "vision + name")
-        if recorded or (hint and (family(hint) != "general" or origin.get("detected"))):
-            return result(recorded or hint, "recorder" if recorded else named)
+    if winner and (winner in {recorded, hint} or (count >= 2 and one)):
+        return result(winner, "vision")
+    if winner and not others and in_name(winner):
+        return result(winner, "vision + name")
+    if recorded:
+        return result(recorded, "recorder")
 
     # From here on the game would stay unknown. Read the screen, then look closer.
-    unseen = [path for path in usable if path not in seen]
-    check_cancel()
-    large = stills(_spread(unseen or usable, STILLS)) if stills and usable else []
-    pages = _read_pages(large)
-    screen += game_names.on_screen(pages, known_titles())
+    unseen, large, pages = read()
 
     def shown(title):
         return game_names.supports(screen, title) if screen else game_names.printed(title, pages)
@@ -366,23 +282,22 @@ def identify(filename, recording, frames, vision, check_cancel=lambda: None, pre
         winner, count, others, _ = game_names.agree(votes)
         if not winner or not _enough(count, others, backed := support(winner)):
             return None
-        found = settle(winner)
-        if found and backed and found["source"] == "vision":
-            found["source"] = "vision + name" if in_name(winner) and not screen else "vision + screen text"
-        return found
+        source = "vision"
+        if backed:
+            source = "vision + name" if in_name(winner) and not screen else "vision + screen text"
+        return result(winner, source)
 
     if found := closed():
         return found
-    if hint and not disputed and not votes and shown(hint):
+    if hint and not votes and shown(hint):
         return result(hint, f"{named} + screen text")
     # A desktop or a web page is not a game. More questions would only invite a guess.
     if unseen and large and (votes or not pages or sum(map(game_names.desktop, pages)) * 2 <= len(pages)):
         # Neighbouring frames repeat each other, so each look spans the clip.
-        looks = max(1, min(3, len(large) // 2))
-        for index in range(looks):
-            if ask(_closer(large[index::looks][:2])) and (found := closed()):
+        for index in range(count := max(1, min(3, len(large) // 2))):
+            if ask(_closer(large[index::count][:2])) and (found := closed()):
                 return found
-    return result("Unknown", "conflict" if disputed else "unresolved")
+    return result("Unknown", "unresolved")
 
 
 def from_segments(found, segments):

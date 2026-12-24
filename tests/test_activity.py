@@ -351,3 +351,55 @@ def test_the_map_of_a_catalog_game_is_shown(backend):
     assert activity._map("Valorant", {"map_name": "Lotus", "map_source": "HUD"}) == "Lotus"
     assert activity._map("Fortnite", {"map_name": "Pillars", "map_source": "island code"}) == "Pillars"
     assert activity._map("Example Arena", {"map_name": "Somebody", "map_source": "HUD"}) == ""
+
+
+def test_a_new_video_model_repeats_only_its_own_work(backend, monkeypatch):
+    """Speech and on-screen text were read from the file, not from the replaced model."""
+    from clipvault.domain import ProviderIdentity
+
+    samples = [{"time": i/2, "text": ["BUY PHASE"] if 2 <= i < 6 else []} for i in range(12)]
+    reads, heard = [], []
+
+    def scan(frames, game, check_cancel=None, *, segments=(), interval=3):
+        reads.append(game)
+        return dict(hud.analyze(samples, game, segments=segments, interval=interval), raw=hud.pack(samples))
+
+    monkeypatch.setattr(hud, "scan", scan)
+
+    class Vision(FakeVisionProvider):
+        def __init__(self, name, text):
+            self.identity, self.text, self.calls = ProviderIdentity("test", name), text, 0
+
+        def analyze(self, images, prompt):
+            self.calls += 1
+            return ClipEvidence(game="Valorant", onscreen_text=[self.text])
+
+    class Speech(FakeTranscriptionProvider):
+        def transcribe(self, *args):
+            heard.append(args)
+            return super().transcribe(*args)
+
+    old, new = Vision("old", "first reading"), Vision("new", "second reading")
+    current = [old, Speech(), FakeEmbeddingProvider()]
+    backend.provider_factory = lambda: tuple(current)
+    _, clip_id, job_id = queue(backend)
+    backend.dispatch("processQueueNow", {})
+    before = backend.storage.get_artifact(clip_id, "hud")["payload"]
+    spoken = len(heard)
+
+    current[0], backend._providers = new, None
+    result = backend.dispatch("processJobs", {"jobIds": [job_id]})
+    assert result["jobs"][0]["state"] == JobState.COMPLETE
+    after = backend.storage.get_artifact(clip_id, "hud")
+    assert new.calls and len(reads) == 1 and len(heard) == spoken
+    assert after["payload"] == before
+    assert backend.storage.get_artifact(clip_id, "vision")["model_id"] == "new"
+    names = {m["role"]: m["name"] for m in backend.dispatch("getJobActivity", {"jobId": job_id})["models"]}
+    assert names["Video"] == "new"
+
+    # Another game reads other parts of the screen, so its text is read again.
+    monkeypatch.setattr("clipvault.pipeline.games.identify", lambda *args, **kwargs: {
+        "game": "Fortnite", "family": "shooter", "source": "recorder", "layout": ""})
+    current[0], backend._providers = Vision("newer", "third"), None
+    backend.dispatch("processJobs", {"jobIds": [job_id]})
+    assert reads == ["Valorant", "Fortnite"]

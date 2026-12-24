@@ -267,6 +267,7 @@ def test_unexplained_headings_are_not_maps():
         rows = [{"time": i / 2, "text": [title]} for i in range(6)]
         return hud.analyze(rows, game, segments=[part([title], text)])["map"]
     assert named("Vein", "Employee Locker", ["EMPLOYEE LOCKER", "INVENTORY"]) == ""
+    assert named("Gamble With Your Friends", "Packing Box", ["PACKING BOX", "WAKE UP"]) == ""
     assert named("Sledding", "Loading...", ["Loading..."]) == ""
     assert named("Unknown", "Employee Locker", []) == ""
     assert named("Unknown", "Breeze", []) == "Breeze"
@@ -501,7 +502,6 @@ def test_new_readers_refresh_a_finished_clip_without_its_models(tmp_path, monkey
                    extract_audio=lambda *a: [path], extract_thumbnail=lambda *a: a[2])
     for name, reply in replies.items():
         monkeypatch.setattr(FFmpegMedia, name, reply)
-    monkeypatch.setattr(games, "visual_vote", lambda paths: "Valorant")
     monkeypatch.setattr(hud, "ocr_path", lambda: "tesseract")
     monkeypatch.setattr(hud, "scan", lambda *a, **k: calls.append("scan") or happened(map="Lotus", observations=[]))
     models = FakeVisionProvider(), FakeTranscriptionProvider()
