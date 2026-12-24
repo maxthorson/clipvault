@@ -21,4 +21,4 @@ program, the libraries it needs and a `licenses` folder. It stops if a file, a l
 
 On December 24, 2026 the real programs, built in an Ubuntu 24.04 container, made a 41 MB installer. A 64-bit copy of it
 installed and uninstalled under Wine, and the installed app ran. The real installer is a 32-bit program, which that Wine
-could not start.
+could not start. It installed silently on a Windows 11 laptop the same day, and the app and every program in it ran there.
