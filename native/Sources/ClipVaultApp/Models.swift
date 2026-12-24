@@ -57,6 +57,14 @@ struct ClipRecord: Identifiable, Hashable {
     let recorderMarkers: [ClipBookmark]
     let audioTracks: [String]
     let hudAvailable: Bool?
+    /// Wall-clock time where the clip was recorded, ignoring any UTC offset.
+    let recordedDate: Date?
+    /// Cards show these on every redraw. Dates and searches in text are slow, so they
+    /// are worked out once, when the reply is read.
+    let displayTitle: String
+    let cardSubtitle: String
+    let momentSummary: String
+    let playerKills: Int
     var favorite: Bool
     var mapLabel: String {
         if mapName.isEmpty { return "" }
@@ -101,6 +109,11 @@ struct ClipRecord: Identifiable, Hashable {
         recorderMarkers = (media?["markers"] as? [[String: Any]] ?? []).compactMap(ClipBookmark.init)
         audioTracks = value["audio_tracks"] as? [String] ?? []
         hudAvailable = value["hud_available"] as? Bool
+        recordedDate = Self.date(recordedAt)
+        displayTitle = Self.displayTitle(title, recorded: recordedDate)
+        cardSubtitle = Self.cardSubtitle(game: game, map: mapName, title: displayTitle, recorded: recordedDate)
+        momentSummary = Self.summary(of: moments)
+        playerKills = moments.filter { $0.kind == "kill" && $0.scope == "player" }.count
         favorite = value["favorite"] as? Bool ?? false
         matchStart = (value["match_start"] as? NSNumber)?.doubleValue
         let matches = value["matched_by"] as? [String] ?? []
@@ -126,26 +139,24 @@ struct ClipRecord: Identifiable, Hashable {
         return format
     }()
 
-    /// Wall-clock time where the clip was recorded, ignoring any UTC offset.
-    var recordedDate: Date? {
-        Self.recorderDate.date(from: recordedAt.prefix(19).replacingOccurrences(of: " ", with: "T"))
+    private static func date(_ recordedAt: String) -> Date? {
+        guard !recordedAt.isEmpty else { return nil }
+        return recorderDate.date(from: recordedAt.prefix(19).replacingOccurrences(of: " ", with: "T"))
     }
 
     /// The engine titles a clip with its capture time when it found nothing
     /// better. The card already shows the date, so keep the time of day. It
     /// tells several clips from one evening apart.
-    var displayTitle: String {
+    private static func displayTitle(_ title: String, recorded: Date?) -> String {
         let short = title.replacingOccurrences(
             of: #" · \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$"#, with: "", options: .regularExpression)
         guard short != title, !short.isEmpty else { return title }
-        guard let recordedDate else { return short }
-        return "\(short) at \(recordedDate.formatted(date: .omitted, time: .shortened))"
+        guard let recorded else { return short }
+        return "\(short) at \(recorded.formatted(date: .omitted, time: .shortened))"
     }
 
-    var playerKills: Int { moments.filter { $0.kind == "kill" && $0.scope == "player" }.count }
-
     /// What happened, in order, with repeats counted.
-    var momentSummary: String {
+    private static func summary(of moments: [ClipMoment]) -> String {
         var order: [String] = []
         var counts: [String: Int] = [:]
         for moment in moments where moment.kind != "buy phase" {
@@ -156,10 +167,10 @@ struct ClipRecord: Identifiable, Hashable {
     }
 
     /// The game, map and date, leaving out whatever the title already says.
-    var cardSubtitle: String {
-        let date = recordedDate.map { $0.formatted(.dateTime.month(.abbreviated).day().year()) }
-        let context = [game == "Unknown" ? "" : game, mapName].filter {
-            !$0.isEmpty && !displayTitle.localizedCaseInsensitiveContains($0)
+    private static func cardSubtitle(game: String, map: String, title: String, recorded: Date?) -> String {
+        let date = recorded.map { $0.formatted(.dateTime.month(.abbreviated).day().year()) }
+        let context = [game == "Unknown" ? "" : game, map].filter {
+            !$0.isEmpty && !title.localizedCaseInsensitiveContains($0)
         }
         return (context + [date ?? "Date unknown"]).joined(separator: " · ")
     }

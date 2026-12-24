@@ -1,11 +1,14 @@
+import json
 import re
+import threading
 from pathlib import Path
 
 import pytest
 
 from clipvault.discovery import SUPPORTED_VIDEO_EXTENSIONS, DiscoveryService
 from clipvault.domain import JobState
-from clipvault.server import Backend, fake_provider_factory
+from clipvault.fingerprint import fingerprint_file
+from clipvault.server import Backend, fake_provider_factory, serve
 from clipvault.storage import Storage
 
 
@@ -89,3 +92,50 @@ def test_rediscovered_unavailable_clip_is_requeued(tmp_path: Path):
 
     assert discovery.scan(library, assume_stable=True) == [job_id]
     assert storage.get_job(job_id)["state"] == JobState.QUEUED.value
+
+
+def test_the_folder_check_leaves_known_files_alone(tmp_path: Path, monkeypatch):
+    storage = Storage(tmp_path / "data")
+    library = tmp_path / "library"
+    library.mkdir()
+    (library / "one.mp4").write_bytes(b"one")
+    (library / "two.mp4").write_bytes(b"two")
+    DiscoveryService(storage).scan(library, assume_stable=True)
+    jobs = {job["filename"]: job["id"] for job in storage.list_jobs()}
+    first, second = jobs["one.mp4"], jobs["two.mp4"]
+    read = []
+    monkeypatch.setattr("clipvault.discovery.fingerprint_file",
+                        lambda path: read.append(path.name) or fingerprint_file(path))
+    # A new service is a new launch. It must not read the whole library again either.
+    service = DiscoveryService(storage, stable_seconds=0)
+    assert service.scan(library) == service.scan(library) == []
+    assert read == []
+
+    # A changed file and one the engine lost are both read again.
+    (library / "two.mp4").write_bytes(b"two, longer")
+    service.scan(library)
+    assert service.scan(library) == [second] and read == ["two.mp4"]
+    storage.transition_job(first, JobState.UNAVAILABLE)
+    service.scan(library)
+    assert service.scan(library) == [first] and read == ["two.mp4", "one.mp4"]
+
+
+def test_slow_requests_do_not_hold_up_the_others(tmp_path: Path, monkeypatch, capsys):
+    backend = Backend(Storage(tmp_path / "data"), fake_provider_factory)
+    release = threading.Event()
+    slow = ["exportClip", "scanLibrary", "searchWithStatus"]
+    for name in ("export_clip", "scan_library", "search_with_status"):
+        monkeypatch.setattr(backend, name, lambda _params: {"waited": release.wait(10)})
+
+    def requests():
+        for number, method in enumerate([*slow, "getSettings"], 1):
+            yield json.dumps({"id": number, "method": method})
+        yield json.dumps({"id": 5, "method": "listFolders"})
+        said.append(capsys.readouterr().out)
+        release.set()
+        yield json.dumps({"id": 6, "method": "shutdown"})
+
+    said = []
+    monkeypatch.setattr("sys.stdin", requests())
+    serve(backend)
+    assert [json.loads(line)["id"] for line in said[0].splitlines()] == [4, 5]
