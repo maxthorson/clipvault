@@ -29,6 +29,9 @@ IDENTIFIED = {
     "recorder + layout": "Recorder metadata and screen layout", "filename + layout": "File name and screen layout",
     "recorder + filename": "Recorder metadata and file name", "vision + layout": "Video model and screen layout",
     "vision + label": "Video model and the clip's label", "unresolved": "Not enough evidence",
+    "vision + screen text": "Video model and on-screen text", "vision + name": "Video model and the file or folder name",
+    "vision, whole clip": "Video model, across the whole clip", "filename + screen text": "File name and on-screen text",
+    "folder + screen text": "Folder name and on-screen text",
     "conflict": "The label and the picture disagree",
 }
 KEEP_RUNS = 10
