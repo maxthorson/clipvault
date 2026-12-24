@@ -54,7 +54,7 @@ pub fn thumbnail(ui: &Ui, thumbs: &mut Thumbs, rect: Rect, path: &Path, radius: 
             let uv = cover(texture.resolution_vec2(), rect);
             p.add(RectShape::filled(rect, radius, Color32::WHITE).with_texture(texture.id(), uv));
         }
-        None => icons::PLAY_BOX.paint(p, rect.center(), 28.0, t.tertiary()),
+        None => icons::Icon::PlayBox.paint(p, rect.center(), 28.0, t.tertiary()),
     }
 }
 

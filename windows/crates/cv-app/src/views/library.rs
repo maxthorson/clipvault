@@ -8,6 +8,7 @@ use crate::{
 use eframe::egui::{Id, Pos2, Rect, Role, ScrollArea, Sense, Ui, pos2, vec2};
 use std::collections::BTreeMap;
 
+const CLIPS: (&str, &str) = ("clip", "clips");
 const GAP: f32 = 22.0;
 const ROW_GAP: f32 = 28.0;
 
@@ -163,11 +164,11 @@ fn waiting(ui: &mut Ui, cx: &mut Cx, state: &mut State, top: Pos2) {
 fn filters(ui: &mut Ui, layout: &Layout, total: usize, game: &mut Option<String>, o: Pos2, width: f32) {
     let games = &layout.games;
     let mut chosen = None;
-    let pill = |i: usize| Pill { title: &games[i].0, count: Some(games[i].1), selected: game.as_ref() == Some(&games[i].0), menu: false };
-    let all = || Pill { title: "All", count: Some(total), selected: game.is_none(), menu: false };
+    let pill = |i: usize| Pill { title: &games[i].0, count: Some(games[i].1), unit: CLIPS, selected: game.as_ref() == Some(&games[i].0), menu: false };
+    let all = || Pill { title: "All", count: Some(total), unit: CLIPS, selected: game.is_none(), menu: false };
     let more = |limit: usize| {
         let hidden = games[limit.min(games.len())..].iter().find(|g| game.as_ref() == Some(&g.0));
-        Pill { title: hidden.map_or("More games", |g| &g.0), count: hidden.map(|g| g.1), selected: hidden.is_some(), menu: true }
+        Pill { title: hidden.map_or("More games", |g| &g.0), count: hidden.map(|g| g.1), unit: CLIPS, selected: hidden.is_some(), menu: true }
     };
     let needed = |limit: usize| {
         let p = ui.painter();

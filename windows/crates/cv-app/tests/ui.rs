@@ -2,7 +2,7 @@
 //! keyboard, through the real renderer and an invented engine. Pictures go to
 //! the build folder.
 mod common;
-use common::{Fake, Library, Picker, clip, folder, start};
+use common::{Fake, Library, Picker, clip, folder, log, start};
 use cv_app::{app::App, model::{Destination, Pick}, theme::{Accent, Theme}, thumbs::Thumbs};
 use eframe::egui::{Event, Key, Modifiers, Vec2, accesskit::Role, vec2};
 use egui_kittest::{Harness, kittest::{NodeT, Queryable}};
@@ -196,7 +196,7 @@ fn games_that_do_not_fit_are_in_a_menu() {
     let mut w = Window::new(library);
     w.click("More games");
     w.click("A game with a long name 9 (1)");
-    assert!(w.has("1 clip") && w.has("A game with a long name 9, 1 clips") || w.has("A game with a long name 9, 1 clip"));
+    assert!(w.has("1 clip") && w.has("A game with a long name 9, 1 clip"));
 }
 
 #[test]
@@ -373,4 +373,209 @@ fn ten_thousand_clips() {
     let frame = started.elapsed() / 100;
     println!("one scrolled frame of ten thousand clips: {frame:?}");
     assert!(frame.as_millis() < 100, "{frame:?}");
+}
+
+#[test]
+fn activity_shows_what_happened_to_each_clip() {
+    let mut w = Window::new(Library::scanned());
+    w.click("Activity");
+    for name in ["All, 30 clips", "Working, 1 clip", "Needs attention, 3 clips", "Waiting, 1 clip", "Finished, 25 clips", "1 waiting",
+        "Beacon lit 2, Did not finish", "Bridge defended 1, Listening for speech", "Take 30, Finished in 44s · no moments · 2 hours ago"] { assert!(w.has(name), "{name} is missing") }
+    w.h.check_accessibility();
+    w.save("activity");
+    assert!(w.h.query_all_by_label_contains("Take ").count() < 20, "only the rows on screen are drawn");
+
+    w.click("Beacon lit 2, Did not finish");
+    assert_eq!(w.fake.0.borrow().last("getJobActivity")["jobId"], 2);
+    for name in ["What was found", "Models used", "Earlier tries", "Log", "An invented model", "Show in File Explorer", "Read the file, done, 59 s, 2 audio tracks, under 1s", "Transcribe speech, reused, Kept from last time · 102 words"] {
+        assert!(w.has(name), "{name} is missing");
+    }
+    assert!(!w.has("Open clip"), "only a finished clip can be opened from here");
+    assert!(w.shows("failed terminal"));
+    w.h.check_accessibility();
+    w.save("activity-open");
+    // A change to the open clip brings its steps up to date.
+    let before = w.fake.0.borrow().count("getJobActivity");
+    w.fake.0.borrow_mut().jobs[1]["state"] = "queued".into();
+    w.app().model.refresh();
+    w.settle();
+    assert_eq!(w.fake.0.borrow().count("getJobActivity"), before + 1);
+    w.click("Beacon lit 2, Waiting");
+    assert!(!w.has("What was found"));
+
+    w.click("Finished, 25 clips");
+    assert!(!w.has("Race won 3, Did not finish"));
+    w.click("Take 30, Finished in 44s · no moments · 2 hours ago");
+    w.click("Open clip");
+    assert_eq!(w.app().model.selected_clip.as_ref().unwrap().id, 30);
+}
+
+#[test]
+fn a_failed_clip_can_be_tried_again() {
+    let mut w = Window::new(Library::scanned());
+    w.click("Activity");
+    // The clip that needs a tool offers the command. The others try again.
+    let copy = w.h.query_all_by_role(Role::Button).filter_map(|n| n.accesskit_node().label()).filter(|l| l.starts_with("Copy")).count();
+    assert_eq!(copy, 1);
+    w.h.get_all_by_label("Try again").next().unwrap().click();
+    w.settle();
+    assert_eq!(w.fake.0.borrow().last("retryJob")["jobId"], 2);
+    assert!(w.app().model.is_indexing);
+    assert!(w.h.query_all_by_label("Try again").all(|n| n.accesskit_node().is_disabled()), "one scan at a time");
+    w.save("activity-indexing");
+}
+
+#[test]
+fn activity_starts_empty() {
+    let mut w = Window::new(Library::filled());
+    w.click("Activity");
+    assert!(w.has("Nothing here yet") && w.has("Scan your library and each clip will show what was read, how long it took and what was found."));
+    w.save("activity-empty");
+}
+
+#[test]
+fn logs_are_filtered_copied_and_cleared() {
+    let mut w = Window::new(Library::scanned());
+    w.click("Logs");
+    for name in ["All", "Errors, 2 entries", "Warnings, 1 entry", "Info, 1 entry", "From anywhere", "Happened 3 times", "Try again", "Scan library"] { assert!(w.has(name), "{name} is missing") }
+    w.h.check_accessibility();
+    w.save("logs");
+    let row = "“take-2.mp4” could not be read.";
+    w.h.get_by_label_contains(row).click();
+    w.settle();
+    assert!(w.shows("moov atom not found"));
+    w.save("logs-open");
+    assert!(w.h.get_by_label_contains("Indexing started for 5 clips.").accesskit_node().is_disabled(), "there is nothing behind this one");
+
+    w.click("From anywhere");
+    w.click("Models");
+    assert!(w.shows("ran out of memory") && !w.shows(row));
+    w.h.get_by_label("Copy").click();
+    w.h.run_steps(3);
+    assert!(w.has("Copied"));
+    w.settle();
+    assert!(w.has("Copy"), "it says so for a moment only");
+    w.h.run_steps(30);
+    w.click("Models");
+    w.click("Everything");
+    w.h.get_by_label("Find in logs").click();
+    w.settle();
+    w.write("nothing like this");
+    assert!(w.has("Nothing matches") && w.has("Try a different filter."));
+    w.press(Modifiers::COMMAND, Key::A);
+    w.write("TAKE-1");
+    assert!(w.shows("Indexing started for 5 clips.") && !w.shows(row));
+
+    w.click("Clear");
+    assert!(w.has("Clear all logs?") && w.has("This removes the log history. Your clips and index stay as they are."));
+    w.save("logs-clear");
+    w.click("Cancel");
+    assert!(w.shows("Indexing started for 5 clips."));
+    w.click("Clear");
+    w.click("Clear logs");
+    assert!(w.has("No logs yet"));
+    assert_eq!(w.fake.0.borrow().count("clearLogs"), 1);
+}
+
+#[test]
+fn older_logs_and_raw_output() {
+    let mut library = Library::filled();
+    library.logs = (1..=300).rev().map(|i| log(i, "info", "engine", &format!("Line {i}"), json!({}))).collect();
+    let mut w = Window::new(library);
+    w.click("Logs");
+    assert!(w.app().model.more_logs);
+    w.app().model.diagnostic = "Traceback: an invented line".into();
+    w.h.hover_at([700.0, 600.0].into());
+    w.h.event(Event::MouseWheel { unit: eframe::egui::MouseWheelUnit::Point, delta: vec2(0.0, -20000.0), phase: eframe::egui::TouchPhase::Move, source: eframe::egui::MouseWheelSource::Trackpad, modifiers: Modifiers::NONE });
+    w.settle();
+    w.settle();
+    w.click("Raw engine output");
+    w.settle();
+    assert!(w.shows("an invented line"));
+    w.click("Show older");
+    assert_eq!(w.fake.0.borrow().last("listLogs")["before"], 1);
+}
+
+#[test]
+fn settings_change_the_app() {
+    let mut w = Window::new(Library::filled());
+    w.click("Settings");
+    for name in ["Appearance", "Library", "Local intelligence", "Clips folder", "/clips", "0 selected", "Invented vision, Ready, example/vision", "Models are not loaded"] { assert!(w.has(name), "{name} is missing") }
+    assert!(!w.has("Finish setup"));
+    w.h.check_accessibility();
+    w.save("settings");
+    w.click("Coral accent");
+    assert_eq!(w.app().model.settings.accent.name(), "Coral");
+    w.click("Load models");
+    assert!(w.has("3 required models loaded") && w.has("Required models are loaded."));
+    assert!(w.h.get_by_label("Load models").accesskit_node().is_disabled());
+    w.click("Unload models");
+    assert!(w.has("Models are not loaded"));
+    w.click("Choose game apps…");
+    w.click("Choose folder…");
+    assert_eq!(w.picker.asked.borrow().len(), 2);
+}
+
+#[test]
+fn the_first_run_leads_through_setup() {
+    let mut library = Library { settings: json!({"clipsFolder": "", "gameBundleIDs": []}), clips: vec![], ..Library::filled() };
+    for m in library.models.as_array_mut().unwrap() { m["state"] = "missing".into() }
+    let mut w = Window::new(library);
+    assert_eq!(w.app().model.destination, Destination::Settings, "it opens where the work is");
+    for name in ["Finish setup", "Choose a clips folder", "Download the required local models", "Not selected", "Invented vision, Required, example/vision"] { assert!(w.has(name), "{name} is missing") }
+    assert!(w.h.get_by_label("Index a test clip…").accesskit_node().is_disabled());
+    w.h.check_accessibility();
+    w.save("first-run");
+
+    w.picker.paths.borrow_mut().push("/clips".into());
+    w.h.get_all_by_label("Choose folder…").next().unwrap().click();
+    w.settle();
+    assert!(w.has("Clips folder selected"));
+    w.fake.0.borrow_mut().held.push("downloadModels".into());
+    w.click("Download required models");
+    assert!(w.has("Downloading…"));
+    w.event("modelDownloadProgress", json!({"phase": "downloading", "displayName": "Invented vision", "modelIndex": 1, "modelCount": 3}));
+    assert!(w.has("Downloading Invented vision (1 of 3)…"));
+    w.save("downloading");
+    for m in w.fake.0.borrow_mut().models.as_array_mut().unwrap() { m["state"] = "ready".into() }
+    w.fake.0.borrow_mut().release("downloadModels");
+    w.settle();
+    assert!(!w.has("Finish setup"));
+}
+
+#[test]
+fn clips_can_be_dropped_on_the_window() {
+    use eframe::egui::HoveredFile;
+    let hover = |w: &mut Window, names: &[&str]| {
+        w.h.input_mut().hovered_files = names.iter().map(|n| HoveredFile { path: Some(n.into()), ..Default::default() }).collect();
+        w.h.run_steps(20);
+    };
+    let mut w = Window::new(Library::filled());
+    hover(&mut w, &["/new/a.MP4", "/new/b.mkv", "/new/notes.txt"]);
+    assert!(w.has("Drop to scan 2 clips. The files stay where they are."));
+    w.save("drop");
+    hover(&mut w, &["/new/notes.txt"]);
+    assert!(w.shows("No clips in this selection"));
+    hover(&mut w, &[]);
+    assert!(!w.shows("No clips in this selection"));
+    w.app().model.set_game_running(true);
+    hover(&mut w, &["/new/a.mp4"]);
+    assert!(w.shows("Paused while a game runs. Drop"));
+}
+
+#[test]
+fn the_new_pages_render_in_light_and_at_the_smallest_size() {
+    let light = Theme { dark: false, ..DARK };
+    for (name, theme, size) in [("light", light, vec2(1280.0, 930.0)), ("small", Theme { contrast: true, ..DARK }, vec2(980.0, 640.0))] {
+        let mut w = Window::with(Library::scanned(), theme, 2.0, size);
+        w.click("Activity");
+        w.click("Beacon lit 2, Did not finish");
+        w.save(&format!("activity-open-{name}"));
+        w.app().model.go(Destination::Logs);
+        w.settle();
+        w.save(&format!("logs-{name}"));
+        w.app().model.go(Destination::Settings);
+        w.settle();
+        w.save(&format!("settings-{name}"));
+    }
 }

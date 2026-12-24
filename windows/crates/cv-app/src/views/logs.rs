@@ -112,11 +112,11 @@ fn filters(ui: &mut Ui, model: &Model, state: &mut State, area: Rect) {
     };
     for (title, level) in [("All", None), ("Errors", Some("error")), ("Warnings", Some("warning")), ("Info", Some("info"))] {
         let count = level.map(|l| model.log_counts.get(l).copied().unwrap_or(0));
-        if place(ui, Pill { title, count, selected: state.level == level, menu: false }).clicked() { state.level = level }
+        if place(ui, Pill { title, count, unit: ("entry", "entries"), selected: state.level == level, menu: false }).clicked() { state.level = level }
     }
     let names: BTreeMap<&str, &str> = model.logs.iter().map(|l| (l.source_name(), l.source.as_str())).collect();
     let chosen = state.source.as_ref().and_then(|s| names.iter().find(|n| n.1 == s)).map(|n| *n.0);
-    let r = place(ui, Pill { title: chosen.unwrap_or("From anywhere"), count: None, selected: state.source.is_some(), menu: true });
+    let r = place(ui, Pill { title: chosen.unwrap_or("From anywhere"), count: None, unit: ("entry", "entries"), selected: state.source.is_some(), menu: true });
     menu(&r, "Where a log came from", |ui| {
         if MenuItem::new("Everything").show(ui).clicked() { state.source = None }
         for (name, source) in &names { if MenuItem::new(name).show(ui).clicked() { state.source = Some((*source).to_owned()) } }
