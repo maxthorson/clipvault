@@ -78,6 +78,27 @@ can remove them. The packaged configuration omits those optional dependencies.
 | Retrieval | `storage.py` owns SQLite schema 5 including optional highlights, folders, run timings and logs. `search.py` and `filters.py` combine text, vectors, structured filters and timed matches. `details.py` groups properties for display. |
 | Organizing | `organize.py` holds the rules for automatic folders. `activity.py` records stage timings, explains failures and builds the activity view. `logbook.py` writes the log. |
 
+### Keep the window answering
+
+The spinning cursor means the main thread is waiting. These rules keep it free:
+
+- `BackendClient` reads, parses and builds records on its own queue. Pass `decode` for
+  any reply longer than a few rows. The main thread only assigns the result.
+- `AppModel` uses `@Observable`, so a view redraws only for what it reads. Assign through
+  `update(_:to:)` when a value often stays the same, and keep text that changes every
+  second in a small view of its own.
+- Engine events come in bursts for hours. Send refreshes they cause through a
+  `Coalescer`, which always runs once more at the end. Refresh at once for a press.
+- Reach clip files through `DriveAccess`, because a sleeping drive can take seconds to
+  answer. Load pictures through `ThumbnailStore`.
+- Work out what a card or page shows once, in `ClipRecord.init` or `LibraryDigest`.
+- In the engine, a slow request goes in `SLOW_METHODS`, or in `MODEL_METHODS` if it uses
+  the models. Any other method holds up every request behind it.
+
+If it still happens, run `sample Clipvault 10 -file ~/Desktop/clipvault-sample.txt` in
+Terminal while the cursor spins. The top of `com.apple.main-thread` names the cause. The
+file contains local paths, so keep it out of the repository.
+
 ## Folders, activity and logs
 
 - Favorites is a built-in folder. A favorite belongs to the clip, so it survives
