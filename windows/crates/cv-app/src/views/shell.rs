@@ -22,6 +22,8 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, pages: &mut Pages) {
     let t = Theme::of(ui.ctx());
     let all = ui.ctx().content_rect();
     ui.set_clip_rect(all);
+    if cx.model.selected_clip.is_none() { pages.clip.leave(ui.ctx()) }
+    if pages.clip.is_full_screen() { return super::clip::full_screen(ui, cx, &mut pages.clip, all) }
     ui.painter().rect_filled(all, 0.0, t.page());
 
     let full = cx.model.settings.sidebar_width;

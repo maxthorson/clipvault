@@ -77,6 +77,11 @@ export CLIPVAULT_PARITY_FRAMES=<folder of clips' frames>     # optional
 cargo test --release -p parity --test cv-rules -- --nocapture
 ```
 
+`cv-app` and `cv-player` need FFmpeg's libraries: set `FFMPEG_DIR` to a folder with `include` and
+`lib` from FFmpeg 9.0. Their tests also make small clips, so they need `ffmpeg` on `PATH`. On Linux
+add `$FFMPEG_DIR/lib` to `LD_LIBRARY_PATH`. The tests use no speaker and no engine. The pictures they save
+are in `target/tmp`.
+
 `cv-engine` is also compared as a running program. This starts both engines with the fake models,
 asks them the same 110 questions and compares the answers, events, database rows and files:
 

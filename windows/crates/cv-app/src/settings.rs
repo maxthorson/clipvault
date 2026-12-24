@@ -15,13 +15,15 @@ pub struct Settings {
     pub show_moments: bool,
     pub sidebar_width: f32,
     pub sidebar_open: bool,
+    /// From 0 to 1.
+    pub player_volume: f32,
     path: Option<PathBuf>,
 }
 
 impl Default for Settings {
     /// Kept in memory only.
     fn default() -> Self {
-        Self { accent: Accent::Mint, show_games: true, show_moments: true, sidebar_width: SIDEBAR[1], sidebar_open: true, path: None }
+        Self { accent: Accent::Mint, show_games: true, show_moments: true, sidebar_width: SIDEBAR[1], sidebar_open: true, player_volume: 1.0, path: None }
     }
 }
 
@@ -48,6 +50,7 @@ impl Settings {
             show_moments: saved["showMomentFolders"].as_bool().unwrap_or(true),
             sidebar_width: saved["sidebarWidth"].as_f64().map_or(d.sidebar_width, |w| (w as f32).clamp(SIDEBAR[0], SIDEBAR[2])),
             sidebar_open: saved["sidebarOpen"].as_bool().unwrap_or(true),
+            player_volume: saved["playerVolume"].as_f64().map_or(d.player_volume, |v| (v as f32).clamp(0.0, 1.0)),
             path: Some(path),
         }
     }
@@ -57,7 +60,7 @@ impl Settings {
         let Some(path) = &self.path else { return };
         let value = json!({
             "vaultAccent": self.accent.id(), "showGameFolders": self.show_games, "showMomentFolders": self.show_moments,
-            "sidebarWidth": self.sidebar_width, "sidebarOpen": self.sidebar_open,
+            "sidebarWidth": self.sidebar_width, "sidebarOpen": self.sidebar_open, "playerVolume": self.player_volume,
         });
         let next = path.with_extension("json.new");
         let _ = path.parent().map(std::fs::create_dir_all);
@@ -75,7 +78,7 @@ mod tests {
         let path = folder.join("app-settings.json");
         let mut s = Settings::load_from(path.clone());
         assert_eq!(s.accent, Accent::Mint);
-        (s.accent, s.show_games, s.sidebar_width) = (Accent::Coral, false, 240.0);
+        (s.accent, s.show_games, s.sidebar_width, s.player_volume) = (Accent::Coral, false, 240.0, 0.25);
         s.save();
         assert_eq!(Settings::load_from(path.clone()), s);
         std::fs::write(&path, "{\"sidebarWidth\": 9000, \"vaultAccent\": 4").unwrap();

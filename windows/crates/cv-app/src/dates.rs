@@ -27,6 +27,9 @@ pub fn logged(at: DateTime, now: DateTime) -> String {
 /// `Dec 22, 2026 at 9:30 PM`
 pub fn day_and_time(at: DateTime) -> String { format!("{} at {}", short_day(at), time_of_day(at)) }
 
+/// `December 22, 2026 at 9:30 PM`, Apple's long date with a short time.
+pub fn long_day_and_time(at: DateTime) -> String { format!("{} at {}", at.strftime("%B %-d, %Y"), time_of_day(at)) }
+
 const UNITS: [(i64, &str, &str); 6] = [
     (31_536_000, "y", "year"), (2_592_000, "mo", "month"), (604_800, "w", "week"),
     (86_400, "d", "day"), (3_600, "h", "hour"), (60, "m", "minute"),

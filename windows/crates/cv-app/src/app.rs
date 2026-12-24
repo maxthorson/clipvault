@@ -66,6 +66,7 @@ impl App {
         let ctx = cc.egui_ctx.clone();
         self.comfort = Comfort::read();
         self.games = Some(GameWatch::start(move || ctx.request_repaint()));
+        self.pages.clip.format = cc.wgpu_render_state.as_ref().map(|s| s.target_format);
         #[cfg(windows)]
         { self.tray = crate::tray::Tray::new(&cc.egui_ctx); }
         self
