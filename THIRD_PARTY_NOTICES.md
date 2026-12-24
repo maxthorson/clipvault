@@ -25,6 +25,12 @@ Other sizes of Qwen2.5-VL use different licenses. Check again before switching m
   with [`tools/build_ffmpeg_macos.sh`](tools/build_ffmpeg_macos.sh).
 - **Tesseract OCR** (Apache-2.0) is installed separately by the user and is not bundled.
 
+## Fonts in the Windows app
+
+- **Mona Sans** (copyright 2022 The Mona Sans Project Authors) is under the SIL
+  Open Font License 1.1. The font is unchanged. Its license is next to it, in
+  [`windows/crates/cv-app/assets/OFL.txt`](windows/crates/cv-app/assets/OFL.txt).
+
 ## Python libraries
 
 The engine uses MLX, mlx-vlm, mlx-whisper and mlx-embedding-models (MIT),

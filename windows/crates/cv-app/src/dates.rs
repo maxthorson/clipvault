@@ -19,6 +19,14 @@ pub fn month(at: DateTime) -> String { at.strftime("%B %Y").to_string() }
 /// A moment in time on this PC's clock.
 pub fn local(at: Timestamp) -> DateTime { TimeZone::system().to_datetime(at) }
 
+/// When something was logged: `8:48:59 AM` today, and `Dec 22, 2026 at 9:30 PM`
+/// on any other day.
+pub fn logged(at: DateTime, now: DateTime) -> String {
+    if at.date() == now.date() { at.strftime("%-I:%M:%S\u{202F}%p").to_string() } else { day_and_time(at) }
+}
+/// `Dec 22, 2026 at 9:30 PM`
+pub fn day_and_time(at: DateTime) -> String { format!("{} at {}", short_day(at), time_of_day(at)) }
+
 const UNITS: [(i64, &str, &str); 6] = [
     (31_536_000, "y", "year"), (2_592_000, "mo", "month"), (604_800, "w", "week"),
     (86_400, "d", "day"), (3_600, "h", "hour"), (60, "m", "minute"),
@@ -103,6 +111,8 @@ mod tests {
         assert_eq!(time_of_day(at), "8:07\u{202F}PM");
         assert_eq!(short_day(at), "Jan 10, 2026");
         assert_eq!(month(at), "January 2026");
+        assert_eq!(logged(at, at), "8:07:06\u{202F}PM");
+        assert_eq!(logged(at, recorded("2026-01-11T00:00:00").unwrap()), "Jan 10, 2026 at 8:07\u{202F}PM");
         assert!(recorded("2026-01-10").is_none() && recorded("").is_none());
         assert_eq!(spoken(72.4), "1m 12s");
         assert_eq!(spoken(0.3), "under 1s");

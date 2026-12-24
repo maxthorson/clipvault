@@ -14,7 +14,7 @@ pub mod shell;
 pub mod sidebar;
 
 use crate::{ink, model::Model, theme::{self, Theme}, thumbs::Thumbs};
-use eframe::egui::{self, Frame, Margin, ScrollArea, Ui};
+use eframe::egui::{self, Frame, Margin, Pos2, Rect, ScrollArea, Ui, vec2};
 use jiff::Timestamp;
 
 pub struct Cx<'a> { pub model: &'a mut Model, pub thumbs: &'a mut Thumbs, pub now: Timestamp }
@@ -39,3 +39,28 @@ pub fn stacked_page(ui: &mut Ui, name: &str, content: impl FnOnce(&mut Ui)) {
 
 /// A quiet paragraph, the way pages explain themselves.
 pub fn note(ui: &mut Ui, text: &str) { ink::label(ui, text, theme::CALLOUT, Theme::of(ui.ctx()).secondary()); }
+
+/// A scrolling page whose view places everything itself. `content` gets the top
+/// left corner of the page's text, its width and the part that is on screen,
+/// and returns how far down it went. Pages open at the top.
+#[derive(Default)]
+pub struct Scroll { opened: bool, bar: bool }
+
+impl Scroll {
+    /// True only on the first frame, SwiftUI's `onAppear`.
+    pub fn opening(&self) -> bool { !self.opened }
+
+    pub fn show(&mut self, ui: &mut Ui, name: &str, content: impl FnOnce(&mut Ui, Pos2, f32, Rect) -> f32) {
+        let mut area = ScrollArea::vertical().id_salt(name).auto_shrink(false);
+        if !std::mem::replace(&mut self.opened, true) { area = area.vertical_scroll_offset(0.0) }
+        let bar = self.bar;
+        let out = area.show_viewport(ui, |ui, view| {
+            let page = ui.max_rect();
+            let width = page.width() - 2.0 * EDGE - if bar { SCROLL_BAR } else { 0.0 };
+            let bottom = content(ui, page.min + vec2(EDGE, 0.0), width, view);
+            ui.set_min_size(vec2(page.width(), bottom + EDGE));
+        });
+        self.bar = out.content_size.y > out.inner_rect.height() + 0.5;
+        if self.bar != bar { ui.ctx().request_repaint() }
+    }
+}
