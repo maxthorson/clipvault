@@ -87,7 +87,7 @@ pub(crate) fn first<T>(
 /// `dict(row)`. A stored vector is left out.
 pub(crate) fn object(row: &Row) -> rusqlite::Result<Object> {
     let mut found = Object::new();
-    for (index, name) in row.as_ref().column_names().into_iter().enumerate() {
+    for (index, name) in row.as_ref().column_names().enumerate() {
         let value = match row.get_ref(index)? {
             ValueRef::Null => Json::Null,
             ValueRef::Integer(number) => number.into(),

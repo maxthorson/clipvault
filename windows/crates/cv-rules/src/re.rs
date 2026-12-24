@@ -6,7 +6,7 @@
 use cv_core::pytext::{NOT_WORD, WORD};
 use fancy_regex::{Regex, RegexBuilder};
 
-type Captures<'t> = fancy_regex::Captures<'t, str>;
+pub type Captures<'t> = fancy_regex::Captures<'t, str>;
 
 pub struct Pattern(Regex);
 
@@ -27,6 +27,11 @@ impl Pattern {
     /// `re.sub`
     pub fn replace(&self, text: &str, with: &str) -> String {
         self.0.replace_all(text, fancy_regex::NoExpand(with)).into_owned()
+    }
+
+    /// `re.sub` with a function
+    pub fn replace_with(&self, text: &str, with: impl Fn(&Captures<'_>) -> String) -> String {
+        self.0.replace_all(text, |found: &Captures<'_>| with(found)).into_owned()
     }
 }
 
