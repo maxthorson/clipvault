@@ -87,7 +87,7 @@ def test_earlier_model_answer_is_reused_unless_the_layout_now_votes(monkeypatch)
     before = {"game": "Overwatch", "source": "vision", "layout": ""}
     assert identify(monkeypatch, previous=before) == ("Overwatch", "vision", 0)
     assert identify(monkeypatch, layout="Valorant", previous=before) == ("Valorant", "layout", 0)
-    assert identify(monkeypatch, previous={"game": "Unknown", "source": "unresolved"}) == ("Unknown", "unresolved", 0)
+    assert identify(monkeypatch, previous={"game": "Unknown", "source": "unresolved"}) == ("Unknown", "unresolved", 3)
 
 
 def clip(folder, count=15, hud=(), level=90, seed=0):

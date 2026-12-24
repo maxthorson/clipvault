@@ -155,6 +155,25 @@ class FFmpegMedia:
         return total, [max(0.0, number(row, "start_time") - began) + number(row, "duration")
                        if number(row, "duration") else total for row in tracks]
 
+    def extract_stills(self, path: Path, output_dir: Path, times: list[float], width: int = 1920) -> list[Path]:
+        """Single large frames. Seeking to a few is much faster than decoding the whole clip."""
+        output_dir.mkdir(parents=True, exist_ok=True)
+        options, color = self._reading(path)
+        stills = []
+        for index, at in enumerate(times):
+            output = output_dir / f"still-{index:02d}.jpg"
+            seek, source = ["-ss", f"{at:.3f}"], ["-i", str(path)]
+            picture = ["-frames:v", "1", "-q:v", "2", "-vf", f"scale={width}:-2{color}",
+                       str(output), "-y", "-loglevel", "error"]
+            try:
+                self._run_picture(options, [*seek, *source, *picture], timeout=180)
+            except MediaError:
+                # TS files have no index to jump with, so read up to that point instead.
+                self._run_picture(options, [*source, *seek, *picture], timeout=self._patience(path))
+            if output.exists():  # A time after the last frame gives no picture.
+                stills.append(output)
+        return stills
+
     def extract_audio(self, path: Path, output_dir: Path, stream_count: int) -> list[Path]:
         """Write each track as the speech model reads it, on the clip's own timeline.
 

@@ -161,6 +161,8 @@ can remove them. The packaged configuration omits those optional dependencies.
   it requires local frames with checked games. The repository ships usable weights.
   After a `games.VERSION` bump, list a version in `COMPATIBLE` only if its agreed
   results still stand. Cached vision survives unless the game name changes.
+  A bump also gives each finished clip with an unknown game one more look at the
+  next scan.
   Changing evidence rules or reference data requires reviewing checkpoint
   versions and testing reimport of an older clip.
 
