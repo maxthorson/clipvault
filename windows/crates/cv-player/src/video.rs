@@ -56,6 +56,7 @@ fn open(path: &Path, shared: Arc<Shared>, help: Help) -> Res<Reader> {
     let duration = if input.duration() > 0.0 { input.duration() } else { own };
     let (base, start) = (s.time_base, input.start());
     *lock(&shared.opened) = Some(Info { duration, tracks, size, codec: decoder.name.replace("libdav1d", "av1") });
+    shared.ring();
     shared.wake();
     Ok(Reader {
         shared, input, stream, base, start, turns, decoder, step, packet: Packet::new(), frame: Frame::new(), before: Frame::new(),

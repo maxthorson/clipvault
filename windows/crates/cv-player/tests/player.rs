@@ -324,6 +324,7 @@ fn a_hidden_window_catches_up() {
     w.until("moving", |w| w.p.time() > 0.1);
     std::thread::sleep(Duration::from_secs(3));
     let back = Instant::now();
+    w.frame();
     w.until("the picture catches up", |w| (w.number() - (w.p.time() * FPS) as i64).abs() < 6);
     println!("caught up in {:?}", back.elapsed());
     assert!(w.p.is_playing() && w.p.time() > 3.0);
