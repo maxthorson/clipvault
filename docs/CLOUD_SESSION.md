@@ -1,6 +1,6 @@
 # Where work stands
 
-Checkpoint: December 23, 2026, evening. Update this page when a job finishes or a
+Checkpoint: December 24, 2026. Update this page when a job finishes or a
 decision changes. It is written so that a new session, in the cloud or on another
 computer, can continue without the earlier chat.
 
@@ -8,8 +8,8 @@ computer, can continue without the earlier chat.
 
 | Branch | Holds | State |
 | --- | --- | --- |
-| `main` | The redesigned Mac app and the Python engine | Current app. 522 Python tests passed. Vision model is still Qwen2.5-VL 7B |
-| `work/qwen35` | The switch to Qwen3.5-9B on the Mac | Code, tests and docs written. 536 Python tests pass. **Not checked enough to merge** (job 1) |
+| `main` | The redesigned Mac app and the Python engine | Current app, with Qwen3.5-9B as the vision model. 541 Python and 40 Swift tests passed on the Mac |
+| `work/qwen35` | The switch to Qwen3.5-9B on the Mac | Checked, corrected and merged into `main` (job 1). Nothing left to do on it |
 | `windows-rust` | The Windows app and engine in Rust, in `windows/` | Unfinished (job 2). The owner wants it to stay a separate branch |
 | `windows-prototype` | The old Tk prototype | Leave alone |
 
@@ -24,25 +24,35 @@ computer, can continue without the earlier chat.
 - Keep `README.md` as it is. It still names Qwen2.5-VL and only lists MP4, MOV and M4V. Tell the owner, don't edit.
 - Only mute per track and one master volume. No speed or frame-step control, because the Mac app has none.
 
-## Job 1: finish the Qwen3.5-9B switch (needs the Mac)
+## Job 1: the Qwen3.5-9B switch (indexing still needs the Mac)
 
 A benchmark on the owner's clips favored Qwen3.5-9B over Qwen2.5-VL 7B: announcements read 77 against 52 of 97,
 games from pictures alone 85 against 43 of 143, own kills found 13 against 4 with 6 false for both. It is slower
 (10.4 against 8.0 seconds per group of frames) and invents on-screen text more often (18 against 11 of 82).
 So the branch makes an event need a trace from the on-screen reader (`hud._traced`).
 
-Seen so far: the model runs in the packaged app's Python, thinking is off, and unloading frees its memory. Nine
-clips finished in a scratch library. Clips analyzed fully took about 2 minutes each and peaked near 7.4 GB.
-Someone with only the old model gets a notice and a download button, and search still works.
+The switch is on `main`. Someone with only the old model gets a notice and a download button, and search still works.
 
-Still to do:
+Checked on December 24 with the real models, in scratch libraries on the Mac:
 
-1. Compare at least 24 clips across all games with the old results, looking at the frames where they differ.
-2. Have someone who didn't write it try to break it: no model, bad JSON, an answer cut short, interruption and
-   resume, ten clips in a row for memory growth, an old library opened and searched.
-3. Merge to `main`, run the Python and Swift suites, rebuild with `bash tools/build_presentation.sh --context`.
-4. Put the model into the library's model cache. It is already on the Mac in `build/model-tests/Qwen3.5-9B-MLX-4bit`.
-5. Restart indexing (below).
+- **36 clips from 20 games against the old results, no holdouts: 33 the same.** The frames of the other three showed
+  two real events the old model missed (a Fortnite knockdown, a Forza drift) and one false place, "Packing Box",
+  which is an object with a "Wake up" prompt. `places.PANEL` now covers such prompts. Replaying the stored text of
+  both sets with the new rule changed only that clip.
+- **Memory: 31 clips in a row, no growth.** 6.09 GB in use, 7.4 GB at most, close to nothing after unloading. A clip
+  usually takes 90 to 110 seconds.
+- **Answers cut off or invalid: 143 of 714, against 2,619 of 5,736 before.** It still invents text and places, and
+  copied the words "EXACT TEXT" from the instructions 11 times. The trace rule kept these out of the events.
+- **Attempts to break it, with fake models:** no model, bad JSON, a cut-off answer, a stop in the middle, and a
+  library made by the older version. This led to three fixes: search keeps working while the video model is
+  missing, a cut-off answer keeps its outer part, and a notice printed inside a longer line counts as seen.
+
+Six more Valorant clips, compared by hand with their kill feeds, show misses that both models share. They come from
+the on-screen readers, not from the vision model:
+
+- Three of the six lost kills: 1 of 5, 3 of 5 and 3 of 4. The worst were a Korean HUD and a pistol round.
+- The Korean ace banner is not recognized. The old model also took that clip for Overwatch.
+- Agent names, "pistol", "spike planted" and "defuse" found none of these clips, although a spike was planted.
 
 ### Indexing the owner's library (Mac only)
 
@@ -50,8 +60,8 @@ Still to do:
   its integrity check. Backups are in `build/Highlights/Backups/`.
 - `build/Highlights/reindex.py <library> <backup.sqlite3> full` runs it. The LEXAR drive must be connected.
   Use `CLIPVAULT_DATA_DIR=<library>`, `HF_HUB_OFFLINE=1` and `caffeinate -i`, and leave fake providers off.
-- **Fix first:** its `current()` skips a clip when the HUD version matches. It must also check the vision model, or
-  the clips already done with the old model are skipped. Back up the library before starting.
+- Its `current()` now also checks the vision model, so clips done with the old model are not skipped. The script is
+  not in git. The version before this change is `Backups/reindex-before-qwen35.py`. Back up the library before starting.
 - Afterwards, run the clips left in `probing`, `analyzing_vision` or `failed_retryable` separately.
 - Never run two engines on one library.
 
@@ -74,7 +84,8 @@ The whole workspace builds for Windows. **Nothing has ever run on Windows.**
 
 Order that makes sense: fix the 39 cases, finish `cv-library`, build the clip page on `cv-player`, write
 `cv-engine`, connect the app to it, review every screen against the Swift source, then make the installer.
-When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
+Job 1 is on `main`, so port its changes to `hud.py`, `places.py`, `pipeline.py`, `server.py`, `model_downloads.py`
+and the answer parsing in `providers/mlx.py` too.
 
 Test commands are in `windows/README.md`. `cv-player` also needs FFmpeg:
 
