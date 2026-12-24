@@ -133,8 +133,8 @@ impl Icon {
                 for (a, b) in [(-1.0, -1.0), (-1.0, 1.0)] { p.line_segment([at(2.3 * a, 2.3 * b), at(-2.3 * a, -2.3 * b)], cut); }
             }
             Icon::PlayBox => {
-                p.rect_stroke(rect(-7.0, -5.4, 14.0, 10.8), 1.8 * u, Stroke::new(1.1 * u, color), StrokeKind::Inside);
-                Glyph(ph::PLAY, FILL).paint(p, center, size * 0.4, color);
+                p.rect_stroke(rect(-8.6, -6.6, 17.2, 13.2), 1.8 * u, Stroke::new(1.1 * u, color), StrokeKind::Inside);
+                Glyph(ph::PLAY, FILL).paint(p, center, size * 0.5, color);
             }
             Icon::Target => {
                 for r in [7.0, 4.3] { p.circle_stroke(center, r * u, stroke); }
