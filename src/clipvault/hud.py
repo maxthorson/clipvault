@@ -123,6 +123,8 @@ def _observe(frame, game, read=ocr.read, panel=False):
         lines.extend(read(image.crop((20, 15, 560, 135)), 7))
         killer = player_events.rivals_killer(image, read)
         signals["feed"] = player_events.rivals_feed(image)
+    if games.key(game).startswith("counter strike"):
+        signals.update(player_events.counter_strike(image))
     if killer is not None:
         # Fixed player panels. The name is optional, the death is not.
         lines.append("killed by")
@@ -392,8 +394,10 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
         events = player_events.rivals_kills(samples)
     elif game == "fortnite":
         events, down = player_events.fortnite_kills(samples), player_events.fortnite_deaths(samples)
-    else:
-        events = notices.kills(samples, game, normalize)
+    elif games.key(game).startswith("counter strike"):
+        events = player_events.counter_strike_events(samples)
+    if not game.startswith(notices.READ):
+        events += notices.kills(samples, game, normalize)
     names, races, targets = Counter(), Counter(), Counter()
     if callouts is None:
         callouts = Counter(s.get("callout", "") for s in samples)

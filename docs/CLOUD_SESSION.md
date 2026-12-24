@@ -9,7 +9,7 @@ computer, can continue without the earlier chat.
 | Branch | Holds | State |
 | --- | --- | --- |
 | `main` | The redesigned Mac app and the Python engine | Current app, with Qwen3.5-9B as the vision model. 541 Python and 40 Swift tests passed on the Mac |
-| `main-i45f8c` | Fixes for the spinning cursor, unidentified games and missing transcripts | Tested on Linux only. **Check on the Mac before merging** (job 3) |
+| `main-i45f8c` | Fixes for the spinning cursor, unidentified games, missing transcripts, missing pictures and missed kills. The rules no longer lean on the first library | Tested on Linux only. **Check on the Mac before merging** (job 3) |
 | `work/qwen35` | The switch to Qwen3.5-9B on the Mac | Checked, corrected and merged into `main` (job 1). Nothing left to do on it |
 | `windows-rust` | The Windows app and engine in Rust, in `windows/` | Unfinished (job 2). The owner wants it to stay a separate branch |
 | `windows-prototype` | The old Tk prototype | Leave alone |
@@ -53,6 +53,8 @@ the on-screen readers, not from the vision model:
 
 - Three of the six lost kills: 1 of 5, 3 of 5 and 3 of 4. The worst were a Korean HUD and a pistol round.
 - The Korean ace banner is not recognized. The old model also took that clip for Overwatch.
+- Since then (`main-i45f8c`) rows are found at any height and size, which drawn frames confirm. Whether that
+  explains these three clips is not known. **Run them again on the Mac**, then `tools/score_events.py`.
 - Agent names, "pistol", "spike planted" and "defuse" found none of these clips, although a spike was planted.
 
 ### Indexing the owner's library (Mac only)

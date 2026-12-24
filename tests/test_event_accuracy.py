@@ -554,3 +554,45 @@ def test_the_white_overwatch_notice_dates_a_death_before_the_kill_cam():
 def test_a_short_round_separates_two_buy_phases():
     rows = ["", *["BUY PHASE"] * 30, *[""] * 24, *["BUY PHASE"] * 4]
     assert [t for _, t, _ in found("Valorant", *rows)] == [.5, 27.5]
+
+
+def counter_strike_feed(*rows, ground=(70, 80, 90)):
+    """Kill feed rows as (kind, left edge), from the top right corner down."""
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1920, 1080), ground)
+    draw = ImageDraw.Draw(image)
+    for i, (kind, left) in enumerate(rows):
+        top = 75 + 34*i
+        fill = (90, 25, 25) if kind == "death" else tuple(round(c*.3) for c in ground)
+        draw.rectangle((left, top, 1910, top+30), fill=fill)
+        if kind == "kill":
+            draw.rectangle((left, top, 1910, top+30), outline=(225, 0, 0), width=2)
+        for x in (left+12, left+130, left+220):
+            draw.rectangle((x, top+9, x+50, top+20), fill=(200, 200, 210))
+    return image
+
+
+@pytest.mark.parametrize("ground", [(70, 80, 90), (196, 170, 128), (150, 190, 225), (150, 80, 65)])
+def test_only_the_players_own_counter_strike_rows_are_read(ground):
+    image = counter_strike_feed(("plain", 1500), ("kill", 1560), ("kill", 1480), ("plain", 1650), ground=ground)
+    rows = player_events.counter_strike(image)
+    assert [round((left+1100)/10) for left in rows["feed"]] == [156, 148] and rows["fallen"] == []
+    small = image.resize((1280, 720), 1).resize((1920, 1080))
+    assert len(player_events.counter_strike(small)["feed"]) == 2
+
+
+def test_a_counter_strike_death_is_a_dark_red_row():
+    rows = player_events.counter_strike(counter_strike_feed(("plain", 1500), ("death", 1600)))
+    assert rows["feed"] == [] and len(rows["fallen"]) == 1
+    assert player_events.counter_strike(counter_strike_feed()) == {"feed": [], "fallen": []}
+
+
+def test_counter_strike_counts_no_kill_of_a_watched_teammate():
+    first, second, death = {"feed": [460]}, {"feed": [460, 380]}, {"fallen": [500]}
+    def events(*rows):
+        return [(e["type"], e["start"]) for e in hud.analyze(capture(*rows), "Counter-Strike 2")["events"]
+                if e["scope"] == "player"]
+    assert events({}, first, first, second, second) == [("kill", .5), ("kill", 1.5)]
+    assert events(first, first, first) == []
+    assert events({}, death, death, death, first, first) == [("death", .5)]
+    assert events({}, death, death, death, "BUY PHASE", "BUY PHASE", first, first) == [("death", .5), ("kill", 3)]

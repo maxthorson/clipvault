@@ -735,6 +735,97 @@ def overwatch_killer(image, read):
     return panel_name(image, (180, 30, 700, 80), read)
 
 
+def _long_lines(mask):
+    """Rows of a mask with a nearly unbroken run, as {y: (left, right)}."""
+    import numpy as np
+    lines = {}
+    for y in np.flatnonzero(mask.sum(axis=1) >= 100):
+        x = np.flatnonzero(mask[y])
+        run = max(np.split(x, np.flatnonzero(np.diff(x) > 8) + 1), key=lambda part: part[-1]-part[0])
+        if run[-1]-run[0] >= 120 and len(run) > .8*(run[-1]-run[0]+1):
+            lines[int(y)] = int(run[0]), int(run[-1])
+    return lines
+
+
+def _frames(red):
+    """Thin red frames, as (left, right, top, bottom), at any place and size.
+
+    A line only has to be redder than the row inside it and the gap outside it.
+    Compression washes thin colored lines out, and the scenery can be red as well.
+    It also closes the gap between two frames, so strong red outside is fine.
+    """
+    import numpy as np
+    near = np.pad(red, ((5, 5), (0, 0)), constant_values=255)
+    upper = _long_lines((red > 35) & (red - near[10:] > 25) & ((red - near[2:-8] > 8) | (near[2:-8] > 95)))
+    lower = _long_lines((red > 35) & (red - near[:-10] > 25) & ((red - near[8:-2] > 8) | (near[8:-2] > 95)))
+    found, below = [], -1
+    for top, (left, right) in upper.items():
+        if top <= below:
+            continue
+        for bottom, (other, end) in lower.items():
+            if not 16 <= bottom-top <= 38 or abs(other-left) > 8 or abs(end-right) > 8:
+                continue
+            sides = [(red[top:bottom, max(x-4, 0):x+5] > 35).any(axis=1).mean() for x in (left, right)]
+            if min(sides) > .8 and (red[top+4:bottom-3, left+6:right-5] > 35).mean() < .3:
+                found.append((left, right, top, bottom))
+                below = bottom+1
+                break
+    return found
+
+
+def counter_strike(image):
+    """The player's own rows in the kill feed, as the left edge of each.
+
+    A kill is a dark row in a red frame. The player's death is a row filled with
+    dark red. Rows end at the right edge of the screen, so the left edge depends
+    on the two names and tells rows apart.
+    """
+    import numpy as np
+    a = np.asarray(image.crop((1100, 40, 1920, 340)), dtype=np.int16)
+    r, g, b = a.transpose(2, 0, 1)
+    kills = [left for left, right, top, bottom in _frames(r - np.maximum(g, b))
+             if right > 700 and np.median(a[top+4:bottom-3, left+6:right-5].max(axis=2)) < 130]
+    # The fill is even and dark, and stops at once above and below the row.
+    fill = (r-g > 30) & (r-b > 30) & (r < 175) & (g < 90)
+    deaths = []
+    for height in (31, 28, 25, 34):
+        rows = _windows(fill, height) / height
+        rim = _windows(fill, 2) / 2
+        found = []
+        for y in range(3, len(rows)-4):
+            x = np.flatnonzero(rows[y] > .55)
+            parts = [p for p in np.split(x, np.flatnonzero(np.diff(x) > 45) + 1) if len(p) > 150 and p[-1] > 760]
+            if not parts:
+                continue
+            left, right = int(parts[-1][0]), int(parts[-1][-1])
+            if (max(rim[y-3, left:right].mean(), rim[min(y+height+1, len(rim)-1), left:right].mean()) < .25
+                    and min(rim[y+1, left:right].mean(), rim[y+height-3, left:right].mean()) > .8):
+                found.append((len(parts[-1]), y, left))
+        if found:
+            deaths = [left for _, _, left in _apart(found, 26)]
+            break
+    return {"feed": kills, "fallen": deaths}
+
+
+def counter_strike_events(samples):
+    """Kills and deaths by feed row. A watched teammate gets the same red frame.
+
+    So after the player's death nothing counts until a new round begins.
+    """
+    deaths = _onsets(samples, "fallen", 3)
+    fresh = [s["time"] for s in samples if any(
+        re.fullmatch(r"\W*(?:buy phase|round start|warmup.*|match start.*)\W*", line, re.I) for line in s["text"])]
+
+    def out(t):
+        last = max((d for d in deaths if d < t), default=None)
+        return last is not None and t-last < 60 and not any(last < f <= t for f in fresh)
+
+    return sorted([dict(type="death", start=t, title="Death", scope="player", source="local victim marker")
+                   for t in deaths if not out(t)]
+                  + [dict(type="kill", start=t, title="Kill", scope="player", source="personal award")
+                     for t in _onsets(samples, "feed", 2) if not out(t)], key=lambda e: e["start"])
+
+
 def rivals_feed(image):
     """Knockouts by the local player, as the left edge of each such feed row.
 
@@ -769,21 +860,25 @@ def rivals_feed(image):
     return []
 
 
-def rivals_kills(samples):
-    """A row's left edge depends on the victim's name, so it tells rows apart."""
+def _onsets(samples, field, least):
+    """When each feed row landed. Its left edge depends on the names in it."""
     tracks = []
     for sample in samples:
         used = []
-        for left in sample.get("feed") or []:
+        for left in sample.get(field) or []:
             track = next((k for k in tracks if abs(k["left"]-left) <= 5
-                          and sample["time"]-k["last"] <= 2 and k not in used), None)
+                          and sample["time"]-k["last"] <= 2 and not any(k is u for u in used)), None)
             if track is None:
                 track = dict(first=sample["time"], left=left, seen=0)
                 tracks.append(track)
             used.append(track)
             track.update(last=sample["time"], seen=track["seen"]+1)
-    return [dict(type="kill", start=k["first"], title="Kill", scope="player", source="personal award")
-            for k in tracks if k["seen"] >= 2 and k["first"] > samples[0]["time"]]
+    return [k["first"] for k in tracks if k["seen"] >= least and k["first"] > samples[0]["time"]]
+
+
+def rivals_kills(samples):
+    return [dict(type="kill", start=t, title="Kill", scope="player", source="personal award")
+            for t in _onsets(samples, "feed", 2)]
 
 
 def rivals_killer(image, read):
