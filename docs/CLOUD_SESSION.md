@@ -9,7 +9,8 @@ computer, can continue without the earlier chat.
 | Branch | Holds | State |
 | --- | --- | --- |
 | `main` | The redesigned Mac app and the Python engine | Current app, with Qwen3.5-9B as the vision model. 541 Python and 40 Swift tests passed on the Mac |
-| `main-i45f8c` | Fixes for the spinning cursor, unidentified games, missing transcripts, missing pictures and missed kills. The rules no longer lean on the first library | Tested on Linux only. **Check on the Mac before merging** (job 3) |
+| `main-i45f8c` | Fixes for the spinning cursor, unidentified games, missing transcripts, missing pictures and missed kills. The rules no longer lean on the first library | Checked on the Mac except for using the window by hand (job 3). Waiting for the owner's word to merge |
+| `claude/gallant-ptolemy-j33ois` | `main` and `main-i45f8c` together, plus one fix found in job 3 | **Merge this one**, not `main-i45f8c`. 748 Python tests passed on the Mac |
 | `work/qwen35` | The switch to Qwen3.5-9B on the Mac | Checked, corrected and merged into `main` (job 1). Nothing left to do on it |
 | `windows-rust` | The Windows app and engine in Rust, in `windows/` | Unfinished (job 2). The owner wants it to stay a separate branch |
 | `windows-prototype` | The old Tk prototype | Leave alone |
@@ -53,15 +54,21 @@ the on-screen readers, not from the vision model:
 
 - Three of the six lost kills: 1 of 5, 3 of 5 and 3 of 4. The worst were a Korean HUD and a pistol round.
 - The Korean ace banner is not recognized. The old model also took that clip for Overwatch.
-- Since then (`main-i45f8c`) rows are found at any height and size, which drawn frames confirm. Whether that
-  explains these three clips is not known. **Run them again on the Mac**, then `tools/score_events.py`.
+- With the rules of `main-i45f8c` (run on the Mac on December 24): the Korean clip went from 2 to 5 of 5 kills. The
+  other two did not change (4 of 5, and 1 of 4 in the pistol round). The two clips that were right stayed right.
+- The sixth clip got worse. Its file name does not name the game, the model said Valorant for three parts and
+  Counter-Strike for two, and the new rules want more agreement than that. The game is now Unknown, so its 4 kills and the
+  round win are gone. The old rules knew it from the picture layout, which the new ones no longer use.
+- `tools/score_events.py` has not run with the new rules. It needs the reviewed clips on the LEXAR drive.
 - Agent names, "pistol", "spike planted" and "defuse" found none of these clips, although a spike was planted.
 
 ### Indexing the owner's library (Mac only)
 
-- **The full run with the new model started on December 24** and needs about 18 hours for 615 clips. Look in
-  `build/Highlights/reindex-2026-12-24.log`: `DONE` means finished, `STOP` gives the reason it ended early.
-  Starting it again continues where it was. Do not open the app on this library while it runs.
+- **The full run with the new model stopped after 86 of 615 clips** on December 24. The Mac ran on battery until it was
+  empty and slept, and the LEXAR drive was gone when it woke. The clip in progress failed with a GPU timeout. The library
+  passed its integrity check: 284 complete, 330 queued, 3 failed, 2 cancelled.
+- Decide about merging job 3 before starting it again. Its new rules make every finished clip be read again.
+  Keep the Mac plugged in and the drive connected. It needs about 18 hours.
 - The app was rebuilt from `main` and the model is in the library's model cache. The library as it was before this
   run, with its integrity check passed, is in `build/Highlights/Backups/2026-12-24-before-qwen35/`.
 - `build/Highlights/reindex.py <library> <backup.sqlite3> full` runs it. The LEXAR drive must be connected.
@@ -126,30 +133,35 @@ cd windows && cargo test --workspace --no-fail-fast
 
 ## Job 3: check the three fixes on the Mac
 
-`main-i45f8c` holds them. The Python suite passes on Linux except five recorder tests, which need a newer FFmpeg.
-The Swift code was compiled and tested there against stand-ins for Apple's frameworks. The real app has not been
-built, and `PlaybackTests` and `PlaybackSourceTests` have not run. The real models have not run with these changes.
+`main-i45f8c` holds them. Checked on the MacBook on December 24 with the real models, on copies of both libraries. The
+owner's own libraries were backed up to `build/Highlights/Backups/2026-12-24-before-job3/` and not opened.
 
-What to expect: "transcript for audio-0" is what the test models write. How it got into the owner's library is
-not confirmed. The new engine removes those results when it opens a library and queues the clips. They are missing
-from the library view until they are analyzed again, which takes minutes each.
+| Step | Result |
+| --- | --- |
+| Test suites | 747 Python and 51 Swift tests passed, with `PlaybackTests` and `PlaybackSourceTests`. 748 Python tests with the fix below |
+| Counts, `--context` library | 619 clips, 287 with transcripts. Test models 0, empty 0, unknown game among finished clips 0 |
+| Counts, ordinary app's library | 615 clips, 3 with transcripts. Test models **1**, empty 0 |
+| Removing test results | On a copy of the ordinary library: Logs said 1 clip, it was queued again, and a new count found 0 |
+| The real app | Built from the branch and opened on a copy. It sat idle and its main thread was free |
+| Answers during analysis | 619 clips, 288 rounds of requests: typically 1 to 14 ms, 101 ms at most. Searches took 11 ms, and 1 to 4 s when the first one loaded the model |
+| Playback, export, quitting | Playback files were ready within 0.13 s, six exports were identical to the originals, and the engine quit within 1 s |
 
-1. Run the Python suite and `swift test --package-path native -c release`.
-2. Quit Clipvault. Find the library the owner uses. An app made with `--context` uses `build/Highlights/Library`,
-   and the ordinary app uses `~/Library/Application Support/Clipvault`. Back up that folder.
-3. In a **copy** of the database, count the clips whose transcript contains "transcript for audio", the empty
-   transcripts and the clips with an unknown game. Report only the counts.
-4. Build with `bash tools/build_presentation.sh --context`. Connect the clips drive and open the app without
-   `CLIPVAULT_FAKE_PROVIDERS`. Logs should say how many clips came from test models.
-5. Ask the owner before scanning the whole library. A scan reads every finished clip again after the new ones,
-   because the rules and the video model changed. That runs in the background for about 100 seconds per clip.
-   To try a few clips only, use a separate library.
-6. While clips are being analyzed: scroll the library, switch pages, search, open and play a clip, export one, and
-   quit. If the cursor still spins, see "Keep the window answering" in the handoff.
-7. Count again as in step 3, and listen to a few clips that still have no transcript.
+**Fixed: a search made as a scan started made the clip fail** with "part of the engine is not installed". Two threads
+imported `transformers` for the first time together. It happened in 8 of 8 tries, and in none with the lock in
+`providers/base.py` (`LOADING`).
 
-Known limits: the cutoffs for unclear speech are not calibrated on real clips. Transcription is English only.
-A game can't be corrected by hand. The Rust version does not have these fixes yet.
+Still open:
+
+1. **Use the window by hand while clips are analyzed**: scroll, switch pages, search, play, export and quit. The engine was
+   timed, but nobody has clicked through the app. If the cursor spins, see "Keep the window answering" in the handoff.
+2. Clips on the LEXAR drive, which was not connected.
+3. Ask the owner before scanning the whole library. A scan reads every finished clip again after the new ones, for about
+   100 seconds per clip. To try a few clips only, use a separate library.
+4. 8 of the 289 clips whose game was looked up in the `--context` library were identified by picture layout alone. These
+   can become Unknown. Check them after a scan.
+
+Known limits: the cutoffs for unclear speech are not calibrated on real clips. No real clip had an empty transcript to
+listen to. Transcription is English only. A game can't be corrected by hand.
 
 ## What each computer can do
 
