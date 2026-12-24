@@ -51,12 +51,48 @@ pub fn expand(path: &Path) -> PathBuf {
 
 /// `path.name`
 pub fn name(path: &Path) -> String {
-    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    parts(path).pop().filter(|name| name != "/").unwrap_or_default()
 }
 
-/// `path.suffix.lower()`: `.mp4`, or nothing.
+/// `path.stem` and `path.suffix`: `clip` and `.MP4`. Leading dots belong to the name.
+pub fn split(path: &Path) -> (String, String) {
+    let name = name(path);
+    match name.rfind('.') {
+        Some(at) if name[..at].contains(|c| c != '.') => (name[..at].into(), name[at..].into()),
+        _ => (name, String::new()),
+    }
+}
+
+/// `path.suffix.lower()`
 pub fn suffix(path: &Path) -> String {
-    path.extension().filter(|e| !e.is_empty()).map(|e| format!(".{}", e.to_string_lossy().to_lowercase())).unwrap_or_default()
+    split(path).1.to_lowercase()
+}
+
+/// `path.parts` with one kind of slash and "/" for the drive, so the folder rules
+/// written for a Mac also read `C:\Users\...`, `\\server\share\...` and `C:/Users/...`.
+pub fn parts(path: &Path) -> Vec<String> {
+    let mut text = path.to_string_lossy().into_owned();
+    let bytes = text.as_bytes();
+    let drive = bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && matches!(bytes[2], b'\\' | b'/');
+    if drive || text.starts_with(r"\\") || cfg!(windows) {
+        text = text.replace('\\', "/");
+        if let Some(rest) = text.strip_prefix("//?/").or_else(|| text.strip_prefix("//./")) {
+            text = rest.strip_prefix("UNC/").map_or(rest.into(), |share| format!("//{share}"));
+        }
+        if let Some(rest) = text.strip_prefix("//") {
+            text = rest.split_once('/').map_or_else(|| "/".into(), |(_, share)| format!("/{share}"));
+        } else if text.get(1..2) == Some(":") {
+            text = text[2..].into();
+        }
+    }
+    let root = text.starts_with('/').then(|| "/".to_string());
+    root.into_iter().chain(text.split('/').filter(|part| !matches!(*part, "" | ".")).map(Into::into)).collect()
+}
+
+/// Sorts paths as Python does: by their parts, and on Windows without regard to case.
+pub fn order(path: &Path) -> Vec<String> {
+    let parts = path.components().map(|part| part.as_os_str().to_string_lossy());
+    parts.map(|part| if cfg!(windows) { part.to_lowercase() } else { part.into_owned() }).collect()
 }
 
 /// `stat.st_mtime`. The last digit matters: a different time marks a clip as changed.
@@ -101,9 +137,25 @@ mod tests {
     }
 
     #[test]
+    fn folders_read_the_same_on_every_system() {
+        for path in [
+            r"/Clips/Medal/a.mp4",
+            r"C:\Clips\Medal\a.mp4",
+            r"d:/Clips/Medal/a.mp4",
+            r"\\?\C:\Clips\Medal\a.mp4",
+            r"\\server\Clips\Medal\a.mp4",
+            r"\\?\UNC\server\Clips\Medal\a.mp4",
+        ] {
+            assert_eq!(parts(Path::new(path)), ["/", "Clips", "Medal", "a.mp4"], "{path}");
+        }
+        assert_eq!(parts(Path::new("Clips/./a.mp4")), ["Clips", "a.mp4"]);
+    }
+
+    #[test]
     fn names_and_suffixes() {
         assert_eq!(suffix(Path::new("a/B.MP4")), ".mp4");
         assert_eq!(suffix(Path::new(".mp4")), "");
+        assert_eq!(split(Path::new("a.b.")), ("a.b".into(), ".".into()));
         assert_eq!(name(Path::new("a/B.MP4")), "B.MP4");
     }
 }
