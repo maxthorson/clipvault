@@ -45,6 +45,18 @@ def _artifact_matches(artifact: dict | None, fingerprint: str, identity: Provide
     )
 
 
+def _hud_text_matches(artifact: dict | None, fingerprint: str, game: str) -> bool:
+    """Whether the on-screen text already read from this file can be used again."""
+    return bool(
+        artifact
+        and artifact["input_fingerprint"] == fingerprint
+        and str(artifact["prompt_version"]).startswith(f"{hud.VERSION}:{places.VERSION}:")
+        and artifact["payload"].get("ocr")
+        and artifact["payload"].get("raw")
+        and artifact["payload"].get("game") == game.casefold()
+    )
+
+
 def _synthesis_checkpoint_version(
     vision: ProviderIdentity, transcription: ProviderIdentity, taxonomy_checkpoint: str,
     vision_checkpoint: str,
@@ -500,14 +512,21 @@ class IndexEngine:
                 else:
                     run.work()
                     facts = {"events": [], "map": "", "ocr": False}
-                    if hud.ocr_path():
+                    interval = self.vision_chunk_size * TIMELINE_SAMPLE_INTERVAL_SECONDS
+                    if _hud_text_matches(previous, fingerprint, taxonomy_game):
+                        # Reading the text is slow and does not depend on the vision
+                        # model. Only the rules that compare the two run again.
+                        raw = previous["payload"]["raw"]
+                        facts = dict(hud.analyze(hud.unpack(raw), taxonomy_game,
+                                                 segments=segment_evidence, interval=interval), raw=raw)
+                    elif hud.ocr_path():
                         self.progress({"phase": "hud", "jobId": job_id})
                         reader = FFmpegMedia(self.media.ffmpeg, self.media.ffprobe, frame_width=1920)
                         samples = reader.extract_frames(source, work_dir / "hud", probe.duration)
                         try:
                             facts = hud.scan(
                                 samples, taxonomy_game, self._check_cancel, segments=segment_evidence,
-                                interval=self.vision_chunk_size * TIMELINE_SAMPLE_INTERVAL_SECONDS,
+                                interval=interval,
                             )
                         except (subprocess.SubprocessError, OSError) as error:
                             self.progress({"phase": "hudFailed", "message": str(error)})

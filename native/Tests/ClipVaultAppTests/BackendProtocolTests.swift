@@ -61,6 +61,16 @@ import Testing
 
     #expect(vision.requiredForIndexing)
     #expect(!council.requiredForIndexing)
+    #expect(vision.notice.isEmpty)
+}
+
+@Test func modelStatusExplainsAReplacedModel() throws {
+    let vision = try #require(ModelStatusRecord([
+        "key": "vision", "display_name": "New model", "state": "missing",
+        "notice": "New model replaces Old model.",
+    ]))
+
+    #expect(vision.notice == "New model replaces Old model.")
 }
 
 @Test func matchingPassageNormalizesQuotesAndPunctuation() throws {
