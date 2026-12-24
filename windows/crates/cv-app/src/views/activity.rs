@@ -33,7 +33,7 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, state: &mut State) {
     let count = |group: JobGroup| groups.iter().find(|g| g.0 == group).map_or(0, |g| g.1.len());
     if filter.is_some_and(|f| count(f) == 0) { *filter = None }
     let open = expanded.and_then(|id| cx.model.jobs.iter().find(|j| j.id == id)).cloned();
-    if open.is_some() && *asked != open { cx.model.load_activity(open.as_ref().unwrap().id) }
+    if let Some(job) = &open && asked.as_ref() != Some(job) { cx.model.load_activity(job.id) }
     *asked = open;
 
     scroll.show(ui, "activity", |ui, o, width, view| {
