@@ -153,7 +153,8 @@ file contains local paths, so keep it out of the repository.
 - Validate `my kills`, `my deaths`, `my ace`, `my clutch` and ordinary match
   awards separately. A feed change, someone's speech or a free-form caption
   alone cannot establish a personal event. Valorant uses a local row marker,
-  onset, persistence and a medal for kills. Check spectator views, events already
+  onset, persistence and a medal for kills. [Game context](GAME_CONTEXT.md)
+  lists what counts in each game. Check spectator views, events already
   visible at cut-in and teammate awards. Fortnite has separate elimination cues.
   Unfamiliar games have a narrower set of supported announcements.
 - The mark is drawn in code by `VaultMark.swift`. After changing it run
@@ -172,6 +173,8 @@ file contains local paths, so keep it out of the repository.
   screen. Its text never becomes an event, title, tag or search text by itself.
   An event that OCR did not classify also needs a line of on-screen text close to
   the notice at that moment (`hud._traced`), and none is made without Tesseract.
+- A crop that Tesseract can't read counts as blank. The clip keeps its other
+  text and events. If most crops fail, the clip is read again at the next start.
 - `ocr.py` runs Tesseract for the HUD reader. Crops of several frames share one
   process and an identical crop is read once. This changes the speed, never the
   text. After changing it, compare the raw samples of a replay, not only events.

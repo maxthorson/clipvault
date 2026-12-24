@@ -84,6 +84,29 @@ gets no more looks. A model that gives the same wrong answer twice is still beli
 
 Aspect ratio, black bars and windowed capture do not matter to these rules.
 
+## The player's kills and deaths
+
+`player_events.py` reads the games below from their own feeds and notices. Rows
+are found by color at any height, and in several HUD sizes and video sizes.
+
+| Game | What marks the player | Extra proof |
+| --- | --- | --- |
+| Valorant | Yellow outline on the player's side of a row | The kill medal, or a lasting clear row while no teammate is watched. A faint row needs a lasting medal of its own |
+| Counter-Strike 2 | Own kill: dark row in a red frame. Own death: dark red row | Nothing counts after the player's death until a new round, because a watched teammate may get the same frame |
+| Marvel Rivals | White row, ally name first | The row lasts |
+| Overwatch, Fortnite, Minecraft | Their own notices, health bar and death screen | See the code |
+
+`notices.py` covers other games: a kill counts once per named victim, and words
+such as WASTED or DEAD mean a death only in the game that prints them. Quoted
+speech, subtitles and feed lines about other players don't count.
+
+Recorders such as SteelSeries Moments can save the game's own event marks in the
+file. A mark becomes an event if nothing on screen within 3 seconds matches it.
+Ambiguous names such as "Eliminated" stay plain bookmarks.
+
+The Counter-Strike rows follow published descriptions of the game's HUD and were
+tested on drawn frames only. Nobody has compared them with real footage yet.
+
 ## Printed context
 
 `screen.py` crops the few places where a game prints its own context and reads
