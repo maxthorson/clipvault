@@ -1,5 +1,5 @@
 #!/bin/bash
-# ffmpeg.sh mac|win: the FFmpeg libraries and programs Clipvault ships.
+# ffmpeg.sh mac|win|linux: the FFmpeg libraries and programs Clipvault ships.
 #
 # LGPL 2.1 or later only: no GPL part, no nonfree part, no encoder but the plain
 # ones. dav1d (BSD) is linked in, because FFmpeg's own AV1 decoder needs a
@@ -13,7 +13,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 target=${1:-}
-case $target in mac|win) ;; *) echo "usage: ffmpeg.sh mac|win" >&2; exit 2 ;; esac
+case $target in mac|win|linux) ;; *) echo "usage: ffmpeg.sh mac|win|linux" >&2; exit 2 ;; esac
 root=${CLIPVAULT_NATIVE:-$here}
 jobs=${CLIPVAULT_JOBS:-6}
 sources=$root/build/sources work=$root/build/$target out=$root/out/$target/ffmpeg
@@ -21,7 +21,7 @@ ffmpeg=ffmpeg-9.0.2 dav1d=dav1d-1.5.5
 
 need() { for tool in "$@"; do command -v "$tool" >/dev/null || { echo "$tool is missing" >&2; exit 1; }; done; }
 need meson ninja nasm pkg-config make shasum tar
-if [ "$target" = win ]; then need x86_64-w64-mingw32-gcc; else need clang; fi
+if [ "$target" = win ]; then need x86_64-w64-mingw32-gcc; elif [ "$target" = mac ]; then need clang; else need gcc; fi
 
 mkdir -p "$sources"
 fetch() { [ -f "$sources/$1" ] || { curl --fail --location --proto '=https' --output "$sources/$1.part" "$2" && mv "$sources/$1.part" "$sources/$1"; }; }
@@ -53,6 +53,10 @@ if [ "$target" = win ]; then
     prefix=/clipvault
     options+=(--arch=x86_64 --target-os=mingw32 --enable-cross-compile --cross-prefix=x86_64-w64-mingw32-
         --enable-d3d11va --enable-dxva2 --enable-w32threads "--extra-ldflags=-static -Wl,--no-insert-timestamp")
+elif [ "$target" = linux ]; then
+    # For development and tests in a Linux container. Nothing for Linux is released.
+    prefix=$out
+    options+=(--cc=gcc --enable-pic)
 else
     prefix=$out
     options+=(--cc=clang --enable-videotoolbox --enable-audiotoolbox "--install-name-dir=$out/lib")

@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use cv_core::pytext::Counter;
-use cv_core::provider::{NeverCancel, VisionProvider};
-use cv_core::{ClipEvidence, Object, ProviderIdentity, Result, Sample};
+use cv_core::{ClipEvidence, NeverCancel, Object, ProviderIdentity, Result, Sample, VisionProvider};
 use cv_rules::{details, games, hud, organize, places, player_events, screen, synthesis, taxonomy, titles};
 use serde_json::{Value, json};
 
@@ -195,7 +194,7 @@ fn answer(kind: &str, input: &Value) -> Value {
             json!([name, source, games::label_key(at(0), object(&input[1]))])
         }
         "place" => places::key(text(input)).into(),
-        "maps" => json!(places::maps()),
+        "maps" => places::maps().iter().map(|(k, v)| (k.clone(), json!(v))).collect::<Object>().into(),
         "titled" => places::titled(at(0), at(1), &segments(&input[2])).into(),
         "killer" => places::killer(at(0), at(1)).into(),
         "labels" => places::labels(object(input)).into(),

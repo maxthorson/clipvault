@@ -1,7 +1,8 @@
 # ClipVault for Windows
 
-The Windows engine and app, written in Rust. Nothing here has run on Windows yet, and most
-functions are still `todo!()`. The Mac app and its Python engine in `src/clipvault` stay
+The Windows engine and app, written in Rust. Nothing here has run on Windows yet, and
+parts are still `todo!()`. [Where work stands](../docs/CLOUD_SESSION.md) lists what is done, and
+[the plan](PLAN.md) explains the choices. The Mac app and its Python engine in `src/clipvault` stay
 the reference: the same library must give the same answers in both.
 
 ## Layout
@@ -14,9 +15,12 @@ the reference: the same library must give the same answers in both.
 | `crates/cv-library` | Database, files, search, folders, activity, log | cv-core, cv-rules |
 | `crates/cv-engine` | Models, ffmpeg, pipeline, downloads, server, command line | all of them |
 | `parity` | Comparisons with the Python engine | |
-| `native` | Build scripts for ffmpeg, Tesseract, llama.cpp and whisper.cpp | |
+| `crates/cv-player` | Plays a clip: decoding, sound, clock, drawing | nothing |
+| `crates/cv-app` | The window. Talks to the engine as a separate program | |
+| `native` | FFmpeg build script, and [recipes](native/PROGRAMS.md) for Tesseract, llama.cpp and whisper.cpp | |
+| `installer` | NSIS script and icon | |
 
-`cv-app` and `cv-player` will join `members` in `Cargo.toml` later. Modules carry the names of the
+Modules carry the names of the
 Python files they port. Every dependency is listed in `[workspace.dependencies]`.
 
 ## Build
