@@ -1,0 +1,34 @@
+[package]
+name = "cv-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The Clipvault window for Windows"
+
+[lib]
+name = "cv_app"
+
+[[bin]]
+name = "clipvault"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "accesskit"] }
+egui-phosphor = { version = "0.15.0", default-features = false, features = ["regular", "bold", "fill"] }
+damascene-fonts-inter = "0.1.0"
+tiny-skia = "0.12"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+jiff = "1.1"
+serde_json = "1"
+rfd = { version = "0.17.2", default-features = false }
+raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+tray-icon = { version = "0.29", default-features = false }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Diagnostics_ToolHelp",
+    "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["wgpu"] }
