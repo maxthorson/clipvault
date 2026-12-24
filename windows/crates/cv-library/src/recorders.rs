@@ -349,6 +349,13 @@ fn above(path: &Path) -> String {
     format!("/{}/", parts.join("/"))
 }
 
+/// The names of the two folders right above a clip.
+pub fn nearest_folders(path: &Path) -> String {
+    let above = above(path);
+    let parts: Vec<&str> = above.split('/').filter(|part| !part.is_empty()).collect();
+    parts[parts.len().saturating_sub(2)..].join(" ")
+}
+
 fn squash(name: &str) -> String {
     games::key(name).replace(' ', "")
 }
@@ -356,7 +363,7 @@ fn squash(name: &str) -> String {
 /// Every title Clipvault knows, by its name without spaces.
 static KNOWN: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let families = games::FAMILIES.iter().flat_map(|(_, names)| *names);
-    let aliases = games::ALIASES.iter().map(|(key, _)| key).chain(games::ALIASES.iter().map(|(_, title)| title));
+    let aliases = games::aliases().map(|(key, _)| key).chain(games::aliases().map(|(_, title)| title));
     let names = families.chain(aliases).chain(games::LAYOUT_TITLES).filter(|name| !name.is_empty());
     names.map(|name| (squash(name), games::canonical(name))).collect()
 });

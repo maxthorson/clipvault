@@ -1,10 +1,11 @@
 //! Asks Rust. See `parity::check`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use cv_core::pytext::Counter;
 use cv_core::{ClipEvidence, NeverCancel, Object, ProviderIdentity, Result, Sample, VisionProvider};
+use cv_rules::game_names::{self, Support};
 use cv_rules::{details, games, hud, organize, places, player_events, screen, synthesis, taxonomy, titles};
 use serde_json::{Value, json};
 
@@ -74,30 +75,67 @@ impl VisionProvider for Reader {
     }
 
     fn analyze(&self, images: &[PathBuf], _prompt: &str) -> Result<ClipEvidence> {
-        let frame = |path: &PathBuf| path.to_str().unwrap().parse::<usize>().unwrap();
-        self.asked.lock().unwrap().push(images.iter().map(frame).collect());
+        self.asked.lock().unwrap().push(numbers(images));
         let mut answers = self.answers.lock().unwrap();
         let game = if answers.is_empty() { "Unknown".into() } else { answers.remove(0) };
         Ok(ClipEvidence { game, ..ClipEvidence::default() })
     }
 }
 
+/// Python's frames are numbers. Larger versions of them have a letter before it.
+fn numbers(frames: &[PathBuf]) -> Value {
+    let number = |path: &PathBuf| {
+        let name = path.to_str().unwrap();
+        name.parse::<usize>().map_or_else(|_| name.into(), Value::from)
+    };
+    frames.iter().map(number).collect()
+}
+
+struct Frames<'a> {
+    count: usize,
+    pages: &'a Value,
+    asked: Mutex<Vec<Value>>,
+}
+
+impl games::Pictures for Frames<'_> {
+    /// Python takes frames that it can't open, but no more than this many.
+    fn distinct(&self) -> Result<Vec<PathBuf>> {
+        let count = self.count.min(60);
+        Ok((0..count).map(|i| (i * self.count / count).to_string().into()).collect())
+    }
+
+    fn stills(&self, frames: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        let asked = std::iter::once("stills".into()).chain(list(&numbers(frames)).clone()).collect();
+        self.asked.lock().unwrap().push(asked);
+        Ok(if self.pages.is_null() { vec![] } else { lettered("s", frames) })
+    }
+
+    fn pages(&self, stills: &[PathBuf]) -> Result<Vec<Vec<String>>> {
+        Ok(list_or_none(self.pages).iter().take(stills.len()).map(strings).collect())
+    }
+
+    fn closer(&self, stills: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        Ok(lettered("c", stills))
+    }
+}
+
+fn lettered(letter: &str, frames: &[PathBuf]) -> Vec<PathBuf> {
+    frames.iter().map(|path| format!("{letter}{}", path.display()).into()).collect()
+}
+
 fn identify(row: &Value) -> Value {
     let vision = Reader { answers: Mutex::new(strings(&row["answers"])), asked: Mutex::default() };
-    let frames: Vec<PathBuf> =
-        (0..row["frames"].as_u64().unwrap()).map(|i| Path::new(&i.to_string()).into()).collect();
-    let previous = row["previous"].as_object();
-    let layout = text(&row["layout"]);
-    let found = games::identify(
-        text(&row["filename"]),
-        object(&row["recording"]),
-        &frames,
-        layout,
-        &vision,
-        &NeverCancel,
-        previous,
-    );
-    json!([found.unwrap(), vision.asked.into_inner().unwrap()])
+    let count = row["frames"].as_u64().unwrap() as usize;
+    let pictures = Frames { count, pages: &row["pages"], asked: Mutex::default() };
+    let clip = games::Clip {
+        filename: text(&row["filename"]),
+        recording: object(&row["recording"]),
+        folders: text_or_none(&row["folders"]),
+        layout: text(&row["layout"]),
+        pictures: &pictures,
+    };
+    let found = games::identify(&clip, &vision, &NeverCancel, row["previous"].as_object()).unwrap();
+    json!([found, vision.asked.into_inner().unwrap(), pictures.asked.into_inner().unwrap()])
 }
 
 fn finish(row: &Value, facts: &Object) -> Object {
@@ -197,7 +235,40 @@ fn answer(kind: &str, input: &Value) -> Value {
             ])
         }
         "same" => games::same(at(0), at(1)).into(),
-        "settled" => games::settled(object(input)).into(),
+        "settled" => games::settled(object(&input[0]), at(1)).into(),
+        "answer" => games::answer(text_or_none(input)).into(),
+        "known titles" => games::known_titles().into(),
+        "from segments" => {
+            let part = |game: String| ClipEvidence { game, ..ClipEvidence::default() };
+            let parts: Vec<ClipEvidence> = strings(&input[1]).into_iter().map(part).collect();
+            games::from_segments(object(&input[0]).clone(), &parts).into()
+        }
+        "agree" => {
+            let found = game_names::agree(&strings(input));
+            json!([found.title, found.count, found.others, found.one])
+        }
+        "name" => {
+            let name = text(input);
+            json!([
+                game_names::words(name),
+                game_names::series(name),
+                game_names::distinct(name),
+                game_names::without_edition(name),
+                game_names::single(name, games::known_titles())
+            ])
+        }
+        "alike" => game_names::alike(text_or_none(&input[0]), text_or_none(&input[1])).into(),
+        "on screen" => {
+            let pages: Vec<Vec<String>> = list(input).iter().map(strings).collect();
+            let desktops: Vec<bool> = pages.iter().map(|page| game_names::desktop(page)).collect();
+            json!([game_names::on_screen(&pages, games::known_titles()), desktops])
+        }
+        "supports" => match game_names::supports(&strings(&input[0]), at(1)) {
+            Support::Yes => true.into(),
+            Support::No => false.into(),
+            Support::Other => Value::Null,
+        },
+        "mentioned" => game_names::mentioned(at(0), at(1), games::known_titles()).into(),
         "written" => {
             let (name, source) = games::written(at(0), object(&input[1]));
             json!([name, source, games::label_key(at(0), object(&input[1]))])

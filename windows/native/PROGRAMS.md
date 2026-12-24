@@ -8,6 +8,8 @@
   differently.
 - **llama.cpp v1.2.0 (b13368) and whisper.cpp 1.9.6** use the graphics card through Vulkan and the processor without
   it. They need `glslc`, but no Vulkan SDK. Each has its own folder, because their ggml versions differ.
+- `whisper.patch` adds `no_speech_prob` and `avg_logprob` to each part of whisper.cpp's JSON. The engine leaves out
+  "Thank you." and the like where the model doubted that anyone spoke. An unpatched program works, but keeps them.
 - Do not link those two with `-static`: it fails with "multiple definition of `_Unwind_Resume`".
 - `llama-server.exe` accepts `--mmproj` and every other option the engine uses. Under Wine it does not close after
   `--version` or `--help`. The engine uses neither, and it does close when a model cannot be loaded.

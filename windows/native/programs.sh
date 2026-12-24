@@ -17,7 +17,7 @@ sources=$root/build/sources work=$root/build/win-$part
 # From tessdata_fast 4.1.0. Another version reads differently.
 eng=7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
 need() { for tool in "$@"; do command -v "$tool" >/dev/null || { echo "$tool is missing" >&2; exit 1; }; done; }
-need git cmake ninja shasum x86_64-w64-mingw32-g++
+need git cmake ninja patch shasum x86_64-w64-mingw32-g++
 
 # fetch FOLDER ADDRESS TAG COMMIT
 fetch() {
@@ -94,20 +94,25 @@ H
         fetch llama https://github.com/ggml-org/llama.cpp v1.2.0 7b923e60af99239b876f33c192b736623ab573cf
         options=(-DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_UI=OFF)
         license=llama.cpp
+        source=$sources/llama
     else
         name=whisper-cli
         fetch whisper https://github.com/ggml-org/whisper.cpp v1.9.6 96ec4d9823e9d0211944172da35f9f29134af990
+        # Its answers do not say how likely it was that nobody spoke. The engine needs that.
+        cp -R "$sources/whisper" whisper
+        step patch patch -d whisper -p1 --forward --input "$here/whisper.patch"
+        source=$work/whisper
         options=(-DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON)
         license=whisper.cpp
     fi
     out=$root/out/win/$name
-    step configure cmake "${common[@]}" "${options[@]}" -S "$sources/$part" -B build
+    step configure cmake "${common[@]}" "${options[@]}" -S "$source" -B build
     # All of ggml's processor variants are loaded at run time, so the program does not pull them in.
     step build cmake --build build -j "$jobs"
     rm -rf "$out"; mkdir -p "$out/licenses"
     cp "$(find build -name $name.exe | head -1)" "$out/"
     find build -name 'ggml*.dll' -exec cp {} "$out/" \;
-    cp "$sources/$part/LICENSE" "$out/licenses/$license.txt"
+    cp "$source/LICENSE" "$out/licenses/$license.txt"
     # The rest of what these name, over and over until nothing new turns up.
     while :; do
         added=

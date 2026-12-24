@@ -47,7 +47,12 @@ pub fn load_frame(path: &Path) -> Result<Img> {
 
 /// White lettering as black on white.
 fn white(image: &Img, [x0, y0, x1, y1]: [i64; 4]) -> Img {
-    point(to_l(&crop(image, x0, y0, x1, y1)), |p| if p > 193 { 0 } else { 255 })
+    bright(to_l(&crop(image, x0, y0, x1, y1)))
+}
+
+/// The bright parts of a gray picture as black on white.
+pub fn bright(gray: Img) -> Img {
+    point(gray, |p| if p > 193 { 0 } else { 255 })
 }
 
 fn larger(im: &Img, w: usize, h: usize) -> Img {

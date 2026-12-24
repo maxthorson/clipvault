@@ -3,6 +3,7 @@
 
 pub mod data;
 pub mod details;
+pub mod game_names;
 pub mod games;
 pub mod hud;
 pub mod organize;
