@@ -23,6 +23,8 @@ pub enum Icon {
     PlayBox,
     /// `target`
     Target,
+    /// `star.slash`
+    StarSlash,
 }
 use Icon::Glyph;
 
@@ -146,6 +148,10 @@ impl Icon {
             Icon::Target => {
                 for r in [7.0, 4.3] { p.circle_stroke(center, r * u, stroke); }
                 p.circle_filled(center, 1.9 * u, color);
+            }
+            Icon::StarSlash => {
+                STAR.paint(p, center, size, color);
+                p.add(bar(at(-6.2, -6.2), at(6.2, 6.2)));
             }
             Icon::Reused => {
                 p.circle_stroke(center, 6.0 * u, Stroke::new(1.1 * u, color));

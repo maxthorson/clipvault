@@ -103,6 +103,23 @@ pub fn draw(px: u32, pose: Pose, small: bool, ink: Color32, accent: Color32) -> 
     ColorImage::from_rgba_premultiplied([px as usize; 2], map.data())
 }
 
+/// `gamecontroller.fill`, for the notification area while a game runs.
+pub fn controller(px: u32, color: Color32) -> ColorImage {
+    let mut map = Pixmap::new(px, px).unwrap();
+    let base = Transform::from_scale(px as f32 / 256.0, px as f32 / 256.0);
+    let mut paint = Paint { anti_alias: true, ..Default::default() };
+    paint.set_color_rgba8(color.r(), color.g(), color.b(), color.a());
+    map.fill_path(&rounded(12.0, 60.0, 232.0, 136.0, 62.0), &paint, FillRule::Winding, base, None);
+    paint.blend_mode = BlendMode::DestinationOut;
+    for hole in [rounded(48.0, 116.0, 68.0, 24.0, 6.0), rounded(70.0, 94.0, 24.0, 68.0, 6.0)] {
+        map.fill_path(&hole, &paint, FillRule::Winding, base, None);
+    }
+    for (x, y) in [(158.0, 146.0), (194.0, 110.0)] {
+        map.fill_path(&PathBuilder::from_circle(x, y, 16.0).unwrap(), &paint, FillRule::Winding, base, None);
+    }
+    ColorImage::from_rgba_premultiplied([px as usize; 2], map.data())
+}
+
 /// One third of a turn, then a short rest, like a lock clicking round.
 pub fn clicks(time: f64) -> Pose {
     let step = ((time / 1.4).fract() / 0.6).min(1.0) as f32;

@@ -45,8 +45,7 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, state: &mut State) {
             library::banner(ui, cx.model, at(o, 0.0, y, width, library::BANNER));
             y += library::BANNER + 20.0;
         }
-        if cx.model.jobs.is_empty() {
-            if cx.model.is_indexing { return y }
+        if cx.model.jobs.is_empty() && !cx.model.is_indexing {
             empty_state(ui, o.x + width / 2.0, o.y + y + 380.0 / 2.0 - 42.0, icons::TRAY, "Nothing here yet",
                 "Scan your library and each clip will show what was read, how long it took and what was found.");
             return y + 380.0;
