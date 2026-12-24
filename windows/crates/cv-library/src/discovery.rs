@@ -1,43 +1,218 @@
 //! `discovery.py`: finds clips on disk once they have stopped growing.
 
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Instant, SystemTime};
 
-use cv_core::Result;
+use cv_core::{EngineError, Result};
 
-use crate::Storage;
+use crate::fingerprint::fingerprint_file;
+use crate::{Storage, paths, recorders};
+
+const SKIP_DIRECTORIES: [&str; 6] =
+    ["thumbs", "thumbnail", "thumbnails", ".recycle", "$recycle.bin", "system volume information"];
+const FORMATS: [&str; 7] = ["MP4", "MOV", "M4V", "MKV", "WebM", "FLV", "TS"];
+/// These can be read while they are still being written, so half a clip looks whole.
+const STREAMED: [&str; 4] = [".mkv", ".webm", ".flv", ".ts"];
+const STEAM_PIECES: [&str; 2] = [".mpd", ".m4s"];
+
+/// The formats the app may offer, for `handshake`.
+pub fn formats() -> Vec<String> {
+    FORMATS.map(String::from).to_vec()
+}
+
+fn supported(suffix: &str) -> bool {
+    FORMATS.iter().any(|name| suffix.strip_prefix('.') == Some(&name.to_lowercase()))
+}
+
+fn is_video(path: &Path) -> bool {
+    let suffix = paths::suffix(path);
+    if suffix != ".ts" {
+        return supported(&suffix);
+    }
+    // TypeScript shares this extension. A transport stream repeats 0x47 every 188 bytes.
+    let mut head = Vec::new();
+    File::open(path).and_then(|source| source.take(189).read_to_end(&mut head)).is_ok()
+        && head.len() == 189
+        && head[0] == 0x47
+        && head[188] == 0x47
+}
+
+fn in_skipped_folder(path: &Path) -> bool {
+    path.components().any(|part| SKIP_DIRECTORIES.contains(&part.as_os_str().to_string_lossy().to_lowercase().as_str()))
+}
+
+fn is_clip(path: &Path) -> bool {
+    supported(&paths::suffix(path)) && path.is_file() && !recorders::skipped(path) && is_video(path)
+}
+
+/// `root.rglob("*")` until `visit` returns false. Links to folders are listed but not entered,
+/// and a folder that cannot be read is passed over.
+fn walk(root: &Path, visit: &mut impl FnMut(PathBuf) -> bool) -> bool {
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let path = entry.path();
+        if !visit(path.clone()) || (folder && !walk(&path, visit)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether a folder scan would find anything. It stops at the first clip.
+pub(crate) fn holds_video(root: &Path) -> bool {
+    !walk(root, &mut |path| in_skipped_folder(&path) || !is_clip(&path))
+}
+
+struct Observation {
+    size: u64,
+    mtime: f64,
+    unchanged_since: f64,
+}
 
 /// Shared by the monitor and the server, so it does its own locking.
-pub struct DiscoveryService;
+pub struct DiscoveryService {
+    storage: Arc<Storage>,
+    stable_seconds: f64,
+    started: Instant,
+    observations: Mutex<HashMap<PathBuf, Observation>>,
+    notices: Mutex<Vec<String>>,
+}
+
+fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 impl DiscoveryService {
     /// Python's default is 30 stable seconds.
     pub fn new(storage: Arc<Storage>, stable_seconds: f64) -> Self {
-        todo!()
+        let (observations, notices) = Default::default();
+        Self { storage, stable_seconds, started: Instant::now(), observations, notices }
     }
 
     /// Sorted as Python sorts paths, by their parts.
     pub fn find_videos(&self, root: &Path) -> Result<Vec<PathBuf>> {
-        todo!()
+        if !root.is_dir() {
+            return Err(EngineError::value(format!("clip folder does not exist: {}", root.display())));
+        }
+        let mut results = Vec::new();
+        let mut steam = 0;
+        walk(root, &mut |path| {
+            if in_skipped_folder(&path) {
+            } else if paths::name(&path) == "session.mpd" {
+                steam += 1;
+            } else if is_clip(&path) {
+                results.push(path);
+            }
+            true
+        });
+        *lock(&self.notices) = if steam > 0 { vec![recorders::steam_notice(steam)] } else { vec![] };
+        results.sort_by_cached_key(|path| paths::order(path));
+        Ok(results)
     }
 
     /// Job ids of new clips. `now` is in seconds from any fixed moment, None for the clock.
     pub fn scan(&self, root: &Path, assume_stable: bool, now: Option<f64>) -> Result<Vec<i64>> {
-        todo!()
+        let present = self.find_videos(root)?;
+        let jobs = self.scan_paths(&present, assume_stable, now, false)?;
+        let present: HashSet<PathBuf> = present.into_iter().collect();
+        lock(&self.observations).retain(|path, _| present.contains(path));
+        Ok(jobs)
     }
 
-    /// Job ids of exactly these files, including ones already known.
-    pub fn scan_files(&self, paths: &[PathBuf], assume_stable: bool, now: Option<f64>) -> Result<Vec<i64>> {
-        todo!()
+    /// Job ids of exactly these files, including ones already known, so that a
+    /// selection can run through the resumable pipeline again.
+    pub fn scan_files(&self, files: &[PathBuf], assume_stable: bool, now: Option<f64>) -> Result<Vec<i64>> {
+        let mut unique: Vec<PathBuf> = files.iter().map(|path| paths::resolve(&paths::expand(path))).collect();
+        unique.sort_by_cached_key(|path| paths::order(path));
+        unique.dedup();
+        if unique.is_empty() {
+            return Err(EngineError::value("choose at least one video clip"));
+        }
+        for path in &unique {
+            let shown = path.display();
+            if !path.is_file() {
+                return Err(EngineError::value(format!("clip does not exist: {shown}")));
+            }
+            if STEAM_PIECES.contains(&paths::suffix(path).as_str()) {
+                let help = recorders::STEAM_HELP;
+                return Err(EngineError::value(format!("Steam recordings come in pieces. {help}")));
+            }
+            if !is_video(path) {
+                let mut known = FORMATS.map(|name| format!(".{}", name.to_lowercase()));
+                known.sort();
+                let known = known.join(", ");
+                return Err(EngineError::value(format!("clip format is not supported ({known}): {shown}")));
+            }
+            if in_skipped_folder(path) {
+                return Err(EngineError::value(format!("clip is inside a skipped directory: {shown}")));
+            }
+        }
+        // A whole Medal folder can be selected at once, sound files included.
+        unique.retain(|path| !recorders::sound_only(path));
+        if unique.is_empty() {
+            return Err(EngineError::value("these files only hold a clip's sound. Choose the clip itself"));
+        }
+        self.scan_paths(&unique, assume_stable, now, true)
+    }
+
+    fn scan_paths(&self, files: &[PathBuf], assume_stable: bool, now: Option<f64>, chosen: bool) -> Result<Vec<i64>> {
+        let now = now.unwrap_or_else(|| self.started.elapsed().as_secs_f64());
+        let mut jobs = Vec::new();
+        let (mut growing, mut unread) = (0, 0);
+        for path in files {
+            let data = match std::fs::metadata(path) {
+                Ok(data) => data,
+                Err(error) if chosen => return Err(EngineError::file(&error, path)),
+                Err(_) => {
+                    unread += 1;
+                    continue;
+                }
+            };
+            let (size, mtime) = (data.len(), paths::modified(&data));
+            let age = paths::seconds(SystemTime::now()) - mtime;
+            if !chosen && STREAMED.contains(&paths::suffix(path).as_str()) && (0.0..self.stable_seconds).contains(&age) {
+                growing += 1;
+                continue;
+            }
+            let since = {
+                let mut observations = lock(&self.observations);
+                match observations.get(path) {
+                    Some(seen) if seen.size == size && seen.mtime == mtime => Some(seen.unchanged_since),
+                    _ => {
+                        observations.insert(path.clone(), Observation { size, mtime, unchanged_since: now });
+                        None
+                    }
+                }
+            };
+            if !assume_stable && since.is_none_or(|since| now - since < self.stable_seconds) {
+                continue;
+            }
+            let found = fingerprint_file(path).and_then(|print| self.storage.discover_clip(path, &print, true));
+            match found {
+                Ok((_, job, fresh)) if fresh || chosen => jobs.push(job),
+                Ok(_) => {}
+                // One bad file must not hide the others.
+                Err(error) if !chosen && (error.is("OSError") || error.is("IntegrityError")) => unread += 1,
+                Err(error) => return Err(error),
+            }
+        }
+        if growing > 0 {
+            let kind = if growing == 1 { "1 recording is".into() } else { format!("{growing} recordings are") };
+            lock(&self.notices).push(format!("{kind} still being saved. Scan again in a minute."));
+        }
+        if unread > 0 {
+            let kind = if unread == 1 { "1 file".into() } else { format!("{unread} files") };
+            lock(&self.notices).push(format!("{kind} could not be read. Check the drive, then scan again."));
+        }
+        Ok(jobs)
     }
 
     /// What the last folder scan could not add.
     pub fn notices(&self) -> Vec<String> {
-        todo!()
+        lock(&self.notices).clone()
     }
-}
-
-/// The formats the app may offer, for `handshake`.
-pub fn formats() -> Vec<String> {
-    todo!()
 }
