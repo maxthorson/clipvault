@@ -253,11 +253,12 @@ fn timeline(ui: &mut Ui, player: &mut Player, clip: &Clip, length: f64, rect: Re
     let r = ui.interact(rect, ui.scope_id().with("timeline"), Sense::CLICK | Sense::DRAG | Sense::FOCUSABLE);
     let r = state(r, Role::Slider, "Timeline", None, true);
     strip(ui.painter(), rect, 4.0, 4.0, &clip.moments, length);
-    if r.is_pointer_button_down_on() {
-        if let Some(at) = r.interact_pointer_pos() && length > 0.0 {
-            player.scrub(((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64 * length);
-        }
-    } else { player.end_scrub() }
+    // A quick tap can press and let go within one frame, so the button is already
+    // up here. The response still has the place.
+    if let Some(at) = r.interact_pointer_pos() && length > 0.0 {
+        player.scrub(((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64 * length);
+    }
+    if !r.is_pointer_button_down_on() { player.end_scrub() }
     let steps = ui.input(|i| i.num_accesskit_action_requests(r.id, Action::Increment) as f64 - i.num_accesskit_action_requests(r.id, Action::Decrement) as f64);
     if steps != 0.0 { player.skip(5.0 * steps) }
     ui.ctx().accesskit_node_builder(r.id, |node| {

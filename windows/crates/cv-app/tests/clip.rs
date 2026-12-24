@@ -5,7 +5,7 @@ mod common;
 use common::{Library, window::{DARK, Window}};
 use cv_app::{model::Destination, theme::{Accent, Theme}};
 use cv_player::Player;
-use eframe::egui::{Key, Modifiers, Rect, pos2, vec2};
+use eframe::egui::{Event, Key, Modifiers, PointerButton, Rect, pos2, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 use std::{path::{Path, PathBuf}, process::Command, sync::OnceLock, time::{Duration, Instant}};
@@ -178,6 +178,24 @@ fn the_timeline_follows_the_pointer() {
     assert!(!w.player().is_scrubbing());
     w.until("it plays on", |p| p.is_playing() && p.time() > 6.1);
     assert!(w.player().time() < 9.0);
+}
+
+#[test]
+fn a_quick_tap_moves_the_timeline_and_the_volume() {
+    let mut w = window(detailed());
+    w.open();
+    let tap = |w: &mut Window, name: &str, part: f32| {
+        let bar = w.h.get_by_label(name).rect();
+        let pos = pos2(bar.left() + bar.width() * part, bar.center().y);
+        let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        // All in one frame, as a touchpad or a busy computer sends it.
+        w.h.input_mut().events.extend([Event::PointerMoved(pos), button(true), button(false), Event::PointerGone]);
+        w.h.run_steps(2);
+    };
+    tap(&mut w, "Timeline", 0.5);
+    assert!(w.at(6.0) && !w.player().is_scrubbing(), "{}", w.player().time());
+    tap(&mut w, "Volume", 0.5);
+    assert!((w.app().model.settings.player_volume - 0.5).abs() < 0.02);
 }
 
 #[test]
