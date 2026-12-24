@@ -58,7 +58,8 @@ Still to do:
 ## Job 2: the Windows version (`windows-rust`)
 
 Read `windows/README.md`, `windows/PLAN.md` and `windows/native/PROGRAMS.md` on that branch.
-The whole workspace builds for Windows. **Nothing has ever run on Windows.**
+The whole workspace builds for Windows. The Windows engine, the app's window and the app's tests have run under Wine, a stand-in for Windows on Linux.
+**Nothing has ever run on Windows itself.**
 
 | Part | State |
 | --- | --- |
@@ -66,18 +67,17 @@ The whole workspace builds for Windows. **Nothing has ever run on Windows.**
 | `cv-vision` | Ported. 455 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
 | `cv-rules` | Ported. 4,852 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
 | `cv-library` | Ported. 580 public comparisons, none different. Private comparisons have not run |
-| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. llama.cpp, whisper.cpp and the search model have never run with it. See "Model files" below |
-| `cv-app` | Window, library, folders, search, activity, logs, settings, first run, scan and import are written. The clip page is a stand-in. Not yet reviewed side by side with the Mac app |
-| `cv-player` | Written and tested on the Mac with generated clips. Not connected to the app yet |
-| `native/` | `ffmpeg.sh` works for Mac and Windows. Its `linux` target is new and untested. Tesseract, llama.cpp and whisper.cpp have recipes, not scripts |
-| `installer/` | A working NSIS script from an early trial. It must learn the engine and model programs |
+| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. llama.cpp, whisper.cpp and the search model have never run with it. See "Model files" below |
+| `cv-app` | All pages are written, and compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
+| `cv-player` | Written, tested with generated clips and used by the clip page. Hardware decoding on Windows has never run |
+| `native/` | `ffmpeg.sh win` and `programs.sh` (Tesseract, llama.cpp, whisper.cpp) build every Windows program on Ubuntu 24.04. All start under Wine. The `linux` target is new and untested |
+| `installer/` | `package.sh` makes the whole installer, 41 MB, from the real programs. A 64-bit copy installed under Wine, the installed app opened its window and its engine made a library, and it uninstalled |
 
-Order that makes sense: build the clip page on `cv-player`, connect the app to `cv-engine`, review every screen
-against the Swift source, then make the installer.
+Next: try the installer on the Windows laptop: the graphics card, the real models and hardware decoding. Under Wine, 1 of about
+a dozen starts of the installed app showed no window within 14 seconds. The cause is unknown and it did not come back.
 
-**Model files:** `cv-engine/src/downloads.rs` checks each file's size and SHA-256, but still asks Hugging Face for
-`main` instead of a fixed commit. The search model also needs the size and SHA-256 of its `tokenizer.json` and
-`config.json`. Until they are added, search by meaning cannot work on Windows.
+**Model files:** `cv-engine/src/downloads.rs` asks Hugging Face for fixed commits and checks every file's size and
+hash. They were compared with what the site says on December 24, 2026. No model has been downloaded or run with it.
 
 When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
 
@@ -99,7 +99,7 @@ cd windows && cargo test --workspace --no-fail-fast
 | Real models | No | Yes: MLX, and the Windows model files through llama.cpp | Yes, once the engine exists |
 | The owner's clips and library | **No, and never upload them** | Yes | Only what the owner puts there |
 | Build the Windows `.exe` | Yes, with mingw-w64 | Yes | Yes, with MSYS2 |
-| Run the Windows `.exe` | No | No | **Yes, the only place** |
+| Run the Windows `.exe` | Only under Wine | No | **Yes, the only real check** |
 
 In a cloud session, start with `bash tools/setup_cloud.sh`. It works there. Ubuntu's FFmpeg 6.1.1 is too old for
 five tests in `tests/test_recorders.py`, which pass with 9.1. `windows/native/ffmpeg.sh` also needs `ffmpeg.org` and
