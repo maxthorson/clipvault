@@ -695,6 +695,14 @@ fn royale(hud: &Object, won: f64) -> bool {
     })
 }
 
+/// Two seconds after the event starts, but not after the clip. Python keeps a whole number whole.
+fn end(event: &Object, duration: f64) -> Json {
+    match event.get("start").and_then(Json::as_i64) {
+        Some(start) if ((start + 2) as f64) < duration => (start + 2).into(),
+        _ => duration.min(start(event) + 2.0).into(),
+    }
+}
+
 /// The map a result belongs to. A summary screen still shows the previous match.
 fn result_map(hud: &Object, event: &Object, name: &str) -> String {
     let t = start(event);
@@ -731,7 +739,7 @@ pub fn describe(metadata: &Object, game: &str, recording: &Object, hud: &Object,
         }
         let mut event = public(source, game);
         let kind = text(source, "type");
-        event.insert("end".into(), duration.min(start(&event) + 2.0).into());
+        event.insert("end".into(), end(&event, duration));
         event.insert("kind".into(), kind.into());
         if RESULTS.contains(&kind) {
             let level = titles::level(source);

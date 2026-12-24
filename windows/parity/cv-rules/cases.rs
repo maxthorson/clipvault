@@ -17,6 +17,15 @@ fn text(value: &Value) -> &str {
     value.as_str().unwrap()
 }
 
+/// Python also takes None where Rust takes an empty text or list.
+fn text_or_none(value: &Value) -> &str {
+    if value.is_null() { "" } else { text(value) }
+}
+
+fn list_or_none(value: &Value) -> &[Value] {
+    if value.is_null() { &[] } else { list(value) }
+}
+
 fn object(value: &Value) -> &Object {
     value.as_object().unwrap()
 }
@@ -163,7 +172,7 @@ fn answer(kind: &str, input: &Value) -> Value {
         "award" => hud::award(text(input)).into(),
         "title" => titles::clip_title(at(0), at(1), at(2), list(&input[3]), object(&input[4])).into(),
         "level" => titles::level(object(input)).into(),
-        "rules" => json!(organize::rules(at(0), list(&input[1]))),
+        "rules" => json!(organize::rules(at(0), list_or_none(&input[1]))),
         "icon" => organize::game_icon(text(input)).into(),
         "won" => organize::match_won(object(&input[0]), at(1)).into(),
         "definition" => taxonomy::definition(),
@@ -196,7 +205,7 @@ fn answer(kind: &str, input: &Value) -> Value {
         "place" => places::key(text(input)).into(),
         "maps" => places::maps().iter().map(|(k, v)| (k.clone(), json!(v))).collect::<Object>().into(),
         "titled" => places::titled(at(0), at(1), &segments(&input[2])).into(),
-        "killer" => places::killer(at(0), at(1)).into(),
+        "killer" => places::killer(at(0), text_or_none(&input[1])).into(),
         "labels" => places::labels(object(input)).into(),
         "infer" => json!(places::infer(&counts(input).unwrap())),
         "read" => places::read(at(0), &samples(&input[1]), &counts(&input[2]).unwrap()).into(),
