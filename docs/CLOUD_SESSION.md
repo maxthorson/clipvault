@@ -94,8 +94,31 @@ together. They say nothing about how well it reads real gameplay.
   playing on time while others were indexed.
 - Closing the app during indexing left no program running, and the next scan did the rest.
 - Fixed: a quick tap on the timeline was lost when the press and release came within one frame.
-- Open: the video model repeated itself until its answer was cut off for one part of one clip, in both runs. Whisper wrote
-  "." or "Thank you." for tracks that only held a hum.
+- The video model repeated itself until its answer was cut off for one part of one clip, in both runs. See the next
+  section. Whisper wrote "." or "Thank you." for tracks that only held a hum. `whisper.patch` was made for that later.
+
+### Real gameplay on the Windows laptop
+
+December 24, 2026. The same installed release, before the changes named below, and a separate library with 34 of the owner's
+clips. None is a holdout clip. **Six are finished and compared, 28 are left.** The library and the clips stay on the laptop.
+
+- The game was right in all six: Among Us, Assetto Corsa, Astroneer twice, DayZ and Fortnite.
+- Fortnite: all 4 kills and 3 deaths are real, with the right times, map and island code. They were checked against the frames, the
+  score on screen and the recorder's own markers. Nothing was made up.
+- Among Us: map, rooms and three separate sound tracks were right. It missed a body report and the vote after it.
+- The other four claim no events. The review labels name no kill, death, win or loss in them.
+- **Speed was 7 to 11 minutes for a clip of one minute**, and longer for Fortnite. The laptop's power mode held the card at
+  18 to 20 W and often 210 MHz. Try again in a faster power mode before calling this the app's speed.
+- **Answers were cut off often**, for at least 6 parts in a row in one clip. The model counted on from a number or repeated a banner until
+  its 320 tokens were gone, so scene, action and tags were lost.
+- Fixed in the code: such a part is asked once more, with lists limited to six phrases. A script on the laptop asked the real
+  model that way about 6 cut-off parts, and all 6 came back whole. 6 good parts stayed sensible. The Rust code for it has
+  only had its unit tests. It changes the vision model's version, so clips are looked at again.
+
+An installer with this fix and the engine fixes of December 24 was built in a cloud session and given to the owner. It has not
+been installed anywhere yet. The app, player and engine tests pass on Linux with a software graphics driver.
+
+Next: install that build, index the other clips, and compare them with `evaluation/full_review_observations.csv`.
 
 ### The three fixes of job 3 in Rust
 
