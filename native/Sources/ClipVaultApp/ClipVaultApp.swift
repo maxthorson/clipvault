@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-@main
+@main @MainActor
 struct ClipvaultApplication: App {
-    @StateObject private var model = AppModel()
+    @State private var model = AppModel()
 
     var body: some Scene {
         WindowGroup("Clipvault") {
@@ -15,6 +15,19 @@ struct ClipvaultApplication: App {
         .windowToolbarStyle(.unifiedCompact)
 
         MenuBarExtra {
+            MenuBarItems(model: model)
+        } label: {
+            MenuBarIcon(model: model)
+        }
+    }
+}
+
+/// Views of their own, so only they redraw when the status changes.
+private struct MenuBarItems: View {
+    let model: AppModel
+
+    var body: some View {
+        Group {
             Label(model.status, systemImage: model.isGameRunning ? "pause.circle" : "checkmark.circle")
             Divider()
             Button("Refresh Library") { model.refresh() }
@@ -30,18 +43,24 @@ struct ClipvaultApplication: App {
                 model.shutdown()
                 NSApplication.shared.terminate(nil)
             }
-        } label: {
-            if model.isGameRunning {
-                Image(systemName: "gamecontroller.fill").accessibilityLabel("Clipvault, game running")
-            } else {
-                Image(nsImage: VaultMark.menuBarImage).accessibilityLabel("Clipvault")
-            }
+        }
+    }
+}
+
+private struct MenuBarIcon: View {
+    let model: AppModel
+
+    var body: some View {
+        if model.isGameRunning {
+            Image(systemName: "gamecontroller.fill").accessibilityLabel("Clipvault, game running")
+        } else {
+            Image(nsImage: VaultMark.menuBarImage).accessibilityLabel("Clipvault")
         }
     }
 }
 
 struct ContentView: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     @AppStorage("vaultAccent") private var accentName = VaultAccent.mint.rawValue
 
     private var accent: VaultAccent { VaultAccent(rawValue: accentName) ?? .mint }
@@ -98,7 +117,7 @@ struct ContentView: View {
 }
 
 struct VaultSidebar: View {
-    @ObservedObject var model: AppModel
+    @Bindable var model: AppModel
     @State private var editing: Editing?
     @State private var folderToDelete: FolderRecord?
     @AppStorage("showGameFolders") private var showGames = true
@@ -214,7 +233,7 @@ struct VaultSidebar: View {
 /// Makes a folder for each game and for wins, aces and multikills. What it
 /// made is named right here, with a way back.
 struct AutoFoldersButton: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -252,35 +271,22 @@ struct SidebarRow: View {
 }
 
 struct LibraryView: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     let title: String
     let folderID: Int?
     private var folder: FolderRecord? { model.folders.first { $0.id == folderID } }
     @State private var selectedGame: String?
+    @State private var digests = LibraryDigestCache()
 
     private let columns = [GridItem(.adaptive(minimum: 248), spacing: 20, alignment: .top)]
-    /// Most recorded first, so the usual games never need scrolling.
-    private var games: [(name: String, count: Int)] {
-        Dictionary(grouping: model.clips, by: \.game)
-            .map { (name: $0.key, count: $0.value.count) }
-            .sorted { ($1.count, $0.name) < ($0.count, $1.name) }
-    }
-    private var visibleClips: [ClipRecord] {
-        guard let selectedGame else { return model.clips }
-        return model.clips.filter { $0.game == selectedGame }
-    }
-    /// The clip with the most of your own kills, when one stands out.
-    private var featured: ClipRecord? {
-        guard visibleClips.count > 6 else { return nil }
-        let best = visibleClips.max { ($0.playerKills, $0.recordedAt) < ($1.playerKills, $1.recordedAt) }
-        return best.flatMap { $0.playerKills > 1 ? $0 : nil }
-    }
-    private var months: [ClipMonth] { ClipMonth.group(visibleClips) }
 
     // No animation. Cross-fading a whole grid leaves ghosts of the old cards.
     private func select(_ game: String?) { selectedGame = game }
 
     var body: some View {
+        let digest = digests.digest(of: model.clips, revision: model.clipsRevision, game: selectedGame)
+        let (games, visibleClips, featured, months) = (digest.games, digest.visibleClips, digest.featured, digest.months)
+        let folder = self.folder, folders = model.folders
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 16) {
@@ -324,7 +330,7 @@ struct LibraryView: View {
                                 ForEach(month.clips) { clip in
                                     ClipCard(
                                         clip: clip,
-                                        folders: model.folders,
+                                        folders: folders,
                                         currentFolderID: folderID,
                                         open: { model.open(clip) },
                                         favorite: { model.toggleFavorite(clip) },
@@ -436,7 +442,7 @@ struct FeaturedClip: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .top, spacing: 24) {
-                    ClipThumbnail(path: clip.thumbnailPath)
+                    ClipThumbnail(path: clip.thumbnailPath, version: clip.updatedAt)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .frame(minWidth: 340, maxWidth: 520)
                     VStack(alignment: .leading, spacing: 6) {
@@ -505,7 +511,7 @@ struct ClipCard: View {
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 10) {
-                ClipThumbnail(path: clip.thumbnailPath)
+                ClipThumbnail(path: clip.thumbnailPath, version: clip.updatedAt)
                     .overlay(alignment: .bottomTrailing) {
                         Text(clip.durationLabel)
                             .font(.caption.weight(.medium).monospacedDigit())
@@ -602,28 +608,6 @@ struct ClipCard: View {
     }
 }
 
-struct ClipThumbnail: View {
-    let path: String
-
-    var body: some View {
-        // The frame sets the size and the image fills it. Letting the image
-        // set the size makes cards wider than their column.
-        Rectangle()
-            .fill(Color.primary.opacity(0.055))
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .overlay {
-                if !path.isEmpty, let image = NSImage(contentsOfFile: path) {
-                    Image(nsImage: image).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "play.rectangle")
-                        .font(.largeTitle.weight(.light))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .clipped()
-    }
-}
-
 struct FilterPillLabel: View {
     let title: String
     var count: Int?
@@ -711,11 +695,12 @@ struct LibraryEmptyState: View {
 }
 
 struct SearchView: View {
-    @ObservedObject var model: AppModel
+    @Bindable var model: AppModel
     @FocusState private var searchFocused: Bool
     private let columns = [GridItem(.adaptive(minimum: 248), spacing: 20, alignment: .top)]
 
     var body: some View {
+        let folders = model.folders
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VaultSectionHeader(
@@ -781,7 +766,7 @@ struct SearchView: View {
                         ForEach(model.searchResults) { clip in
                             ClipCard(
                                 clip: clip,
-                                folders: model.folders,
+                                folders: folders,
                                 currentFolderID: nil,
                                 open: { model.open(clip) },
                                 favorite: { model.toggleFavorite(clip) },
@@ -800,7 +785,7 @@ struct SearchView: View {
 }
 
 struct IndexBanner: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     @Environment(\.vaultAccent) private var accent
 
     var body: some View {
@@ -822,7 +807,7 @@ struct IndexBanner: View {
 }
 
 struct SettingsView: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     @AppStorage("vaultAccent") private var accentName = VaultAccent.mint.rawValue
 
     var body: some View {

@@ -29,6 +29,9 @@ IDENTIFIED = {
     "recorder + layout": "Recorder metadata and screen layout", "filename + layout": "File name and screen layout",
     "recorder + filename": "Recorder metadata and file name", "vision + layout": "Video model and screen layout",
     "vision + label": "Video model and the clip's label", "unresolved": "Not enough evidence",
+    "vision + screen text": "Video model and on-screen text", "vision + name": "Video model and the file or folder name",
+    "vision, whole clip": "Video model, across the whole clip", "filename + screen text": "File name and on-screen text",
+    "folder + screen text": "Folder name and on-screen text",
     "conflict": "The label and the picture disagree",
 }
 KEEP_RUNS = 10
@@ -208,6 +211,23 @@ class Run:
                      clip=self.clip, action="retryClip", error=error)
 
     @quiet
+    def no_picture(self, error):
+        self.log.add("warning", "media", "no_picture", "No picture could be made for {clip}. The clip itself is not affected.",
+                     clip=self.clip, action="retryClip", error=error)
+
+    @quiet
+    def sound(self, noise, trouble):
+        """Say what the transcript leaves out."""
+        if noise:
+            logbook.model_event(self.log, "transcription", "noise", segments=noise)
+        unread = [f"Track {track + 1}: {'read in part' if kind == 'partial' else 'not read'}"
+                  for track, kind in sorted(trouble.items()) if kind != "silent"]
+        if unread:
+            self.log.add("warning", "media", "audio_incomplete",
+                         "Some of the sound in {clip} could not be read, so its transcript may be incomplete.",
+                         " · ".join(unread), clip=self.clip, action="retryClip")
+
+    @quiet
     def missing(self):
         if Path(self.clip["filepath"]).parent.is_dir():
             return self._report("source_missing")
@@ -316,6 +336,7 @@ def job_rows(storage, states=(), job_id=None):
             FROM jobs j JOIN clips c ON c.id=j.clip_id LEFT JOIN highlights h ON h.clip_id=c.id
             LEFT JOIN runs r ON r.id=(SELECT MAX(id) FROM runs WHERE clip_id=c.id)
             {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY j.created_at,j.id""", params)]
+    storage.with_pictures(rows, "clip_id")
     for row in rows:
         title, moments = _headline(row["game"], row.pop("facts"))
         row.update(title=title, moment_count=moments, favorite=bool(row["favorite"]),

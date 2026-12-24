@@ -280,6 +280,8 @@ def test_old_video_model_still_searches_and_asks_for_the_new_one(tmp_path: Path,
     first.dispatch("processQueueNow", {})
     assert storage.get_job(job_id)["state"] == JobState.COMPLETE
 
+    # The results stand in for real ones, which an engine with real models keeps.
+    monkeypatch.setattr("clipvault.fake_mode.discard_results", lambda _storage: 0)
     backend = Backend(storage)
     only_old_video_model(backend, monkeypatch)
     vision = next(row for row in backend.dispatch("getModelStatus", {}) if row["key"] == "vision")

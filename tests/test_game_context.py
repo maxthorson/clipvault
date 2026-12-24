@@ -502,7 +502,6 @@ def test_new_readers_refresh_a_finished_clip_without_its_models(tmp_path, monkey
                    extract_audio=lambda *a: [path], extract_thumbnail=lambda *a: a[2])
     for name, reply in replies.items():
         monkeypatch.setattr(FFmpegMedia, name, reply)
-    monkeypatch.setattr(games, "visual_vote", lambda paths: "Valorant")
     monkeypatch.setattr(hud, "ocr_path", lambda: "tesseract")
     monkeypatch.setattr(hud, "scan", lambda *a, **k: calls.append("scan") or happened(map="Lotus", observations=[]))
     models = FakeVisionProvider(), FakeTranscriptionProvider()

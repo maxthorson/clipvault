@@ -74,9 +74,30 @@ can remove them. The packaged configuration omits those optional dependencies.
 | Intake | `discovery.py`, `monitoring.py` and `storage.py` handle file stability, fingerprints, jobs, recovery and source availability. Selected games block background processing through a 60-second post-exit cooldown. |
 | Evidence | `pipeline.py` coordinates versioned, resumable stages. `media.py` and `recording.py` probe streams, read recorder metadata and extract samples. Inspect the full timeline at 0.5-second intervals. Preserve segment checkpoints and cancellation. |
 | Models | `providers/mlx.py` runs Qwen3.5 9B 4-bit, Whisper large-v3-turbo and BGE Small locally. `model_downloads.py` handles readiness. `taxonomy.py` and `decision_providers.py` handle controlled tags and the optional BGE/Laya/GLiClass council. |
-| Context | `games.py` combines recorder, filename, visual layout and vision votes. `hud.py`, `player_events.py`, `places.py` and `minimap.py` check timed evidence. `synthesis.py` assembles searchable text. |
+| Context | `games.py` combines recorder, filename, vision and on-screen text. `hud.py`, `player_events.py`, `places.py` and `minimap.py` check timed evidence. `synthesis.py` assembles searchable text. |
 | Retrieval | `storage.py` owns SQLite schema 5 including optional highlights, folders, run timings and logs. `search.py` and `filters.py` combine text, vectors, structured filters and timed matches. `details.py` groups properties for display. |
 | Organizing | `organize.py` holds the rules for automatic folders. `activity.py` records stage timings, explains failures and builds the activity view. `logbook.py` writes the log. |
+
+### Keep the window answering
+
+The spinning cursor means the main thread is waiting. These rules keep it free:
+
+- `BackendClient` reads, parses and builds records on its own queue. Pass `decode` for
+  any reply longer than a few rows. The main thread only assigns the result.
+- `AppModel` uses `@Observable`, so a view redraws only for what it reads. Assign through
+  `update(_:to:)` when a value often stays the same, and keep text that changes every
+  second in a small view of its own.
+- Engine events come in bursts for hours. Send refreshes they cause through a
+  `Coalescer`, which always runs once more at the end. Refresh at once for a press.
+- Reach clip files through `DriveAccess`, because a sleeping drive can take seconds to
+  answer. Load pictures through `ThumbnailStore`.
+- Work out what a card or page shows once, in `ClipRecord.init` or `LibraryDigest`.
+- In the engine, a slow request goes in `SLOW_METHODS`, or in `MODEL_METHODS` if it uses
+  the models. Any other method holds up every request behind it.
+
+If it still happens, run `sample Clipvault 10 -file ~/Desktop/clipvault-sample.txt` in
+Terminal while the cursor spins. The top of `com.apple.main-thread` names the cause. The
+file contains local paths, so keep it out of the repository.
 
 ## Folders, activity and logs
 
@@ -132,7 +153,8 @@ can remove them. The packaged configuration omits those optional dependencies.
 - Validate `my kills`, `my deaths`, `my ace`, `my clutch` and ordinary match
   awards separately. A feed change, someone's speech or a free-form caption
   alone cannot establish a personal event. Valorant uses a local row marker,
-  onset, persistence and a medal for kills. Check spectator views, events already
+  onset, persistence and a medal for kills. [Game context](GAME_CONTEXT.md)
+  lists what counts in each game. Check spectator views, events already
   visible at cut-in and teammate awards. Fortnite has separate elimination cues.
   Unfamiliar games have a narrower set of supported announcements.
 - The mark is drawn in code by `VaultMark.swift`. After changing it run
@@ -151,6 +173,8 @@ can remove them. The packaged configuration omits those optional dependencies.
   screen. Its text never becomes an event, title, tag or search text by itself.
   An event that OCR did not classify also needs a line of on-screen text close to
   the notice at that moment (`hud._traced`), and none is made without Tesseract.
+- A crop that Tesseract can't read counts as blank. The clip keeps its other
+  text and events. If most crops fail, the clip is read again at the next start.
 - `ocr.py` runs Tesseract for the HUD reader. Crops of several frames share one
   process and an identical crop is read once. This changes the speed, never the
   text. After changing it, compare the raw samples of a replay, not only events.
@@ -161,16 +185,18 @@ can remove them. The packaged configuration omits those optional dependencies.
 - The vision model is pinned by revision in `providers/mlx.py`, with its reasoning
   switched off so the 320 tokens go to the answer. Put a replaced model in
   `RETIRED_MODELS`, which keeps its name on old clips and explains the new
-  download. Finished clips stay as they are. Indexing one again repeats the vision
-  work and reuses its transcript and stored on-screen text, if that text was read
-  with the current HUD rules for the same game. Search needs only the search model.
+  download. Search needs only the search model.
+- Finished clips are read again when the rules change, so old and new clips turn out
+  the same. `pipeline.rules()` joins every rule version and the two model names, and a
+  finished clip stores it under the stage `rules`. `Storage.outdated_jobs` lists the
+  others. The next scan or background run takes them after all new clips, starting with
+  those that have no game or no events. A clip keeps its earlier result until the new
+  one is complete, also after a failure or a stop. Steps whose own version did not
+  change are reused. A new vision model or prompt repeats the slow part for the whole
+  library, about 100 seconds per clip on the owner's Mac.
 - [Game context](GAME_CONTEXT.md) documents the sources and rebuild procedures.
   The 16-map Valorant callout classifier uses simulated observations. Minimap
-  matching uses geometric checks on numeric descriptors. The separate
-  `game_layouts.npz` holds linear weights and a threshold per game. Rebuilding
-  it requires local frames with checked games. The repository ships usable weights.
-  After a `games.VERSION` bump, list a version in `COMPATIBLE` only if its agreed
-  results still stand. Cached vision survives unless the game name changes.
+  matching uses geometric checks on numeric descriptors.
   Changing evidence rules or reference data requires reviewing checkpoint
   versions and testing reimport of an older clip.
 
@@ -181,6 +207,20 @@ The normal engine uses `~/Library/Application Support/Clipvault` with a legacy
 with `CLIPVAULT_DATA_DIR` or the CLI's global `--data-dir` before a subcommand.
 `clipvault-engine` ignores command-line arguments. A test of it must set
 `CLIPVAULT_DATA_DIR` and `CLIPVAULT_FAKE_PROVIDERS=1`, or it opens the real library.
+
+Test models make up every transcript and description. `CLIPVAULT_FAKE_PROVIDERS=1` works
+only in a library that was started with it (`testModels` in its settings), never in the
+app's own folder or one with real results. Otherwise the engine ignores it, uses the real
+models and says so in Logs. `testModels` in the `handshake` and `getSystemStatus` replies
+tells which models are in use. When an engine with real models opens a library, it removes
+every result from a test model and queues those clips. They are missing from the library
+view until they are analyzed again. Files, folders and favorites stay. See `fake_mode.py`.
+
+`speech.py` decides what goes into a transcript. A saved one carries `speech.VERSION`.
+When you change how speech is heard, raise it only if old transcripts are wrong, because
+each clip takes minutes, and keep `speech.usable` accepting the good ones. `getClip` returns
+`transcript_status`: `ready`, `no_speech`, `no_audio`, `partial`, `pending` or `failed`.
+
 Storage initialization can recover interrupted jobs. Keep one engine per
 library. For passive inspection use read-only SQLite against `clipvault.sqlite3`.
 Use a consistent SQLite backup before migration experiments.

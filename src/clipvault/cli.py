@@ -2,15 +2,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any, Sequence, TextIO
 
 from clipvault.domain import JobState
-from clipvault.server import Backend, default_data_dir, fake_provider_factory
-from clipvault.storage import Storage
+from clipvault.server import Backend, default_data_dir, open_backend
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -62,11 +60,6 @@ def _parser() -> argparse.ArgumentParser:
     download = model_commands.add_parser("download", help="Download missing local models.")
     download.add_argument("keys", nargs="*", help="Optional model keys; default is all models.")
     return parser
-
-
-def _make_backend(data_dir: Path) -> Backend:
-    factory = fake_provider_factory if os.environ.get("CLIPVAULT_FAKE_PROVIDERS") == "1" else None
-    return Backend(Storage(data_dir), factory)
 
 
 def _write_json(stream: TextIO, value: Any) -> None:
@@ -121,6 +114,8 @@ def _human_output(command: str, value: Any) -> str:
             f"Jobs: {jobs}",
             f"Models ready: {ready}/{len(value['models'])}",
             f"FFmpeg: {'ready' if value['system']['ffmpeg'] else 'missing'}",
+            *(["Test models are in use. Transcripts and descriptions are made up."]
+              if value["system"].get("testModels") else []),
         ))
     return str(value)
 
@@ -133,7 +128,7 @@ def run(
     stderr: TextIO = sys.stderr,
 ) -> int:
     args = _parser().parse_args(argv)
-    backend = backend or _make_backend(args.data_dir)
+    backend = backend or open_backend(args.data_dir)
     backend.emit = lambda event, payload: stderr.write(
         json.dumps({"event": event, "payload": payload}, separators=(",", ":")) + "\n"
     )
