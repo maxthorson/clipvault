@@ -1,0 +1,1350 @@
+{"kind":"classify","input":"a Stars","output":null}
+{"kind":"award","input":"a Stars","output":""}
+{"kind":"killer","input":["Overwatch 2","ASSIST +50"],"output":""}
+{"kind":"named","input":["B Tube","B Tub"],"output":true}
+{"kind":"closest","input":["BTube",["Mexico","Gibraltar","A Cubby","Mid Top","Smol Beans","modes","Holly Hedges","Drift","Bugswatter Beach","modes","Dark Forest","Moira","B Tube"],0.8],"output":"B Tube"}
+{"kind":"game","input":"UnkNon","output":["unknon","Unknon","general","Read the game's own result, objective, achievement or score banners.","unknon"]}
+{"kind":"place","input":"a Stars","output":"a stars"}
+{"kind":"minecraft","input":["Plalns","You died!","Royal PAlace"],"output":""}
+{"kind":"infer","input":{"Icebox":3,"Flooded Frogs":1,"Royal Palace":3,"Workshop Chamber":2,"Swamp":3,"B Site":2},"output":["",[]]}
+{"kind":"classify","input":"BeliveR Beach","output":null}
+{"kind":"award","input":"BeliveR Beach","output":""}
+{"kind":"killer","input":["Minecraft","You Scored"],"output":""}
+{"kind":"named","input":["B Link","B Lin"],"output":true}
+{"kind":"closest","input":["BLin",["Shaken Sanctuary","modes","escort","Supernova Accademy","Mid Pizza","Empire of Eternal Night","A Link","Bifrost Garden","Mid Bottom","https://www.fortnite.com/@chhetz/8765-4125-9209","modes","A Secret","B Link"],0.8],"output":"B Link"}
+{"kind":"game","input":"MinecrafT","output":["minecraft","Minecraft","sandbox","Read named dimensions, biomes, advancements, achievements and death notices.","minecraft"]}
+{"kind":"place","input":"BeliveR Beach","output":"beliver beach"}
+{"kind":"minecraft","input":["CLUTCH","You died!","Mauga"],"output":""}
+{"kind":"infer","input":{"The Hive":3,"A Bridge":2,"Sunken Shores":3,"elimination":4,"B Tower":4},"output":["Abyss",[]]}
+{"kind":"classify","input":"DEFEAT","output":"defeat"}
+{"kind":"award","input":"DEFEAT","output":""}
+{"kind":"killer","input":["Counter-Strike 2","ELIMINATED player"],"output":""}
+{"kind":"named","input":["Tokyo, Japan","Tok|yo, Japan"],"output":true}
+{"kind":"closest","input":["Toky-o, Japan",["setting","the throne room","The Agency","modes","A Main","Attacker Side Link","Snowy Plains","Inferno","Shattered Slabs","Castle Doom","New Sanctuary","Navigation","Tokyo, Japan"],0.8],"output":"Tokyo, Japan"}
+{"kind":"game","input":"Ove.rwatch 2","output":["ove rwatch 2","Ove.Rwatch 2","general","Read the game's own result, objective, achievement or score banners.","ove.rwatch 2"]}
+{"kind":"place","input":"DEFEAT","output":"defeat"}
+{"kind":"minecraft","input":["you eliminated Zunget","You died!","TEAM ELIMINATED"],"output":""}
+{"kind":"infer","input":{"Anran":3,"Snow Abode":3,"Iraq":2,"A Site":3,"Attacker Side Spawn":3},"output":["",[]]}
+{"kind":"classify","input":"Shimmering Shrine","output":null}
+{"kind":"award","input":"Shimmering Shrine","output":""}
+{"kind":"killer","input":["Overwatch 2","you clutcheD"],"output":""}
+{"kind":"named","input":["setting","eTting"],"output":true}
+{"kind":"closest","input":["settng",["Sojourn","Mid Pillar","modes","Security","A Sewer","Castillo","A Site","4496-8509-3370","Breeze","A Link","modes","Dusty Divot","setting"],0.8],"output":"setting"}
+{"kind":"game","input":"OverwAtCh 2","output":["overwatch 2","Overwatch 2","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","overwatch"]}
+{"kind":"place","input":"Shimmering Shrine","output":"shimmering shrine"}
+{"kind":"minecraft","input":["YOU PLACED #7","You died!","A Lobby"],"output":""}
+{"kind":"infer","input":{"Masked Meadows":4,"Baptiste":2,"B Window":3,"Hazard":2,"Bifrost Garden":2,"setting":1},"output":["",[]]}
+{"kind":"classify","input":"ATTACK","output":null}
+{"kind":"award","input":"ATTACK","output":""}
+{"kind":"killer","input":["Among Us","'FLAWLESS"],"output":""}
+{"kind":"named","input":["A Link","A' Link"],"output":true}
+{"kind":"closest","input":["A Lin|'k",["Dorado","modes","B Green","setting","Throne of Knull","A Main","Mangrove Swamp","B Lobby","Haven","Jungle","Iceland","Logjam Junction","A Link"],0.8],"output":"A Link"}
+{"kind":"game","input":"Rinbow Six Siege","output":["rinbow six siege","Rinbow Six Siege","general","Read the game's own result, objective, achievement or score banners.","rinbow six siege"]}
+{"kind":"place","input":"ATTACK","output":"attack"}
+{"kind":"minecraft","input":["ELI|MINATED B","You died!","OVERTIME"],"output":""}
+{"kind":"infer","input":{"Eichenwalde":4,"Bugsw atter Beach":3,"Wooded Badlands":1},"output":["",[]]}
+{"kind":"classify","input":"0:45","output":null}
+{"kind":"award","input":"0:45","output":""}
+{"kind":"killer","input":["Fortnite","UPPER ENGINE"],"output":""}
+{"kind":"named","input":["Fracture","Fractur e"],"output":true}
+{"kind":"closest","input":["FracTure",["modes","Lijiang Tower","Masked Meadows","showcase_races","modes","workshop","B Upper","Mid Tiles","A Lobby","Demon's Domain","setting","Rumble Ruins","Fracture"],0.8],"output":"Fracture"}
+{"kind":"game","input":"Rolox","output":["rolox","Rolox","general","Read the game's own result, objective, achievement or score banners.","rolox"]}
+{"kind":"place","input":"0:45","output":"0 45"}
+{"kind":"minecraft","input":["BOMB PLANTED","You died!","you assisted RIVALONE"],"output":""}
+{"kind":"infer","input":{"Defender Side Window":1,"A Ln":4},"output":["",[]]}
+{"kind":"classify","input":"QUICK MATCH","output":null}
+{"kind":"award","input":"QUICK MATCH","output":""}
+{"kind":"killer","input":["PEAK","1234-5678-9012"],"output":""}
+{"kind":"named","input":["A Door","A Doo"],"output":true}
+{"kind":"closest","input":["A Door",["modes","Shiny Sound","Practice Range","B Tower","Reality Falls","Mid Bottom","setting","Black Forest","Mercy","phrases","domination","Runasapi","A Door"],0.8],"output":"A Door"}
+{"kind":"game","input":"Marvel R\u00e9ivals","output":["marvel r ivals","Marvel R\u00e9ivals","general","Read the game's own result, objective, achievement or score banners.","marvel r\u00e9ivals"]}
+{"kind":"place","input":"QUICK MATCH","output":"quick match"}
+{"kind":"minecraft","input":["control","You died!","PERSONAL BEST"],"output":""}
+{"kind":"infer","input":{"modes":4,"Haza!rD":3,"Horizon Lunar Colony":2,"https://fortnite-api.com/v1/map":3},"output":["",[]]}
+{"kind":"classify","input":"samp1e was slai|n by Zombie","output":null}
+{"kind":"award","input":"samp1e was slai|n by Zombie","output":""}
+{"kind":"killer","input":["Rocket League","Leaky Lake"],"output":""}
+{"kind":"named","input":["Skirmish C","skirmish C"],"output":true}
+{"kind":"closest","input":["Skirm-ish C",["Defender Side Spawn","setting","Defender Side Spawn","setting","B Long","A Link","modes","modes","forza horizon 6","Chopped Shop","A Elbow","B Back","Skirmish C"],0.8],"output":"Skirmish C"}
+{"kind":"game","input":"mong Us","output":["mong us","Mong Us","general","Read the game's own result, objective, achievement or score banners.","mong us"]}
+{"kind":"place","input":"samp1e was slai|n by Zombie","output":"samp1e was slai n by zombie"}
+{"kind":"minecraft","input":["SHIELDS","You died!","MAT\u00e9CH POIN7"],"output":""}
+{"kind":"infer","input":{"Numbani":4,"the bifrost garden":1,"B Snowman":3,"Ayutthaya":4,"B Screen":3},"output":["",[]]}
+{"kind":"classify","input":"setting","output":null}
+{"kind":"award","input":"setting","output":""}
+{"kind":"killer","input":["Overwatch","PLACED #1"],"output":""}
+{"kind":"named","input":["Skirmish D","Skirm|is D"],"output":true}
+{"kind":"closest","input":["krmish D",["Defender Side Spawn","A Lobby","island_words","A Ramps","Defender Side Spawn","Mid Wood Doors","Admin","1v1 Build Fights","Humble Hills","A Long","setting","places","Skirmish D"],0.8],"output":"Skirmish D"}
+{"kind":"game","input":"ROcket eague","output":["rocket eague","Rocket Eague","general","Read the game's own result, objective, achievement or score banners.","rocket eague"]}
+{"kind":"place","input":"setting","output":"setting"}
+{"kind":"minecraft","input":["CHERRY GROVE","You died!","Map: Wrong Menu"],"output":""}
+{"kind":"infer","input":{"B Arch":4,"the stellar spaceport":2,"B Orange":3,"Attacker Side Box":1,"Frenzy Farm":1},"output":["",[]]}
+{"kind":"classify","input":" ","output":null}
+{"kind":"award","input":" ","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","YOU WERE KILLED"],"output":""}
+{"kind":"named","input":["Attacker Side Link","Attaker Side Link"],"output":true}
+{"kind":"closest","input":["Attacker  Slde Link",["Mid Bottom","B Link","modes","Pearl","Roadhog","elimination","setting","Ranger's Rest","B Cubby","First Order Base","Fort Jonesy","Mangrove Swamp","Attacker Side Link"],0.8],"output":"Attacker Side Link"}
+{"kind":"game","input":"PEAK","output":["peak","PEAK","general","Read the game's own result, objective, achievement or score banners.","peak"]}
+{"kind":"place","input":" ","output":""}
+{"kind":"minecraft","input":["MATCH POINT","You died!","Sojourn"],"output":""}
+{"kind":"infer","input":{"New York, United States":1,"Mid Top":3,"Defender Side Box":4},"output":["",[]]}
+{"kind":"classify","input":"Buy Phase","output":"buy phase"}
+{"kind":"award","input":"Buy Phase","output":""}
+{"kind":"killer","input":["Marathon","Defend the Throne Room"],"output":""}
+{"kind":"named","input":["Snobby Shores","SnObby Shorcs"],"output":true}
+{"kind":"closest","input":["Snoby Shores",["A Shop","A Main","A Hall","Mid Bottom","B Site","Vertigo","setting","The Titan","Cradle","Coral Castle","Haven","B Tree","Snobby Shores"],0.8],"output":"Snobby Shores"}
+{"kind":"game","input":"Overwat-Ch","output":["overwat ch","Overwat Ch","general","Read the game's own result, objective, achievement or score banners.","overwat-ch"]}
+{"kind":"place","input":"Buy Phase","output":"buy phase"}
+{"kind":"minecraft","input":["x","You died!","you fragged sample"],"output":""}
+{"kind":"infer","input":{"B Main":3,"modes":1},"output":["",[]]}
+{"kind":"classify","input":"TEAM KILL!","output":null}
+{"kind":"award","input":"TEAM KILL!","output":""}
+{"kind":"killer","input":["Overwatch 2","You scored"],"output":""}
+{"kind":"named","input":["Place Lacroix","Place La.croix"],"output":true}
+{"kind":"closest","input":["Pace Lacroix",["setting","Ascent","Ramattra","Mount Olympus","setting","C Gravel","flashpoint","the throne room","The Spire","Tokyo Tower","Mid Fountain","Storage","Place Lacroix"],0.8],"output":"Place Lacroix"}
+{"kind":"game","input":"Vcin","output":["vcin","Vcin","general","Read the game's own result, objective, achievement or score banners.","vcin"]}
+{"kind":"place","input":"TEAM KILL!","output":"team kill"}
+{"kind":"minecraft","input":["CLUTCH","You died!","B Boba"],"output":""}
+{"kind":"infer","input":{"Dusty Divot":2,"modes":2,"setting":3,"A Tower":4},"output":["",[]]}
+{"kind":"classify","input":"3/5","output":null}
+{"kind":"award","input":"3/5","output":""}
+{"kind":"killer","input":["Valorant","Mid Plaza"],"output":""}
+{"kind":"named","input":["Blizzard World","Blizzad World"],"output":true}
+{"kind":"closest","input":["lizzard Worl",["Giza Plateau, Egypt","https://marvelrivals.gg/achievements/","Skirmish C","A Lobby","Sanctuary","rivals_objectives","modes","Empire of Eternal Night","Painted Palms","A Screens","Springfield Town Square","Sweaty Sands","Blizzard World"],0.8],"output":"Blizzard World"}
+{"kind":"game","input":"Overwatch","output":["overwatch","Overwatch","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","overwatch"]}
+{"kind":"place","input":"3/5","output":"3 5"}
+{"kind":"minecraft","input":["ashe!","You died!","SETTING"],"output":""}
+{"kind":"infer","input":{"Defender Side Nest":3,"Snowy Slopes":4},"output":["",[]]}
+{"kind":"classify","input":"you fragged sample","output":null}
+{"kind":"award","input":"you fragged sample","output":""}
+{"kind":"killer","input":["Among Us","ATTACK"],"output":""}
+{"kind":"named","input":["Earth's moon","Earth'smoon"],"output":true}
+{"kind":"closest","input":["Earth'smoon",["A Tower","A Art","Empire of Eternal Night","Snowy Beach","New Queen Street","Colosseo, Rome, Italy","modes","Gibraltar","setting","places","Cassidy","Upper Engine","Earth's moon"],0.8],"output":"Earth's moon"}
+{"kind":"game","input":"Frza Horizon 6","output":["frza horizon 6","Frza Horizon 6","general","Read the game's own result, objective, achievement or score banners.","frza horizon 6"]}
+{"kind":"place","input":"you fragged sample","output":"you fragged sample"}
+{"kind":"minecraft","input":["DAY 3","You died!","domintion"],"output":""}
+{"kind":"infer","input":{"Mega Mall":2,"Weeping Waters":4,"setting":1,"cort":4,"Attacker Side Spown":1},"output":["",[]]}
+{"kind":"classify","input":"B Elbow","output":null}
+{"kind":"award","input":"B Elbow","output":""}
+{"kind":"killer","input":["Vein","You eliminated rival"],"output":""}
+{"kind":"named","input":["Ilios","Ilio5"],"output":true}
+{"kind":"closest","input":["Ilos",["Glitch","8765-4125-9209","Vendetta","Workshop Island","Frigid Fortress","A Teleporter","Para\u00edso","Mid Top","A Wine","A Lamps","Ginkgo Avenue","The Pit - Free For All","Ilios"],0.8],"output":"Ilios"}
+{"kind":"game","input":"Robox","output":["robox","Robox","general","Read the game's own result, objective, achievement or score banners.","robox"]}
+{"kind":"place","input":"B Elbow","output":"b elbow"}
+{"kind":"minecraft","input":["Day 12","You died!","MODES"],"output":""}
+{"kind":"infer","input":{"A Site":1,"Hanzo":3,"setting":2,"Orisa":1,"Throne of Knull":1},"output":["",[]]}
+{"kind":"classify","input":"GOAL +100","output":"goal"}
+{"kind":"award","input":"GOAL +100","output":""}
+{"kind":"killer","input":["Fortnite","Respawn"],"output":""}
+{"kind":"named","input":["Celestial Husk","Celestial Husk"],"output":true}
+{"kind":"closest","input":["Celestiol Hu5k",["modes","A Rafters","Havana, Cuba","A Teleporter","B Lobby","Clawsy Lodge","The Hideaway","Forest","modes","Dripstone Caves","Hopeful Heights","A Site","Celestial Husk"],0.8],"output":"Celestial Husk"}
+{"kind":"game","input":"Overatch2","output":["overatch2","Overatch2","general","Read the game's own result, objective, achievement or score banners.","overatch2"]}
+{"kind":"place","input":"GOAL +100","output":"goal 100"}
+{"kind":"minecraft","input":["Defender Side Nest","You died!","nothin"],"output":""}
+{"kind":"infer","input":{"setting":3,"Haven":1,"A Site":4,"Shifty Shafts":4,"Shambali Monaster\u00e9y":2},"output":["",[]]}
+{"kind":"classify","input":"VICTORY","output":"victory"}
+{"kind":"award","input":"VICTORY","output":""}
+{"kind":"killer","input":["Fortnite","Respawn"],"output":""}
+{"kind":"named","input":["B Ramp","B 'RAmp"],"output":true}
+{"kind":"closest","input":["B Ra'mp",["Earth","Peely's Point","The Fortilla","fortnite","B Link","setting","escort","push","Old Growth Spruce Taiga","Demon's Debris","Masked Meadows","Holly Hatchery","B Ramp"],0.8],"output":"B Ramp"}
+{"kind":"game","input":"ocket LeagUe","output":["ocket league","Ocket League","general","Read the game's own result, objective, achievement or score banners.","ocket league"]}
+{"kind":"place","input":"VICTORY","output":"victory"}
+{"kind":"minecraft","input":["Eliminated Player","You died!","You were killed"],"output":""}
+{"kind":"infer","input":{"Juno":1,"Horizon Lunar Colony":4},"output":["",[]]}
+{"kind":"classify","input":"Reckless Railways","output":null}
+{"kind":"award","input":"Reckless Railways","output":""}
+{"kind":"killer","input":["Marathon","1st place"],"output":""}
+{"kind":"named","input":["B Screen","B ScreeN"],"output":true}
+{"kind":"closest","input":["B ScreEn",["B Fence","Watchpoint: Gibraltar","The Spire","End Midlands","B Gym","Horizon Lunar Colony","Mid Cannon","sources","convergence","C Door","setting","hybrid","B Screen"],0.8],"output":"B Screen"}
+{"kind":"game","input":"VeIn","output":["vein","Vein","general","Read the game's own result, objective, achievement or score banners.","vein"]}
+{"kind":"place","input":"Reckless Railways","output":"reckless railways"}
+{"kind":"minecraft","input":["Peely's Point","You died!","Anarchy Acres"],"output":""}
+{"kind":"infer","input":{"Heart of Heaven":3,"Cluster Coast":1},"output":["",[]]}
+{"kind":"classify","input":"Drift","output":"drift"}
+{"kind":"award","input":"Drift","output":""}
+{"kind":"killer","input":["Counter-Strike 2","CLASH"],"output":""}
+{"kind":"named","input":["Immobile Home","Imobile Home"],"output":true}
+{"kind":"closest","input":["Immo|blle Home",["Birnin T'Challa","Gogadoro","setting","Earth","A Secret","Latte Landing","Sunset","modes","A Lobby","Blizzard World","Annecy, France","team-deathmatch","Immobile Home"],0.8],"output":"Immobile Home"}
+{"kind":"game","input":"PEK","output":["pek","Pek","general","Read the game's own result, objective, achievement or score banners.","pek"]}
+{"kind":"place","input":"Drift","output":"drift"}
+{"kind":"minecraft","input":["A Tower","You died!","setTi'ng"],"output":""}
+{"kind":"infer","input":{"Dust II":3,"Weapons":4},"output":["",[]]}
+{"kind":"classify","input":"Advancement Made!","output":"advancement"}
+{"kind":"award","input":"Advancement Made!","output":""}
+{"kind":"killer","input":["Marvel Rivals","ROUND TEAM ELIMINATED"],"output":""}
+{"kind":"named","input":["Chrome Crossroads","Chrome Crosroas"],"output":true}
+{"kind":"closest","input":["Ch.r0me Crossroads",["modes","B Tunnel","modes","phrases","Breeze","Attacker Side Spawn","modes","Defender Side Stairs","Bugswatter Beach","Attacker Side Spawn","Abyss","Winston","Chrome Crossroads"],0.8],"output":"Chrome Crossroads"}
+{"kind":"game","input":"ValoRant","output":["valorant","Valorant","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","valorant"]}
+{"kind":"place","input":"Advancement Made!","output":"advancement made"}
+{"kind":"minecraft","input":["SPECTATING sample","You died!","Storm Eye Closing"],"output":""}
+{"kind":"infer","input":{"K'un-Lun":2,"Canyon Crossing":4,"B Garage":4},"output":["",[]]}
+{"kind":"classify","input":"'FLAWLESS","output":null}
+{"kind":"award","input":"'FLAWLESS","output":""}
+{"kind":"killer","input":["Fortnite","3/5"],"output":""}
+{"kind":"named","input":["Pumped Power","Pumped -Power"],"output":true}
+{"kind":"closest","input":["PuMped Power",["The Fortress","B Lobby","Slappy Shores","Demon's Debris","Badlands","A Sewer","modes","setting","Mizuki","setting","Mid Cubby","Greece","Pumped Power"],0.8],"output":"Pumped Power"}
+{"kind":"game","input":"Rocket League","output":["rocket league","Rocket League","sports","Read goals, saves, assists, overtime, scoreboard and match result announcements.","rocket league"]}
+{"kind":"place","input":"'FLAWLESS","output":"flawless"}
+{"kind":"minecraft","input":["POSTION 3/2","You died!","Nothing"],"output":""}
+{"kind":"infer","input":{"Rialto":1,"Grand Garden":4,"Eclipsed Estate":2,"Ruins Reef":2,"flashpoint":1,"modes":4},"output":["",[]]}
+{"kind":"classify","input":"dominatin","output":null}
+{"kind":"award","input":"dominatin","output":""}
+{"kind":"killer","input":["Among Us","MATCH POINT"],"output":""}
+{"kind":"named","input":["Redline Rig","RedliNe Rig"],"output":true}
+{"kind":"closest","input":["RedliNe Rig",["Paradise Palms","spider zero from being rescued","The Hideaway","Redline Rig","Sanctuary","assault","Shenloong Arena","Sandy Steppes","setting","MedBay","8765-4125-9209","Defender Side Spawn","Redline Rig"],0.8],"output":""}
+{"kind":"game","input":"vEin","output":["vein","Vein","general","Read the game's own result, objective, achievement or score banners.","vein"]}
+{"kind":"place","input":"dominatin","output":"dominatin"}
+{"kind":"minecraft","input":["SPIKE DEFUSED","You died!","MAP - PEARL 1 DEFEAT 5"],"output":""}
+{"kind":"infer","input":{"Workshop Chamber":4,"modes":3,"elimination":4,"phrases":2},"output":["",[]]}
+{"kind":"classify","input":"NEW STORM CIRCLE","output":null}
+{"kind":"award","input":"NEW STORM CIRCLE","output":""}
+{"kind":"killer","input":["Overwatch 2","QUICK MATCH"],"output":""}
+{"kind":"named","input":["among us","amo\u00e9g us"],"output":true}
+{"kind":"closest","input":["among us",["Soldier: 76","Thailand","The Underworld","C Window","Bamboo Jungle","Symmetra","B Tunnel","modes","Greasy Grove","B Tower","push","Cloudy Condos","among us"],0.8],"output":"among us"}
+{"kind":"game","input":"AmOng U5","output":["among u5","Among U5","general","Read the game's own result, objective, achievement or score banners.","among u5"]}
+{"kind":"place","input":"NEW STORM CIRCLE","output":"new storm circle"}
+{"kind":"minecraft","input":["YOU ELIMINATED sample 100","You died!","island_words"],"output":""}
+{"kind":"infer","input":{"Attacker Side Alley":3,"control":4},"output":["",[]]}
+{"kind":"classify","input":"kIL CAM","output":null}
+{"kind":"award","input":"kIL CAM","output":""}
+{"kind":"killer","input":["Vein","setting"],"output":""}
+{"kind":"named","input":["Lucky Landing","Lu'cky LanDing"],"output":true}
+{"kind":"closest","input":["LucyLanding",["skeld_rooms","B Teleporter","mode","Rickety Rig","Savanna Plateau","Shattered Span","A Drop","The Gauntlet","Lower Manhattan","modes","B Fence","Sigma","Lucky Landing"],0.8],"output":"Lucky Landing"}
+{"kind":"game","input":"Miecraft.","output":["miecraft","Miecraft.","general","Read the game's own result, objective, achievement or score banners.","miecraft."]}
+{"kind":"place","input":"kIL CAM","output":"kil cam"}
+{"kind":"minecraft","input":["POINT A","You died!","1234-5678.-901"],"output":""}
+{"kind":"infer","input":{"Lijiang Tower":2,"setting":1},"output":["",[]]}
+{"kind":"classify","input":"Royal Palace","output":null}
+{"kind":"award","input":"Royal Palace","output":""}
+{"kind":"killer","input":["Counter-Strike 2","3/5"],"output":""}
+{"kind":"named","input":["Jagged Peaks","Jag9ed Pe|aks"],"output":true}
+{"kind":"closest","input":["J.agged Peaks",["setting","Slurpy Swamp","Wakanda","Defender Side Ramp","Summit","Mega City","Kasbah","invasion of krakoa","elimination","Nether Wastes","Symbiotic Surface","Mid Pit","Jagged Peaks"],0.8],"output":"Jagged Peaks"}
+{"kind":"game","input":"Gamble With Your Friends","output":["gamble with your friends","Gamble With Your Friends","general","Read the game's own result, objective, achievement or score banners.","gamble with your friends"]}
+{"kind":"place","input":"Royal Palace","output":"royal palace"}
+{"kind":"minecraft","input":["escort","You died!","FINISHFD 1ST"],"output":""}
+{"kind":"infer","input":{"B Hut":4,"Attacker Side Yard":4},"output":["",[]]}
+{"kind":"classify","input":"ASSIST +50","output":"assist"}
+{"kind":"award","input":"ASSIST +50","output":""}
+{"kind":"killer","input":["PEAK","OVERTIME"],"output":""}
+{"kind":"named","input":["Loot Lake","LooT Lake"],"output":true}
+{"kind":"closest","input":["Lot Lake",["Castle Doom","Lost Lake","Builder's Barracks","Lijiang Tower","Mount Olympus","ratatoskr from being rescued","domination","Ginkgo Avenue","Samoa","Emre","A Vent","Tracer","Loot Lake"],0.8],"output":""}
+{"kind":"game","input":"RoblOx","output":["roblox","Roblox","platform","Read the game's own result, objective, achievement or score banners.","roblox"]}
+{"kind":"place","input":"ASSIST +50","output":"assist 50"}
+{"kind":"minecraft","input":["Victory Royale","You died!","STORM EYE CLOSING"],"output":""}
+{"kind":"infer","input":{"Basalt Deltas":1,"B Site":1,"Starry Suburbs":3,"Grand Garden":3,"Sinister Strip":2},"output":["",[]]}
+{"kind":"classify","input":"sample fell from a high place","output":null}
+{"kind":"award","input":"sample fell from a high place","output":""}
+{"kind":"killer","input":["Among Us","BREEZE"],"output":""}
+{"kind":"named","input":["A Bridge"," Bridge"],"output":true}
+{"kind":"closest","input":["A Brid9e",["The Shark","Infinite Ruins","setting","B Garden","A Top","domination","Yggdrasill Path","mode","Mid Doors","The Pyramid","Stony Peaks","modes","A Bridge"],0.8],"output":"A Bridge"}
+{"kind":"game","input":"U!nknown","output":["u nknown","U!Nknown","general","Read the game's own result, objective, achievement or score banners.","u!nknown"]}
+{"kind":"place","input":"sample fell from a high place","output":"sample fell from a high place"}
+{"kind":"minecraft","input":["BUY PHASE","You died!","YOU WERE ELIMINATED BY sample"],"output":""}
+{"kind":"infer","input":{"Doomstadt":1,"Nuke":3},"output":["",[]]}
+{"kind":"classify","input":"TEAM ELIMINATED","output":null}
+{"kind":"award","input":"TEAM ELIMINATED","output":""}
+{"kind":"killer","input":["PEAK","DAY 3"],"output":""}
+{"kind":"named","input":["Mid Courtyard","Mid ourtyard"],"output":true}
+{"kind":"closest","input":["Mid Courtyard",["A Bridge","Brawler's Patch","elimination","A Sewer","Junker Queen","Mid Market","Synapse Station","Bluebell Cape","A Hut","Flooded Frogs","the celestial codex","modes","Mid Courtyard"],0.8],"output":"Mid Courtyard"}
+{"kind":"game","input":"u'nknown","output":["u nknown","U'Nknown","general","Read the game's own result, objective, achievement or score banners.","u'nknown"]}
+{"kind":"place","input":"TEAM ELIMINATED","output":"team eliminated"}
+{"kind":"minecraft","input":["phrases","You died!","SPECTATING sarnple"],"output":""}
+{"kind":"infer","input":{"Roadhog":2,"Stark Industries":1,"Frosted Flats":3,"mode":3},"output":["",[]]}
+{"kind":"classify","input":"CARL'S CASTLE","output":null}
+{"kind":"award","input":"CARL'S CASTLE","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","Mega City"],"output":""}
+{"kind":"named","input":["The Agency","The A-gncy"],"output":true}
+{"kind":"closest","input":["The Agency",["Horizon Lunar Colony","setting","control","hybrid","B Snowman","setting","7786-0958-2481","Doomfist","team-deathmatch","control","Skirmish E","Lethal Labs","The Agency"],0.8],"output":"The Agency"}
+{"kind":"game","input":"CoUnte r-Strike 2","output":["counte r strike 2","Counte R Strike 2","general","Read the game's own result, objective, achievement or score banners.","counte r-strike 2"]}
+{"kind":"place","input":"CARL'S CASTLE","output":"carls castle"}
+{"kind":"minecraft","input":["Snowy S1opes","You died!","ELIMINATED SAMPLE"],"output":""}
+{"kind":"infer","input":{"Masked Meadows":4,"Classified Canyon":2,"https://www.marvelrivals.com/?part=maps":2,"Flower Forest":4,"https://www.fortnite.com/@dreikfn/9694-9189-4514":4,"push":2},"output":["",[]]}
+{"kind":"classify","input":"YOU DIED","output":"death"}
+{"kind":"award","input":"YOU DIED","output":""}
+{"kind":"killer","input":["Roblox","domination"],"output":""}
+{"kind":"named","input":["A Site","A SiTe"],"output":true}
+{"kind":"closest","input":["A S|it.e",["Dusty Depot","Alchemax Headquarters","team-deathmatch","Defender Side Spawn","forza horizon 6","Pearl","Brawler's Patch","Horizon Lunar Colony","Orisa","O.X.R. HQ","Believer Beach","assault","A Site"],0.8],"output":"A Site"}
+{"kind":"game","input":"Minecraft","output":["minecraft","Minecraft","sandbox","Read named dimensions, biomes, advancements, achievements and death notices.","minecraft"]}
+{"kind":"place","input":"YOU DIED","output":"you died"}
+{"kind":"minecraft","input":["YAhikoama Cross Country","You died!","TOKYO 2099"],"output":""}
+{"kind":"infer","input":{"convergence":1,"The Hideaway":3,"Reinhardt":3,"Nightshift Forest":1,"The Shark":3,"Mid Courtyard":3},"output":["",[]]}
+{"kind":"classify","input":"BOMB PLANTED","output":"bomb planted"}
+{"kind":"award","input":"BOMB PLANTED","output":""}
+{"kind":"killer","input":["Valorant","THRIFTY"],"output":""}
+{"kind":"named","input":["B Site"," 5ite"],"output":false}
+{"kind":"closest","input":["B Sie",["modes","showcase_races","Corrode","Sunsoak Power Facility","setting","Mount Olympus","Golden Grove","Shuffled Shrines","A Elbow","setting","A Ramp","Attacker Side Tower","B Site"],0.8],"output":"B Site"}
+{"kind":"game","input":"Ve!in","output":["ve in","Ve!In","general","Read the game's own result, objective, achievement or score banners.","ve!in"]}
+{"kind":"place","input":"BOMB PLANTED","output":"bomb planted"}
+{"kind":"minecraft","input":["ACE","You died!","HAVANA"],"output":""}
+{"kind":"infer","input":{"B Link":1,"B Lobby":1,"Attacker Side Window":1,"Malevento":2},"output":["",[]]}
+{"kind":"classify","input":"Polar Peak","output":null}
+{"kind":"award","input":"Polar Peak","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","OVERTIME"],"output":""}
+{"kind":"named","input":["Shion","Shin"],"output":true}
+{"kind":"closest","input":["Shi-on",["Klyntar","Mid Bottom","The Doggpound","modes","Defender Side Flat Box","Defender Side Spawn","Mei","Swiss HQ","Sierra","forza horizon 6","Empire of Eternal Night","Workshop Island","Shion"],0.8],"output":"Shion"}
+{"kind":"game","input":"Conter-StrIke 2","output":["conter strike 2","Conter Strike 2","general","Read the game's own result, objective, achievement or score banners.","conter-strike 2"]}
+{"kind":"place","input":"Polar Peak","output":"polar peak"}
+{"kind":"minecraft","input":["DOUBLE ELIM!","You died!","Quick Match"],"output":""}
+{"kind":"infer","input":{"Warped Forest":4,"Dirty Docks":3,"Attacker Side Spawn":1,"Viney Shafts":4},"output":["",[]]}
+{"kind":"classify","input":"TARGET 1:07.530","output":null}
+{"kind":"award","input":"TARGET 1:07.530","output":""}
+{"kind":"killer","input":["Roblox","C LINK"],"output":""}
+{"kind":"named","input":["Central Park","Central P!rk"],"output":true}
+{"kind":"closest","input":["CentrAl Par",["Busan, South Korea","The Goliath","A Ramps","shou lao from awakening","Attacker Side Spawn","Biters Bay","A Dish","The Shark","Attacker Side Wall","B Upper","Mid Bottom","Nightshift Forest","Central Park"],0.8],"output":"Central Park"}
+{"kind":"game","input":"MarVel Rivals.","output":["marvel rivals","Marvel Rivals.","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","marvel rivals."]}
+{"kind":"place","input":"TARGET 1:07.530","output":"target 1 07 530"}
+{"kind":"minecraft","input":["first place","You died!","ELIMINATED SAMPLE"],"output":""}
+{"kind":"infer","input":{"mode":4,"B Back":1,"among us":1,"modes":4,"shou lao from awakening":4},"output":["",[]]}
+{"kind":"classify","input":"Placed #1","output":null}
+{"kind":"award","input":"Placed #1","output":""}
+{"kind":"killer","input":["Unknown","TEAM ELIMINATED"],"output":""}
+{"kind":"named","input":["Shiny Sound","Siny ound"],"output":true}
+{"kind":"closest","input":["Shiny Sond",["Aatlis","Eroded Badlands","C Site","Breeze","the quiet council","A Link","Reckless Railways","Colosseo","A Bath","Tokyo City","Infinite Ruins","Leaky Lake","Shiny Sound"],0.8],"output":"Shiny Sound"}
+{"kind":"game","input":"Rocket Leae","output":["rocket leae","Rocket Leae","general","Read the game's own result, objective, achievement or score banners.","rocket leae"]}
+{"kind":"place","input":"Placed #1","output":"placed 1"}
+{"kind":"minecraft","input":["LAP 2/3","You died!","CAPTURE THE OBJECTIVE"],"output":""}
+{"kind":"infer","input":{"Springfield Slurpwo-rks":3,"Zenyatta":3,"Rome, Italy":2,"counter-strike 2":4,"A Ramp":1,"Arena Victoriae":2},"output":["",[]]}
+{"kind":"classify","input":"PoIN A","output":null}
+{"kind":"award","input":"PoIN A","output":""}
+{"kind":"killer","input":["Roblox","B Orange"],"output":""}
+{"kind":"named","input":["Chengdu, Sichuan, China","ChengDu, Sichuan, China"],"output":true}
+{"kind":"closest","input":["Chengdu, Sichuan, Cina",["The Daily Bugle","Kasbah","Frozen River","Snowy Beach","setting","domination","Wailing Woods","Colossal Crops","B Main","the quiet council","Japan","modes","Chengdu, Sichuan, China"],0.8],"output":"Chengdu, Sichuan, China"}
+{"kind":"game","input":"Countr-Strike 2","output":["countr strike 2","Countr Strike 2","general","Read the game's own result, objective, achievement or score banners.","countr-strike 2"]}
+{"kind":"place","input":"PoIN A","output":"poin a"}
+{"kind":"minecraft","input":["You killed player","You died!","workshop."],"output":""}
+{"kind":"infer","input":{"Chengdu, Sichuan, China":2,"Navigation":3,"Defender Side Records":1},"output":["",[]]}
+{"kind":"classify","input":"VICTORY ROYALE","output":"victory"}
+{"kind":"award","input":"VICTORY ROYALE","output":""}
+{"kind":"killer","input":["Among Us","SPIKE PLANTED"],"output":""}
+{"kind":"named","input":["https://www.fortnite.com/@chhetz/8765-4125-9209","https://www.fortnte.com/@chhetz/8765-4125-9209"],"output":true}
+{"kind":"closest","input":["https://www\u00e9.fortnite.com/@chhetz/87-65-4125-9209",["Mid Shops","Mushroom Fields","The Bad Turn","Grand Glacier","B Ramp","Warrior's Watch","A Site","Mid Pallet","B Tower","phrases","Mid Bottom","Bifrost Garden","https://www.fortnite.com/@chhetz/8765-4125-9209"],0.8],"output":"https://www.fortnite.com/@chhetz/8765-4125-9209"}
+{"kind":"game","input":"Examp-le Arena","output":["examp le arena","Examp Le Arena","general","Read the game's own result, objective, achievement or score banners.","examp-le arena"]}
+{"kind":"place","input":"VICTORY ROYALE","output":"victory royale"}
+{"kind":"minecraft","input":["map sample ridge","You died!","VlCTORY"],"output":""}
+{"kind":"infer","input":{"B Site":4,"A Site":3},"output":["",[]]}
+{"kind":"classify","input":"you knocked down","output":null}
+{"kind":"award","input":"you knocked down","output":""}
+{"kind":"killer","input":["Vein","YOU CLUTCHED"],"output":""}
+{"kind":"named","input":["workshop","works hop"],"output":true}
+{"kind":"closest","input":["workhop",["A Bath","B Snowman","team-deathmatch","Nightshift Forest","D.Va","Camp Cuddle","Ilios","heroes","Attacker Side Spawn","A Dish","Orisa","Attacker Side Spawn","workshop"],0.8],"output":"workshop"}
+{"kind":"game","input":"fortnite!","output":["fortnite","Fortnite!","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","fortnite!"]}
+{"kind":"place","input":"you knocked down","output":"you knocked down"}
+{"kind":"minecraft","input":["CLUTCH","You died!","TeAM ACE"],"output":""}
+{"kind":"infer","input":{"B market":3,"B Back":1},"output":["",[]]}
+{"kind":"classify","input":"1ST PLACE","output":"first place"}
+{"kind":"award","input":"1ST PLACE","output":""}
+{"kind":"killer","input":["Marvel Rivals","Sanctum Sanctorum"],"output":""}
+{"kind":"named","input":["Tainted Towers","TaiNted Towes"],"output":true}
+{"kind":"closest","input":["Tainted Towers",["Rumble Ruins","setting","B Link","setting","Fatal Fields","modes","the carousel","Bind","Ch\u00e2teau Guillard","Mirage","Sunset","Central Park","Tainted Towers"],0.8],"output":"Tainted Towers"}
+{"kind":"game","input":"FOrza |Horizon 6","output":["forza horizon 6","Forza |Horizon 6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza |horizon 6"]}
+{"kind":"place","input":"1ST PLACE","output":"1st place"}
+{"kind":"minecraft","input":["Wuyang","You died!","EsCORT"],"output":""}
+{"kind":"infer","input":{"The Rig":1,"B Tower":3,"Mid Tiles":1,"B Drop":3,"hybrid":4},"output":["Summit",[]]}
+{"kind":"classify","input":"AATLIS","output":null}
+{"kind":"award","input":"AATLIS","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","B Window"],"output":""}
+{"kind":"named","input":["Lonely Labs","Lonely Las"],"output":true}
+{"kind":"closest","input":["LoneLy Labs",["A Link","hybrid","Shambali Monastery","The Doggpound","B Nest","Midtown","B Lobby","Venture","Windswept Hills","The End","Grand Garden","B Elbow","Lonely Labs"],0.8],"output":"Lonely Labs"}
+{"kind":"game","input":"A mong \u00e9Us","output":["a mong us","A Mong \u00c9us","general","Read the game's own result, objective, achievement or score banners.","a mong \u00e9us"]}
+{"kind":"place","input":"AATLIS","output":"aatlis"}
+{"kind":"minecraft","input":["ESCORT","You died!","VICTORY"],"output":""}
+{"kind":"infer","input":{"Ayutthayo":1,"Mid Hall":4,"Tokyo 2099":3,"A Elbow":2,"B Arcade":4},"output":["",[]]}
+{"kind":"classify","input":"MID BOTTOM","output":null}
+{"kind":"award","input":"MID BOTTOM","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","GOAL +100"],"output":""}
+{"kind":"named","input":["modes","mOdEs"],"output":true}
+{"kind":"closest","input":["odes",["Mexico","Celestial Codex","Shimmering Shrine","setting","A Belt","Faulty Splits","Frigid Fortress","Kenjutsu Crossing","setting","control","modes","Heart of Heaven","modes"],0.8],"output":""}
+{"kind":"game","input":"Ein","output":["ein","Ein","general","Read the game's own result, objective, achievement or score banners.","ein"]}
+{"kind":"place","input":"MID BOTTOM","output":"mid bottom"}
+{"kind":"minecraft","input":["you eliminaed RIVALONE","You died!","TEAM KILL!"],"output":""}
+{"kind":"infer","input":{"Attacker Side Spawn":4,"TheRaft":4},"output":["",[]]}
+{"kind":"classify","input":"ASSIST +50","output":"assist"}
+{"kind":"award","input":"ASSIST +50","output":""}
+{"kind":"killer","input":["Overwatch 2","Buy Phase"],"output":""}
+{"kind":"named","input":["elimination","limination"],"output":true}
+{"kind":"closest","input":["el.imination",["B Drop","Seaport City","B Main","modes","Junk Juction","Mid Bottom","Pearl","Mid Top","workshop","minecraft","Brutal Bastion","London, United Kingdom","elimination"],0.8],"output":"elimination"}
+{"kind":"game","input":"Minecrft","output":["minecrft","Minecrft","general","Read the game's own result, objective, achievement or score banners.","minecrft"]}
+{"kind":"place","input":"ASSIST +50","output":"assist 50"}
+{"kind":"minecraft","input":["MINECRAFT","You died!","YOU DIED"],"output":""}
+{"kind":"infer","input":{"A Sewer":1,"escort":2,"Los Angeles, United States":2,"Warm Ocea":1,"B Link":3,"B Hall":4},"output":["",["Bind","Pearl"]]}
+{"kind":"classify","input":"DEFEAT","output":"defeat"}
+{"kind":"award","input":"DEFEAT","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","YOU ELIMINATED sample 100"],"output":""}
+{"kind":"named","input":["Corny Complex","CorNy Complex"],"output":true}
+{"kind":"closest","input":["Corny Com|plex",["Classified Canyon","Neon Junction","setting","Mid Doors","Arena Victoriae","B Canteen","setting","Tomato Temple","payload-race","phrases","Pumped Power","Golden Grove","Corny Complex"],0.8],"output":"Corny Complex"}
+{"kind":"game","input":"inecrAft","output":["inecraft","Inecraft","general","Read the game's own result, objective, achievement or score banners.","inecraft"]}
+{"kind":"place","input":"DEFEAT","output":"defeat"}
+{"kind":"minecraft","input":["The rUins","You died!","PLACED #1"],"output":""}
+{"kind":"infer","input":{"Gin|gko Avenue":1,"islands":1,"Rifted Relics":4,"Swamp":4},"output":["",[]]}
+{"kind":"classify","input":"TRIPLE KILL","output":"triple kill"}
+{"kind":"award","input":"TRIPLE KILL","output":""}
+{"kind":"killer","input":["Rocket League","Drift"],"output":""}
+{"kind":"named","input":["Mid Window","Mid Window"],"output":true}
+{"kind":"closest","input":["Md Window",["Supernova Accademy","Haven","A Art","Freja","Thebes","B Site","C Cubby","Numbani (near Nigeria)","Colossal Crops","A Tower","Overpass","A Teleporter","Mid Window"],0.8],"output":"Mid Window"}
+{"kind":"game","input":"m arathon","output":["m arathon","M Arathon","general","Read the game's own result, objective, achievement or score banners.","m arathon"]}
+{"kind":"place","input":"TRIPLE KILL","output":"triple kill"}
+{"kind":"minecraft","input":["TEAM ACE","You died!","Brawler's Patch"],"output":""}
+{"kind":"infer","input":{"Rumble Ruins":1,"Ashe":4,"Tracer":4},"output":["",[]]}
+{"kind":"classify","input":"FATAL FIELDS","output":null}
+{"kind":"award","input":"FATAL FIELDS","output":""}
+{"kind":"killer","input":["Counter-Strike 2","SPECTATING sample"],"output":""}
+{"kind":"named","input":["A Bridge","A Bidge"],"output":true}
+{"kind":"closest","input":["A -ridge",["Train","Defender Side Wall","Attacker Side Spawn","7786-0958-2481","hybrid","B Site","A Site","Giza Plateau, Egypt","modes","Stony Peaks","modes","The Fortress","A Bridge"],0.8],"output":"A Bridge"}
+{"kind":"game","input":"PEAK","output":["peak","PEAK","general","Read the game's own result, objective, achievement or score banners.","peak"]}
+{"kind":"place","input":"FATAL FIELDS","output":"fatal fields"}
+{"kind":"minecraft","input":["kill assist","You died!","SPIKE DEFUSED"],"output":""}
+{"kind":"infer","input":{"islands":4,"modes":3,"B Elbow":3},"output":["",[]]}
+{"kind":"classify","input":"SPECTATING sample","output":null}
+{"kind":"award","input":"SPECTATING sample","output":""}
+{"kind":"killer","input":["Example Arena","DEFEND"],"output":""}
+{"kind":"named","input":["Last Point","Last 'Point"],"output":true}
+{"kind":"closest","input":["LasT 'Point",["Doomfist","Throne Room","convergence","Kappa Kappa Factory","Demon's Domain","A Rafters","Birch Forest","push","Frosty Flights","B Main","Attacker Side Cave","workshop","Last Point"],0.8],"output":"Last Point"}
+{"kind":"game","input":"Valora-nt","output":["valora nt","Valora Nt","general","Read the game's own result, objective, achievement or score banners.","valora-nt"]}
+{"kind":"place","input":"SPECTATING sample","output":"spectating sample"}
+{"kind":"minecraft","input":["Killed by: sample","You died!","you eliminated SOMEBODY"],"output":""}
+{"kind":"infer","input":{"B Site":4,"India":1,"Lavish Lair":3,"team-deathmatch":3,"https://www.fortnite.com/@chhetz/8765-4125-9209":3},"output":["",[]]}
+{"kind":"classify","input":"Havana","output":null}
+{"kind":"award","input":"Havana","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","QUICK MATCH - CONVERGENCE"],"output":""}
+{"kind":"named","input":["Defender Side Spawn","Defender Side Spwn"],"output":true}
+{"kind":"closest","input":["Defender Side S\u00e9pawn",["Summit","Mirage","B Main","Burdies","modes","Squibbly Shores","Defender Side Spawn","Attacker Side Ramp","Busan, South Korea","modes","Attacker Side Spawn","modes","Defender Side Spawn"],0.8],"output":""}
+{"kind":"game","input":"Valorant","output":["valorant","Valorant","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","valorant"]}
+{"kind":"place","input":"Havana","output":"havana"}
+{"kind":"minecraft","input":["Brut al -Bastion","You died!","PER5ONAL BEST"],"output":""}
+{"kind":"infer","input":{"setting":1,"m0des":3},"output":["",[]]}
+{"kind":"classify","input":"BUY PHASE","output":"buy phase"}
+{"kind":"award","input":"BUY PHASE","output":""}
+{"kind":"killer","input":["Marvel Rivals","Y\u00e9ou scored"],"output":""}
+{"kind":"named","input":["phrases","phrascs"],"output":true}
+{"kind":"closest","input":["phrass",["Workshop Green Screen","Klyntar","A Tower","setting","Hazy Hillside","Tokyo 2099","A Site","Summit","Egypt","The Bad Turn","Deep Ocean","Warm Ocean","phrases"],0.8],"output":"phrases"}
+{"kind":"game","input":"Forza HorizOn ","output":["forza horizon","Forza Horizon","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza horizon "]}
+{"kind":"place","input":"BUY PHASE","output":"buy phase"}
+{"kind":"minecraft","input":["modes","You died!","A.TCH REPLAY"],"output":""}
+{"kind":"infer","input":{"Happy Hamlet":4,"Tilte Town":4,"A Link":4,"Freja":3,"modes":1},"output":["",[]]}
+{"kind":"classify","input":"DRIFT","output":"drift"}
+{"kind":"award","input":"DRIFT","output":""}
+{"kind":"killer","input":["Overwatch","modes"],"output":""}
+{"kind":"named","input":["Pumped Power","Pumped  Powr"],"output":true}
+{"kind":"closest","input":["Pumpe Power",["The Citadel","Defender Side Nest","B Stairs","setting","Klyntar","Horizon Lunar Colony","A Rafters","modes","Mid Tiles","Route 66","B Site","A Bath","Pumped Power"],0.8],"output":"Pumped Power"}
+{"kind":"game","input":"Marvl Rivals","output":["marvl rivals","Marvl Rivals","general","Read the game's own result, objective, achievement or score banners.","marvl rivals"]}
+{"kind":"place","input":"DRIFT","output":"drift"}
+{"kind":"minecraft","input":["ENEMY TEAM WIPED!","You died!","cE"],"output":""}
+{"kind":"infer","input":{"Haven":2,"Squibbly Shores":4,"hybrid":2,"Attacker Side Spawn":4,"A Main":3,"MedBay":4},"output":["",[]]}
+{"kind":"classify","input":"PLACED #1","output":null}
+{"kind":"award","input":"PLACED #1","output":""}
+{"kind":"killer","input":["Roblox","LFVEL UP"],"output":""}
+{"kind":"named","input":["Slurpy Swamp","SlurPy Swa'mp"],"output":true}
+{"kind":"closest","input":["Slur y Swamp",["A Hall","modes","Junk Juction","Terra-Bull Tractors","Defender Side Spawn","A Site","modes","setting","modes","Faulty Splits","the carousel","The End","Slurpy Swamp"],0.8],"output":"Slurpy Swamp"}
+{"kind":"game","input":"forza Horizon 6","output":["forza horizon 6","Forza Horizon 6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza horizon 6"]}
+{"kind":"place","input":"PLACED #1","output":"placed 1"}
+{"kind":"minecraft","input":["Defend the Throne Room","You died!","ACE next tiMe"],"output":""}
+{"kind":"infer","input":{"B Link":4,"setting":4},"output":["",[]]}
+{"kind":"classify","input":"LO'S","output":null}
+{"kind":"award","input":"LO'S","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","1ST PLACE"],"output":""}
+{"kind":"named","input":["The Pit - Free For All","The Pit - Free- F or All"],"output":true}
+{"kind":"closest","input":["The P.it - Free For All",["phrases","B Fence","setting","Mid Bottom","Condo Canyon","the cradle","A Shop","End Highlands","C Gravel","Snowy Beach","modes","workshop","The Pit - Free For All"],0.8],"output":"The Pit - Free For All"}
+{"kind":"game","input":"PeAK","output":["peak","PEAK","general","Read the game's own result, objective, achievement or score banners.","peak"]}
+{"kind":"place","input":"LO'S","output":"los"}
+{"kind":"minecraft","input":["Mid Tiles","You died!","BREEZE"],"output":""}
+{"kind":"infer","input":{"B Site":3,"Deadlock Gorge, Arizona, United States":3,"Defender Side Tower":4,"Springfield Slurpworks":2,"Pillars":3},"output":["",[]]}
+{"kind":"classify","input":"CLOUDY CONDOS","output":null}
+{"kind":"award","input":"CLOUDY CONDOS","output":""}
+{"kind":"killer","input":["Valorant","TIMED CHALLENGE"],"output":""}
+{"kind":"named","input":["setting","sEtti'ng"],"output":true}
+{"kind":"closest","input":["settg",["Mexico","A Tower","Sweaty Sands","Windswept Savanna","mode","Herald's Sanctum","Attacker Side Spawn","Warrior's Watch","modes","workshop","District","push","setting"],0.8],"output":"setting"}
+{"kind":"game","input":"Rocket Lea'gue","output":["rocket lea gue","Rocket Lea'Gue","general","Read the game's own result, objective, achievement or score banners.","rocket lea'gue"]}
+{"kind":"place","input":"CLOUDY CONDOS","output":"cloudy condos"}
+{"kind":"minecraft","input":["you knocked down","You died!","A Garden"],"output":""}
+{"kind":"infer","input":{"push":1,"setting":3,"modes":3,"Defender Side Spawn":3},"output":["",[]]}
+{"kind":"classify","input":"12","output":null}
+{"kind":"award","input":"12","output":""}
+{"kind":"killer","input":["Roblox","ENEMY TEAM ELIMINATED"],"output":""}
+{"kind":"named","input":["Dorado","DORado"],"output":true}
+{"kind":"closest","input":["Do!rao",["8765-4125-9209","Watchpoint: Gibraltar","Soul Sand Valley","A Cave","B Main","Bumpy Bay","Sparse Jungle","Dirty Docks","The Underworld","modes","Giza Plateau, Egypt","deathmatch","Dorado"],0.8],"output":"Dorado"}
+{"kind":"game","input":"Unkown","output":["unkown","Unkown","general","Read the game's own result, objective, achievement or score banners.","unkown"]}
+{"kind":"place","input":"12","output":"12"}
+{"kind":"minecraft","input":["QUICK MATCH","You died!","you were eliminated"],"output":""}
+{"kind":"infer","input":{"Sunsoak Power Facility":2,"A Main":3,"Wailing Woods":4,"Shuffled Shrines":2,"The Marathon":4,"A Gate":2},"output":["Fracture",[]]}
+{"kind":"classify","input":"ENEMY TEAM ELIMINATED","output":null}
+{"kind":"award","input":"ENEMY TEAM ELIMINATED","output":""}
+{"kind":"killer","input":["Overwatch 2","FINISHED 1ST"],"output":""}
+{"kind":"named","input":["Symmetra","Symmetra"],"output":true}
+{"kind":"closest","input":["Symetra",["A Bridge","Royal Palace","Cafeteria","mode","The Grotto","Attacker Side Cave","Slurp Station","Bumpy Bay","A Dugout","setting","modes","Mid Boiler","Symmetra"],0.8],"output":"Symmetra"}
+{"kind":"game","input":"counter-Strike 2","output":["counter strike 2","Counter-Strike 2","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","counter-strike 2"]}
+{"kind":"place","input":"ENEMY TEAM ELIMINATED","output":"enemy team eliminated"}
+{"kind":"minecraft","input":["CLUTH!","You died!","HungrY heights"],"output":""}
+{"kind":"infer","input":{"ATrce":1,"Defender Side Spawn":2},"output":["",[]]}
+{"kind":"classify","input":"SPETATI NG sample","output":null}
+{"kind":"award","input":"SPETATI NG sample","output":""}
+{"kind":"killer","input":["Counter-Strike 2","Biome: minecraft:cherry_grove"],"output":""}
+{"kind":"named","input":["Rumble Ruins","Rurnble Ruins"],"output":true}
+{"kind":"closest","input":["Ruble Ruins",["Rumble Ruins","Lotus","B Tunnel","Tokyo Tower","Paradise Palms","Sunsoak Power Facility","B Hall","Symmetra","A Lobby","Dreamy Domain","Klyntar","https://www.fortnite.com/@thepitland/4496-8509-3370","Rumble Ruins"],0.8],"output":""}
+{"kind":"game","input":"Forza Horiz0n 6","output":["forza horiz0n 6","Forza Horiz0N 6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza horiz0n 6"]}
+{"kind":"place","input":"SPETATI NG sample","output":"spetati ng sample"}
+{"kind":"minecraft","input":["A\u00e9CE","You died!","Ncpl"],"output":""}
+{"kind":"infer","input":{"Attacker Side Window":2,"Alchemax Hedquarters":2,"A Hut":4},"output":["",[]]}
+{"kind":"classify","input":"CLUTCH","output":"clutch"}
+{"kind":"award","input":"CLUTCH","output":"clutch"}
+{"kind":"killer","input":["Marvel Rivals","LONDON, UNITED KINGDOM"],"output":""}
+{"kind":"named","input":["Blizzard World","Blizzard Wold"],"output":true}
+{"kind":"closest","input":["Blizzard World",["Mid Bottom","Gingko Avenue","Ruined Reels","Freaky Fields","Faulty Splits","Canyon Crossing","Cherry Grove","C Garage","phrases","B Garage","Mid Top","mode","Blizzard World"],0.8],"output":"Blizzard World"}
+{"kind":"game","input":"MiNec|raft","output":["minec raft","Minec|Raft","general","Read the game's own result, objective, achievement or score banners.","minec|raft"]}
+{"kind":"place","input":"CLUTCH","output":"clutch"}
+{"kind":"minecraft","input":["setting","You died!","Springfield Nuclear Power Plant"],"output":""}
+{"kind":"infer","input":{"modes":2,"Samoa":1,"Ilios":1,"Hanamura":2,"assault":2,"O.X.R. HQ":3},"output":["",[]]}
+{"kind":"classify","input":"Achievement unlocked","output":"achievement"}
+{"kind":"award","input":"Achievement unlocked","output":""}
+{"kind":"killer","input":["Marvel Rivals","VICTORY ROYALE"],"output":""}
+{"kind":"named","input":["District","Dis\u00e9trict"],"output":true}
+{"kind":"closest","input":["Dlstrict",["Thailand","Eichenwalde","Mauga","Lush Caves","Chopped Shop","Symbiotic Surface","Mid Sewer","A Door","Corruption Corners","modes","Royal Palace","Throne Room","District"],0.8],"output":"District"}
+{"kind":"game","input":"Rcket League","output":["rcket league","Rcket League","general","Read the game's own result, objective, achievement or score banners.","rcket league"]}
+{"kind":"place","input":"Achievement unlocked","output":"achievement unlocked"}
+{"kind":"minecraft","input":["Echo","You died!","TEAM KILL! "],"output":""}
+{"kind":"infer","input":{"Wally's Repairs":4,"Attacker Side Spawn":1,"https://rivals.gs/maps/royal-palace/":2,"Defend!Er Side Spawn":3},"output":["",[]]}
+{"kind":"classify","input":"YOU ELIMINATED sample 100","output":null}
+{"kind":"award","input":"YOU ELIMINATED sample 100","output":""}
+{"kind":"killer","input":["Minecraft","killed by"],"output":""}
+{"kind":"named","input":["Hollywood","HollyWood"],"output":true}
+{"kind":"closest","input":["Ho llywoOd",["Shimmering Shrine","Moisty Palms","setting","Lonely Labs","modes","Biters Bay","A Yard","Reality Tree","Orisa","setting","B Garage","setting","Hollywood"],0.8],"output":"Hollywood"}
+{"kind":"game","input":"Unk-nown","output":["unk nown","Unk Nown","general","Read the game's own result, objective, achievement or score banners.","unk-nown"]}
+{"kind":"place","input":"YOU ELIMINATED sample 100","output":"you eliminated sample 100"}
+{"kind":"minecraft","input":["Throne of Anubis","You died!","VICTORY"],"output":""}
+{"kind":"infer","input":{"The Collider":3,"setting":3,"https://www.fortnite.com/@thepitland/4496-8509-3370":1},"output":["",[]]}
+{"kind":"classify","input":"Egypt","output":null}
+{"kind":"award","input":"Egypt","output":""}
+{"kind":"killer","input":["Roblox","modes\u00e9"],"output":""}
+{"kind":"named","input":["domination","dominati!!on"],"output":true}
+{"kind":"closest","input":["dominatio",["Butter Barn","Mid Link","A Tower","B Nest","C Hall","Cluster Coast","Arena Victoriae","Attacker Side Spawn","the bifrost garden","Deep Frozen Ocean","modes","setting","domination"],0.8],"output":"domination"}
+{"kind":"game","input":"Rainbow !six Siege","output":["rainbow six siege","Rainbow !Six Siege","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","rainbow !six siege"]}
+{"kind":"place","input":"Egypt","output":"egypt"}
+{"kind":"minecraft","input":["YOU ELIMINATED sample 100","You died!","THRIFTY"],"output":""}
+{"kind":"infer","input":{"Mid Top":3,"Esperan\u00e7a":4},"output":["",[]]}
+{"kind":"classify","input":"5CORT","output":null}
+{"kind":"award","input":"5CORT","output":""}
+{"kind":"killer","input":["Rainbow Six Siege","https://www.fortnite.com/@hive/7786-0958-2481"],"output":""}
+{"kind":"named","input":["The Gauntlet","The Gauntlet'"],"output":true}
+{"kind":"closest","input":["The! |Gauntlet",["Lethal Labs","Workshop Expanse","Deep Dark","A Ramp","A Rope","the stellar spaceport","Attacker Side Spawn","modes","modes","Los Angeles, United States","modes","Sombra","The Gauntlet"],0.8],"output":"The Gauntlet"}
+{"kind":"game","input":"MArathon","output":["marathon","Marathon","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","marathon"]}
+{"kind":"place","input":"5CORT","output":"5cort"}
+{"kind":"minecraft","input":["POSITION 3/12","You died!","YOU PLCED #7"],"output":""}
+{"kind":"infer","input":{"Stone Sanctum":2,"setting":3,"B Market":4},"output":["",[]]}
+{"kind":"classify","input":"DOUBLE ELIM!","output":"double kill"}
+{"kind":"award","input":"DOUBLE ELIM!","output":""}
+{"kind":"killer","input":["Fortnite","You died'!"],"output":""}
+{"kind":"named","input":["escort","cscort"],"output":true}
+{"kind":"closest","input":["escoR",["Leaky Lake","setting","Lower Engine","setting","setting","Numbani (near Nigeria)","The Battlewoods","Skirmish E","A Secret","Defender Side Tunnel","Calamari Canyon","setting","escort"],0.8],"output":"escort"}
+{"kind":"game","input":"Minecaft","output":["minecaft","Minecaft","general","Read the game's own result, objective, achievement or score banners.","minecaft"]}
+{"kind":"place","input":"DOUBLE ELIM!","output":"double elim"}
+{"kind":"minecraft","input":["YOU ELIMINATED ZORBLAX","You died!","KILL CAM"],"output":""}
+{"kind":"infer","input":{"Paris, France":3,"B Snow Pile":3},"output":["",[]]}
+{"kind":"classify","input":"PRACTICE-RANGE","output":null}
+{"kind":"award","input":"PRACTICE-RANGE","output":""}
+{"kind":"killer","input":["Example Arena","Target 1:07.530"],"output":""}
+{"kind":"named","input":["setting","seting"],"output":true}
+{"kind":"closest","input":["seting",["Mid Courtyard","Attacker Side Nest","Ocean","Orisa","Sunken Shores","A Lobby","B Main","The Grotto","Mid Top","Sierra","Zenyatta","The Authority","setting"],0.8],"output":"setting"}
+{"kind":"game","input":"F0rtnite","output":["f0rtnite","F0Rtnite","general","Read the game's own result, objective, achievement or score banners.","f0rtnite"]}
+{"kind":"place","input":"PRACTICE-RANGE","output":"practice range"}
+{"kind":"minecraft","input":["55 ASSIST","You died!","CLUTCH"],"output":""}
+{"kind":"infer","input":{"Hazard":3,"Defender Side Spawn":1},"output":["",[]]}
+{"kind":"classify","input":"SPECTATING SAMPLE","output":null}
+{"kind":"award","input":"SPECTATING SAMPLE","output":""}
+{"kind":"killer","input":["Rocket League","ELIMINATED B"],"output":""}
+{"kind":"named","input":["Twinkle Terrace","Twinkle TeRrace"],"output":true}
+{"kind":"closest","input":["Twinle Terrace",["Catty Corner","D.Va","modes","setting","The Pit - Zero Build","A Art","Shiny Sound","control","Earth","setting","The Convergence","https://www.marvelrivals.com/?part=maps","Twinkle Terrace"],0.8],"output":"Twinkle Terrace"}
+{"kind":"game","input":"minecraft","output":["minecraft","Minecraft","sandbox","Read named dimensions, biomes, advancements, achievements and death notices.","minecraft"]}
+{"kind":"place","input":"SPECTATING SAMPLE","output":"spectating sample"}
+{"kind":"minecraft","input":["#1 VCTORY ROYALE","You died!","escort"],"output":""}
+{"kind":"infer","input":{"Hav.En":1,"Mid Doors":1,"Defender Side Spawn":1},"output":["",[]]}
+{"kind":"classify","input":"QUICK MATCH","output":null}
+{"kind":"award","input":"QUICK MATCH","output":""}
+{"kind":"killer","input":["Counter-Strike 2","LOST"],"output":""}
+{"kind":"named","input":["Birnin T'Challa","Birnin T\u00e9'Challa"],"output":true}
+{"kind":"closest","input":["Birnin t'Challa",["deathmatch","Peru","Attacker Side Stairs","B Canteen","team-deathmatch","Springfield Slurpworks","Doomfist","workshop","Attacker Side Ramp","B Elbow","phrases","Runasapi","Birnin T'Challa"],0.8],"output":"Birnin T'Challa"}
+{"kind":"game","input":"Forza orIzon 6","output":["forza orizon 6","Forza Orizon 6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza orizon 6"]}
+{"kind":"place","input":"QUICK MATCH","output":"quick match"}
+{"kind":"minecraft","input":["phrases","You died!","Map: Wrong Menu"],"output":""}
+{"kind":"infer","input":{"B to wer":2,"C Bend":3,"A Lobby":1,"Skirmish E":3,"Tokyo Tower":3},"output":["",[]]}
+{"kind":"classify","input":"7786-0958-2481","output":null}
+{"kind":"award","input":"7786-0958-2481","output":""}
+{"kind":"killer","input":["Counter-Strike 2","Achievement unlocked"],"output":""}
+{"kind":"named","input":["phrases","phrasEs"],"output":true}
+{"kind":"closest","input":["phRases",["Celestial Codex","Security","A Site","Mirage","B Lobby","A Rope","The Hive","B Main","Tiptop Terrace","Badlands","modes","setting","phrases"],0.8],"output":"phrases"}
+{"kind":"game","input":"Valora|n","output":["valora n","Valora|N","general","Read the game's own result, objective, achievement or score banners.","valora|n"]}
+{"kind":"place","input":"7786-0958-2481","output":"7786 0958 2481"}
+{"kind":"minecraft","input":["1v1 Build Fights","You died!","LO5T"],"output":""}
+{"kind":"infer","input":{"Classy Courts":2,"Mid Water":4,"knulls essence":1,"Colossal Coliseum":2},"output":["",[]]}
+{"kind":"classify","input":"nice clutch","output":null}
+{"kind":"award","input":"nice clutch","output":""}
+{"kind":"killer","input":["PEAK","TRIPLE KILL"],"output":""}
+{"kind":"named","input":["Defender Side Link","D\u00e9efender Side Link"],"output":true}
+{"kind":"closest","input":["DeFender Si|de Link",["modes","phrases","K'un-Lun","B Main","control","Dorado","B Stairs","Attacker Side Link","Throne of Anubis","Mid Top","Attacker Side Window","Upper Engine","Defender Side Link"],0.8],"output":"Defender Side Link"}
+{"kind":"game","input":"Couter-Strie 2","output":["couter strie 2","Couter Strie 2","general","Read the game's own result, objective, achievement or score banners.","couter-strie 2"]}
+{"kind":"place","input":"nice clutch","output":"nice clutch"}
+{"kind":"minecraft","input":["THRIFTY","You died!","VICTORY ROYALE"],"output":""}
+{"kind":"infer","input":{"Dripstone Caves":3,"assault":2,"Corny Crops":4,"Ocean":3,"Misty Meadows":4,"Defender Side Spawn":3},"output":["",[]]}
+{"kind":"classify","input":"KILL CAM\u00e9","output":null}
+{"kind":"award","input":"KILL CAM\u00e9","output":""}
+{"kind":"killer","input":["Example Arena","Assist +50"],"output":""}
+{"kind":"named","input":["A Vent","A VEnT"],"output":true}
+{"kind":"closest","input":["A Vent ",["Nether Wastes","https://valorant-api.com/v1/maps","setting","Mid Sewer","https://overfast-api.tekrop.fr/maps","modes","Circuit Royal","A Garden","Lukewarm Ocean","Shields","Celestial Husk","Skirmish E","A Vent"],0.8],"output":"A Vent"}
+{"kind":"game","input":"Forza Horlzon 6","output":["forza horlzon 6","Forza Horlzon 6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza horlzon 6"]}
+{"kind":"place","input":"KILL CAM\u00e9","output":"kill came"}
+{"kind":"minecraft","input":["PLACE' #1","You died!","TEAM ELIMINATED"],"output":""}
+{"kind":"infer","input":{"Bluebell Bluffs":1,"Bruta B!eachhead":3},"output":["",[]]}
+{"kind":"classify","input":"Iraq","output":null}
+{"kind":"award","input":"Iraq","output":""}
+{"kind":"killer","input":["Valorant","YOU DED"],"output":""}
+{"kind":"named","input":["B Tower","B T|ower"],"output":true}
+{"kind":"closest","input":["B tower",["Sparse Jungle","Tomato Temple","A Nest","Logjam Lotus","Split","Outpost Enclave","https://marvelrivals.gg/achievements/","Frozen River","A Root","setting","The Void","End Midlands","B Tower"],0.8],"output":"B Tower"}
+{"kind":"game","input":"Minecraft","output":["minecraft","Minecraft","sandbox","Read named dimensions, biomes, advancements, achievements and death notices.","minecraft"]}
+{"kind":"place","input":"Iraq","output":"iraq"}
+{"kind":"minecraft","input":["YOU ELIMINATED sample","You died!","ELIMINATED 8Y"],"output":""}
+{"kind":"infer","input":{"Spaghetti Grotto":3,"Defender Side Spawn":1,"Skirmish A":1,"Sparse Jungle":4},"output":["",[]]}
+{"kind":"classify","input":"TEAM ELIMINATED","output":null}
+{"kind":"award","input":"TEAM ELIMINATED","output":""}
+{"kind":"killer","input":["Vein","YOU ELIMINATE sam!ple"],"output":""}
+{"kind":"named","input":["Havana, Cuba","Havana Cuba"],"output":true}
+{"kind":"closest","input":["Havana, C uba",["Powder Keg Mine","https://www.fortnite.com/@thepitland/4496-8509-3370","7786-0958-2481","A Garden","Celestial Vault","Mount Olympus","Central Australia","Mid Vent","Doomstadt","Weeping Waters","Mid Stairs","control","Havana, Cuba"],0.8],"output":"Havana, Cuba"}
+{"kind":"game","input":"alorant","output":["alorant","Alorant","general","Read the game's own result, objective, achievement or score banners.","alorant"]}
+{"kind":"place","input":"TEAM ELIMINATED","output":"team eliminated"}
+{"kind":"minecraft","input":["You vanquished rival","You died!","PLACED #1"],"output":""}
+{"kind":"infer","input":{"Antarctic PeNinsulA":4,"Mid| Lirary":3,"London, United Kingdom":1,"Attackr Side Spawn":1},"output":["",[]]}
+{"kind":"classify","input":"New Storm Circle","output":null}
+{"kind":"award","input":"New Storm Circle","output":""}
+{"kind":"killer","input":["Unknown","OVERTIME"],"output":""}
+{"kind":"named","input":["mode","mode"],"output":true}
+{"kind":"closest","input":["mod!e",["B Link","Snobby Shores","https://marvelrivals.gg/achievements/","Cache","Wuxing University","phrases","B Kitchen","Slurp Station","modes","A Main","B Rafters","B Main","mode"],0.8],"output":"mode"}
+{"kind":"game","input":"MInecraFt","output":["minecraft","Minecraft","sandbox","Read named dimensions, biomes, advancements, achievements and death notices.","minecraft"]}
+{"kind":"place","input":"New Storm Circle","output":"new storm circle"}
+{"kind":"minecraft","input":["SludGy Swamp","You died!","Defender Side Arches"],"output":""}
+{"kind":"infer","input":{"B Wall":2,"phrases":1},"output":["",[]]}
+{"kind":"classify","input":"Immobile Home","output":null}
+{"kind":"award","input":"Immobile Home","output":""}
+{"kind":"killer","input":["Rocket League","SPIKE DEFUSED"],"output":""}
+{"kind":"named","input":["Faulty Splits","FaulTy Splits"],"output":true}
+{"kind":"closest","input":["FAulty Splits",["A Lobby","Wuyang","Freaky Fields","Tokyo, Japan","modes","mode","Mid Bend","Cassidy","modes","hybrid","The Battlewoods","Rumble Ruins","Faulty Splits"],0.8],"output":"Faulty Splits"}
+{"kind":"game","input":"VelN","output":["veln","Veln","general","Read the game's own result, objective, achievement or score banners.","veln"]}
+{"kind":"place","input":"Immobile Home","output":"immobile home"}
+{"kind":"minecraft","input":["SPECTATING sample","You died!","1ST PLACE"],"output":""}
+{"kind":"infer","input":{"Attacker Side Ramp":4,"B garage":1,"The Battlewoods":1,"Flower Forest":4,"Defender Side Nest":4},"output":["",[]]}
+{"kind":"classify","input":"TIPLE KILL","output":null}
+{"kind":"award","input":"TIPLE KILL","output":""}
+{"kind":"killer","input":["Counter-Strike 2","SAMPLE FELL FROM A HIGH PLACE"],"output":""}
+{"kind":"named","input":["B Back","B 'Back"],"output":true}
+{"kind":"closest","input":["B Ba c",["A Site","The Shark","Corny Complex","modes","Defender Side Spawn","elimination","God Quarry","spider zero from returning","Sunken Shores","Skirmish B","modes","B Canteen","B Back"],0.8],"output":"B Back"}
+{"kind":"game","input":"FoRza Horizon6","output":["forza horizon6","Forza Horizon6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza horizon6"]}
+{"kind":"place","input":"TIPLE KILL","output":"tiple kill"}
+{"kind":"minecraft","input":["GOAL +100","You died!","Lonewolf Lair"],"output":""}
+{"kind":"infer","input":{"Rave Cave":3,"Lijiang Tower":4,"workshop":3,"Attacker Side Spawn":2},"output":["",[]]}
+{"kind":"classify","input":"YOU SCORED","output":"goal"}
+{"kind":"award","input":"YOU SCORED","output":""}
+{"kind":"killer","input":["Unknown","aTTAcK"],"output":""}
+{"kind":"named","input":["modes","mOdes"],"output":true}
+{"kind":"closest","input":["rn|odes",["C Lobby","Attacker Side Bridge","B Site","Shattered Slabs","Gibraltar","setting","Numbani (near Nigeria)","7786-0958-2481","Arakko","B Yellow","Attacker Side Link","The Block","modes"],0.8],"output":""}
+{"kind":"game","input":"RobL0x","output":["robl0x","Robl0X","general","Read the game's own result, objective, achievement or score banners.","robl0x"]}
+{"kind":"place","input":"YOU SCORED","output":"you scored"}
+{"kind":"minecraft","input":["You Killed Rival","You died!","sample was slain by Zombie"],"output":"Zombie"}
+{"kind":"infer","input":{"Defender Side Arches":1,"modes":3,"Thebes":1,"Snooty Steppes":1,"places":4},"output":["",[]]}
+{"kind":"classify","input":"modes","output":null}
+{"kind":"award","input":"modes","output":""}
+{"kind":"killer","input":["Overwatch 2","Springfield Slurpworks"],"output":""}
+{"kind":"named","input":["modes","Odes"],"output":true}
+{"kind":"closest","input":["moes",["Colosseo, Rome, Italy","https://www.marvelrivals.com/?part=maps","B Snowman","Hazy Hillside","Route 66","B Danger","modes","Watchpoint: Gibraltar","A Main","phrases","setting","Petra","modes"],0.8],"output":""}
+{"kind":"game","input":"PEA","output":["pea","Pea","general","Read the game's own result, objective, achievement or score banners.","pea"]}
+{"kind":"place","input":"modes","output":"modes"}
+{"kind":"minecraft","input":["nice clutch","You died!","THRONE ROOM"],"output":""}
+{"kind":"infer","input":{"B Window":2,"Earth":2,"setting":1,"B Nest":4,"The Titan":1},"output":["",[]]}
+{"kind":"classify","input":"Throne of Anubis","output":null}
+{"kind":"award","input":"Throne of Anubis","output":""}
+{"kind":"killer","input":["Marathon","Brawler's Patch"],"output":""}
+{"kind":"named","input":["Frenzy Farm","Frenzy Fam"],"output":true}
+{"kind":"closest","input":["FrenzY F|arm",["assault","hybrid","Wuyang","B Site","Shenloong Arena","A Rafters","A Dugout","Shattered Span","Lijiang Tower","objectives","B Site","B Gym","Frenzy Farm"],0.8],"output":"Frenzy Farm"}
+{"kind":"game","input":"Among U","output":["among u","Among U","general","Read the game's own result, objective, achievement or score banners.","among u"]}
+{"kind":"place","input":"Throne of Anubis","output":"throne of anubis"}
+{"kind":"minecraft","input":["ACE","You died!","Player was shot by Skeleton"],"output":"Skeleton"}
+{"kind":"infer","input":{"Fore Fields":2,"the quiet council":1,"Ranger's Rest":1,"setting":2,"A Link":2,"B Tunnel":4},"output":["",["Fracture","Pearl"]]}
+{"kind":"classify","input":"ELIMINATED BY sAmple","output":"death"}
+{"kind":"award","input":"ELIMINATED BY sAmple","output":""}
+{"kind":"killer","input":["Overwatch 2","MAP - PEARL 1 DEFEAT 5"],"output":""}
+{"kind":"named","input":["elimination","elimi nation"],"output":true}
+{"kind":"closest","input":["eliminat'io.n",["A Hut","Canyon Crossing","modes","mode","Mid Tiles","A Cubby","Brutal Bastion","The Grotto","Drift","setting","9694-9189-4514","modes","elimination"],0.8],"output":"elimination"}
+{"kind":"game","input":"Marathon","output":["marathon","Marathon","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","marathon"]}
+{"kind":"place","input":"ELIMINATED BY sAmple","output":"eliminated by sample"}
+{"kind":"minecraft","input":["KILL CAM","You died!","Killed by Zorblax"],"output":""}
+{"kind":"infer","input":{"etting":1,"A Dish":2,"setting":1,"Masked Meadows":1,"Mld To\u00e9p":3,"showcase_races":4},"output":["",[]]}
+{"kind":"classify","input":"WON","output":"victory"}
+{"kind":"award","input":"WON","output":""}
+{"kind":"killer","input":["Minecraft","STORM EYE CLOSING"],"output":""}
+{"kind":"named","input":["modes","mode5"],"output":true}
+{"kind":"closest","input":["mo!des",["B Club","escort","spider zero from returning","Birch Forest","A Garden","mode","modes","modes","Defender Side Spawn","Vendetta","Dark Forest","Swarmy Stash","modes"],0.8],"output":""}
+{"kind":"game","input":"Forza Horizon6","output":["forza horizon6","Forza Horizon6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza horizon6"]}
+{"kind":"place","input":"WON","output":"won"}
+{"kind":"minecraft","input":["A Lobby","You died!","NOTHING"],"output":""}
+{"kind":"infer","input":{"Hunter 's Haven":2,"Samoa":2},"output":["",[]]}
+{"kind":"classify","input":"ENEMY TEAM WIPED!","output":"team wipe"}
+{"kind":"award","input":"ENEMY TEAM WIPED!","output":""}
+{"kind":"killer","input":["Among Us","ELIMINATED B"],"output":""}
+{"kind":"named","input":["Numbani","Numbani"],"output":true}
+{"kind":"closest","input":["numbani",["A Nest","Logjam Junction","Attacker Side Spawn","B Snow Pile","among us","Empire of Eternal Night","B Bench","Defender Side Tunnel","Cache","Gotham City","Zenyatta","modes","Numbani"],0.8],"output":"Numbani"}
+{"kind":"game","input":"Counter-Strike ","output":["counter strike","Counter Strike","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","counter-strike "]}
+{"kind":"place","input":"ENEMY TEAM WIPED!","output":"enemy team wiped"}
+{"kind":"minecraft","input":["escort the payload","You died!","YOU ELIMINATED sample"],"output":""}
+{"kind":"infer","input":{"Mid Top":3,"Morocco":1},"output":["",[]]}
+{"kind":"classify","input":"THRIFTY","output":null}
+{"kind":"award","input":"THRIFTY","output":""}
+{"kind":"killer","input":["Rainbow Six Siege","HOPEFUL HEIGHTS"],"output":""}
+{"kind":"named","input":["Skirmish A","SkirrnisH A"],"output":false}
+{"kind":"closest","input":["kirmis A",["The Colossus","Tilted Towers","workshop","escort","A Hall","https://www.fortnite.com/@thepitland/4496-8509-3370","Sombra","Frenzy Fields","Kamp Krusty","hybrid","Lower Manhattan","Central Australia","Skirmish A"],0.8],"output":"Skirmish A"}
+{"kind":"game","input":"Frtnite","output":["frtnite","Frtnite","general","Read the game's own result, objective, achievement or score banners.","frtnite"]}
+{"kind":"place","input":"THRIFTY","output":"thrifty"}
+{"kind":"minecraft","input":["[ACE","You died!","NEW HARBOR"],"output":""}
+{"kind":"infer","input":{"Skirmish E":3,"Steamy Springs":2,"Ho-peful Heights":3,"B Tunnel":2,"Attacker Side Bridge":2,"Weeping Waters":2},"output":["Fracture",[]]}
+{"kind":"classify","input":"TRIPLE KILL","output":"triple kill"}
+{"kind":"award","input":"TRIPLE KILL","output":""}
+{"kind":"killer","input":["Valorant","Enemy Team Eliminated"],"output":""}
+{"kind":"named","input":["Genji","Genji\u00e9"],"output":true}
+{"kind":"closest","input":["enj|i",["Castle Doom","modes","Smol Beans","B Club","Faulty Splits","modes","convergence","Immobile Home","The Juggernaut","setting","Banana Sands","team-deathmatch","Genji"],0.8],"output":"Genji"}
+{"kind":"game","input":"fortnite","output":["fortnite","Fortnite","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","fortnite"]}
+{"kind":"place","input":"TRIPLE KILL","output":"triple kill"}
+{"kind":"minecraft","input":["Ripped TIde","You died!","TEAM KILL!"],"output":""}
+{"kind":"infer","input":{"B Orange":1,"A Art":4,"Deep Frozen Ocean":1},"output":["",[]]}
+{"kind":"classify","input":"ELIMINATED rival","output":"kill"}
+{"kind":"award","input":"ELIMINATED rival","output":""}
+{"kind":"killer","input":["Overwatch","A Site"],"output":""}
+{"kind":"named","input":["Flooded Frogs","Flooded |Frogs"],"output":true}
+{"kind":"closest","input":["Flo|oded Frogs",["Attacker Side Spawn","infecting krakoa","A Top","7786-0958-2481","Mid Link","B Ramp","B Main","Stony Peaks","setting","The Spire","Arakko","Eclipsed Estate","Flooded Frogs"],0.8],"output":"Flooded Frogs"}
+{"kind":"game","input":"OveRwAtch","output":["overwatch","Overwatch","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","overwatch"]}
+{"kind":"place","input":"ELIMINATED rival","output":"eliminated rival"}
+{"kind":"minecraft","input":["#1 VICTORY ROYALE","You died!","PLACED #1"],"output":""}
+{"kind":"infer","input":{"A Site":3,"BW'all":2,"The Goliath":3,"minecraft":3,"Starry Suburbs":2},"output":["",[]]}
+{"kind":"classify","input":"DEFEND","output":null}
+{"kind":"award","input":"DEFEND","output":""}
+{"kind":"killer","input":["Rainbow Six Siege","Eliminated by Rival"],"output":""}
+{"kind":"named","input":["modes","m0de5"],"output":false}
+{"kind":"closest","input":["ode",["Tomato Temple","convergence","Kappa Kappa Factory","C Site","Arena Victoriae","Nether Wastes","Oasis","Rialto","B Main","Fort Jonesy","Crime City","setting","modes"],0.8],"output":""}
+{"kind":"game","input":"Un!known","output":["un known","Un!Known","general","Read the game's own result, objective, achievement or score banners.","un!known"]}
+{"kind":"place","input":"DEFEND","output":"defend"}
+{"kind":"minecraft","input":["Quick Match","You died!","ECLIPSED ESTATE"],"output":""}
+{"kind":"infer","input":{"mOdes":1,"Rumble Ruins":2,"Grand Glacier":1,"Ruins Reef":3,"Drift":3},"output":["",[]]}
+{"kind":"classify","input":"Gr\u00cdmsv.\u00f6tn","output":null}
+{"kind":"award","input":"Gr\u00cdmsv.\u00f6tn","output":""}
+{"kind":"killer","input":["Roblox","map sample ridge"],"output":""}
+{"kind":"named","input":["Doomfist","doomfist"],"output":true}
+{"kind":"closest","input":["DoMfist",["The Raft","Defender Side Water","B Nest","Kenjutsu Crossing","Kanezaka","Sweaty Sands","Defender Side Spawn","islands","Mid Horseshoe","Shields","A Rafters","Mid Water","Doomfist"],0.8],"output":"Doomfist"}
+{"kind":"game","input":"FortniTe","output":["fortnite","Fortnite","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","fortnite"]}
+{"kind":"place","input":"Gr\u00cdmsv.\u00f6tn","output":"grimsv otn"}
+{"kind":"minecraft","input":["LOST","You died!","B Lobby"],"output":""}
+{"kind":"infer","input":{"Painted Palms":3,"7he Underworld":1,"setting":1,"modes":3,"Mid Courtyard":2,"King's Row":3},"output":["",[]]}
+{"kind":"classify","input":"SymbioTic Surface","output":null}
+{"kind":"award","input":"SymbioTic Surface","output":""}
+{"kind":"killer","input":["Marvel Rivals","FINISHED 1ST"],"output":""}
+{"kind":"named","input":["B Site","B S!itE"],"output":true}
+{"kind":"closest","input":["B Sit",["Classified Canyon","A Site","Lucky Landing","A Link","Ashe","B Link","Tokyo Tower","Defender Side Alley","modes","setting","A Site","Pitcher's Pit","B Site"],0.8],"output":"B Site"}
+{"kind":"game","input":"Maraton","output":["maraton","Maraton","general","Read the game's own result, objective, achievement or score banners.","maraton"]}
+{"kind":"place","input":"SymbioTic Surface","output":"symbiotic surface"}
+{"kind":"minecraft","input":["you eliminated RIVALON\u00e9E","You died!","ASSISTED samp1e"],"output":""}
+{"kind":"infer","input":{"The Juggernaut":3,"Cluster Coast":3,"Ripped Tides":1,"A Site":4},"output":["",[]]}
+{"kind":"classify","input":"Throne Room","output":null}
+{"kind":"award","input":"Throne Room","output":""}
+{"kind":"killer","input":["Fortnite","setting"],"output":""}
+{"kind":"named","input":["Overpass","OvErpas|s"],"output":true}
+{"kind":"closest","input":["Overpass",["elimination","modes","Train","Boney Burbs","Krakoa","Moisty Palms","The Pit - Zero Build","Lost Lake","Squibbly Shores","setting","Evergreen Terrace","Lustrous Lagoon","Overpass"],0.8],"output":"Overpass"}
+{"kind":"game","input":"Rainbow Six Siege","output":["rainbow six siege","Rainbow Six Siege","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","rainbow six siege"]}
+{"kind":"place","input":"Throne Room","output":"throne room"}
+{"kind":"minecraft","input":["QUICK MATCH-","You died!","kill assist"],"output":""}
+{"kind":"infer","input":{"A Hall":4,"modes":3,"Shipwreck Shallows":3,"Dirty Docks":4},"output":["",[]]}
+{"kind":"classify","input":"mode","output":null}
+{"kind":"award","input":"mode","output":""}
+{"kind":"killer","input":["Overwatch","The End"],"output":""}
+{"kind":"named","input":["Lotus","Lots"],"output":true}
+{"kind":"closest","input":["LoTus",["Cartmanland","Command Cavern","Skirmish C","setting","A Site","Attacker Side Spawn","modes","Tokyo, Japan","Birch Forest","Junk Juction","Defender Side Nest","Royal Palace","Lotus"],0.8],"output":"Lotus"}
+{"kind":"game","input":"UNkown","output":["unkown","Unkown","general","Read the game's own result, objective, achievement or score banners.","unkown"]}
+{"kind":"place","input":"mode","output":"mode"}
+{"kind":"minecraft","input":["LEVEL UP","You died!","0:45"],"output":""}
+{"kind":"infer","input":{"A Site":1,"Inferno":4,"hybrid":4,"Drift":1,"A Dugout":4},"output":["",[]]}
+{"kind":"classify","input":"ADVANCEMENT MADE!","output":"advancement"}
+{"kind":"award","input":"ADVANCEMENT MADE!","output":""}
+{"kind":"killer","input":["Forza Horizon 6","Ice Spikes"],"output":""}
+{"kind":"named","input":["setting","5ettig"],"output":false}
+{"kind":"closest","input":["settiNg",["setting","Lower Engine","A Teleporter","Symbiotic Surface","Attacker Side Spawn","Iceland","Defender Side Stairs","A Long","Grove","B Arch","Annecy, France","https://www.fortnite.com/@chhetz/8765-4125-9209","setting"],0.8],"output":""}
+{"kind":"game","input":"Ove\u00e9rwatch","output":["ove rwatch","Ove\u00e9rwatch","general","Read the game's own result, objective, achievement or score banners.","ove\u00e9rwatch"]}
+{"kind":"place","input":"ADVANCEMENT MADE!","output":"advancement made"}
+{"kind":"minecraft","input":["Killed by: sample","You died!","CLUTCH"],"output":""}
+{"kind":"infer","input":{"Communications":3,"Dust II":1},"output":["",[]]}
+{"kind":"classify","input":"ASSIST +50","output":"assist"}
+{"kind":"award","input":"ASSIST +50","output":""}
+{"kind":"killer","input":["Unknown","kill assist"],"output":""}
+{"kind":"named","input":["Attacker Side Spawn","Attacker Side Spown"],"output":true}
+{"kind":"closest","input":["Attacker Sid\u00e9e Spawn",["Aatlis","Misty Meadows","The Spire","Split","Spaghetti Grotto","China","A Dish","Baptiste","flashpoint","A Wine","convergence","Birnin T'Challa","Attacker Side Spawn"],0.8],"output":"Attacker Side Spawn"}
+{"kind":"game","input":"pEAK","output":["peak","PEAK","general","Read the game's own result, objective, achievement or score banners.","peak"]}
+{"kind":"place","input":"ASSIST +50","output":"assist 50"}
+{"kind":"minecraft","input":["LOS|T","You died!","DRIFT"],"output":""}
+{"kind":"infer","input":{"AttAcke.r Side Box":2,"team-deathmatch":4,"Gotham City":1,"Clawsy Lodge":4},"output":["",[]]}
+{"kind":"classify","input":"SPIKE PLANTED","output":"spike planted"}
+{"kind":"award","input":"SPIKE PLANTED","output":""}
+{"kind":"killer","input":["Counter-Strike 2","YOU ELIMINATED sample 100"],"output":""}
+{"kind":"named","input":["Rio de Janeiro, Brazil","Rio dc Janeiro, Brazil"],"output":true}
+{"kind":"closest","input":["Rio deJaneiro, razil",["infecting krakoa","B Site","Bluebell Cape","modes","A Window","modes","B Back","Kasbah","Defender Side Nest","Birnin T'Challa","A Door","B Market","Rio de Janeiro, Brazil"],0.8],"output":"Rio de Janeiro, Brazil"}
+{"kind":"game","input":"FortniT","output":["fortnit","Fortnit","general","Read the game's own result, objective, achievement or score banners.","fortnit"]}
+{"kind":"place","input":"SPIKE PLANTED","output":"spike planted"}
+{"kind":"minecraft","input":["you eliminated SOMEBODY 65","You died!","ROUN 3"],"output":""}
+{"kind":"infer","input":{"B Back":4,"Hopeful Heights":3,"esc.or":4,"Sunny Steps":3,"C Link":2,"B Alley":1},"output":["Haven",[]]}
+{"kind":"classify","input":"A Ramps","output":null}
+{"kind":"award","input":"A Ramps","output":""}
+{"kind":"killer","input":["Among Us","Mou!nt lympus"],"output":""}
+{"kind":"named","input":["Rebel's Roost","Rebel's Ro0 st"],"output":true}
+{"kind":"closest","input":["Rebel's Ro5t",["Shields","Sanctum Sanctorum","hybrid","C Cubby","Mid Courtyard","Mid Stairs","A Link","Admin","Mid Bend","Hunter's Haven","Tiptop Terrace","flashpoint","Rebel's Roost"],0.8],"output":"Rebel's Roost"}
+{"kind":"game","input":"EAK","output":["eak","Eak","general","Read the game's own result, objective, achievement or score banners.","eak"]}
+{"kind":"place","input":"A Ramps","output":"a ramps"}
+{"kind":"minecraft","input":["Enemy Team Eliminated","You died!","CAPTURE THE OBJECTIVE"],"output":""}
+{"kind":"infer","input":{"B Tower":1,"Snowy Slopes":3},"output":["",[]]}
+{"kind":"classify","input":"STORM EYE CLOSING","output":null}
+{"kind":"award","input":"STORM EYE CLOSING","output":""}
+{"kind":"killer","input":["PEAK","FINISHED 1ST"],"output":""}
+{"kind":"named","input":["modes","mode5"],"output":true}
+{"kind":"closest","input":["mdes'",["A Ramps","The Hive","Attacker Side Box","Corny Crops","marvel rivals","B Garden","A Site","hybrid","Brawler's Patch","Anubis","Cassidy","Defender Side Spawn","modes"],0.8],"output":"modes"}
+{"kind":"game","input":"Counter-Strik!e 2","output":["counter strik e 2","Counter Strik!E 2","general","Read the game's own result, objective, achievement or score banners.","counter-strik!e 2"]}
+{"kind":"place","input":"STORM EYE CLOSING","output":"storm eye closing"}
+{"kind":"minecraft","input":["ROUND3","You died!","SPIKE PLANTED"],"output":""}
+{"kind":"infer","input":{"Lonewolf Lair":1,"Spaghetti Grotto":1,"Overpass":2,"The Range":3,"hybrid":4,"A Rope":4},"output":["",[]]}
+{"kind":"classify","input":"#1 VICTORY ROYALE","output":null}
+{"kind":"award","input":"#1 VICTORY ROYALE","output":""}
+{"kind":"killer","input":["Fortnite","You Clutched"],"output":""}
+{"kind":"named","input":["A Link","A Lin-k"],"output":true}
+{"kind":"closest","input":["A \u00e9Lik",["Warrior's Watch","Bluebell Cape","phrases","Sombra","Dreamy Domain","B Hut","escort","Jagged Peaks","Lonely Lodge","mode","A Dish","setting","A Link"],0.8],"output":"A Link"}
+{"kind":"game","input":"Marathon","output":["marathon","Marathon","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","marathon"]}
+{"kind":"place","input":"#1 VICTORY ROYALE","output":"1 victory royale"}
+{"kind":"minecraft","input":["YOU DIED","You died!","'FLAWLESS"],"output":""}
+{"kind":"infer","input":{"knuls |essence":1,"Defender Side Yard":3,"B Link":4,"setting":4,"modes":2},"output":["",[]]}
+{"kind":"classify","input":"https://www.fortnite.com/@thepitland/4496-8509-3370","output":null}
+{"kind":"award","input":"https://www.fortnite.com/@thepitland/4496-8509-3370","output":""}
+{"kind":"killer","input":["Roblox","Escort"],"output":""}
+{"kind":"named","input":["Havana, Cuba","havana, Cuba"],"output":true}
+{"kind":"closest","input":["Havaa, CubA",["B Lobby","Fore Fields","Mid Shops","modes","Attacker Side Nest","Wakanda","D.Va","Demon's Debris","Mizuki","Skirmish C","The Pit - Free For All","Dorado","Havana, Cuba"],0.8],"output":"Havana, Cuba"}
+{"kind":"game","input":"Gambe With Your Friends","output":["gambe with your friends","Gambe With Your Friends","general","Read the game's own result, objective, achievement or score banners.","gambe with your friends"]}
+{"kind":"place","input":"https://www.fortnite.com/@thepitland/4496-8509-3370","output":"https www fortnite com thepitland 4496 8509 3370"}
+{"kind":"minecraft","input":["convergence","You died!","you fragged sample"],"output":""}
+{"kind":"infer","input":{"Sludgy Swamp":3,"Hanzo":3,"Warrior's Watch":3,"Haunted Hills":1,"A Main":2,"Hazard":3},"output":["",[]]}
+{"kind":"classify","input":"Skirmish A","output":null}
+{"kind":"award","input":"Skirmish A","output":""}
+{"kind":"killer","input":["Among Us","Victory"],"output":""}
+{"kind":"named","input":["Earth","Earth"],"output":true}
+{"kind":"closest","input":["Ea-rth",["Forest","Attacker Side Cave","Corrode","B Window","A Rafters","B Site","Cherry Grove","elimination","modes","Split","assault","Dark Dominion","Earth"],0.8],"output":"Earth"}
+{"kind":"game","input":"UnkNown","output":["unknown","","general","Read the game's own result, objective, achievement or score banners.","unknown"]}
+{"kind":"place","input":"Skirmish A","output":"skirmish a"}
+{"kind":"minecraft","input":["Kyntar","You died!","LOST"],"output":""}
+{"kind":"infer","input":{"setting":4,"Dust 2":2,"calluts":4,"Flush Factory":4},"output":["",[]]}
+{"kind":"classify","input":"A Pipes","output":null}
+{"kind":"award","input":"A Pipes","output":""}
+{"kind":"killer","input":["Minecraft","FINIHED 1ST"],"output":""}
+{"kind":"named","input":["https://forza.net/news/forza-horizon-6-features","https://forza.net/news/forza-horizo\u00e9n-6-featu.res"],"output":true}
+{"kind":"closest","input":["https://forza.net/nEws/forza-horizon-6-features",["Samoa","Illari","Shady Stilts","setting","Snobby Shores","team-deathmatch","Evergreen Terrace","A Lobby","End Midlands","modes","Bluebell Cape","modes","https://forza.net/news/forza-horizon-6-features"],0.8],"output":"https://forza.net/news/forza-horizon-6-features"}
+{"kind":"game","input":"VEin","output":["vein","Vein","general","Read the game's own result, objective, achievement or score banners.","vein"]}
+{"kind":"place","input":"A Pipes","output":"a pipes"}
+{"kind":"minecraft","input":["TIMED CHALLENGE","You died!","Celestial Husk"],"output":""}
+{"kind":"infer","input":{"Widowm-aker":3,"Paris":2,"Empire of Eternal Night":4,"Deep Lukewarm Ocean":1,"Antarctica":3,"Big Bullseye":3},"output":["",[]]}
+{"kind":"classify","input":"Iceland","output":null}
+{"kind":"award","input":"Iceland","output":""}
+{"kind":"killer","input":["PEAK","UNRATED"],"output":""}
+{"kind":"named","input":["Deep Frozen Ocean","Deep \u00e9Frozen Ocean"],"output":true}
+{"kind":"closest","input":["DEep FrozenOcean",["Birch Forest","A Secret","Los Angeles, United States","Colosseo","Gibraltar","setting","Battlewood Boulevard","team-deathmatch","mode","A Restaurant","Vertigo","The Pit - Zero Build","Deep Frozen Ocean"],0.8],"output":"Deep Frozen Ocean"}
+{"kind":"game","input":"V\u00e9alorant","output":["v alorant","V\u00e9alorant","general","Read the game's own result, objective, achievement or score banners.","v\u00e9alorant"]}
+{"kind":"place","input":"Iceland","output":"iceland"}
+{"kind":"minecraft","input":["FLAWLESS","You died!","LOST"],"output":""}
+{"kind":"infer","input":{"B Club":4,"Chromejam Junction":2,"Rickety Rig":1,"C Hall":4},"output":["",[]]}
+{"kind":"classify","input":"WON","output":"victory"}
+{"kind":"award","input":"WON","output":""}
+{"kind":"killer","input":["Counter-Strike 2","3/5"],"output":""}
+{"kind":"named","input":["Defender Side Spawn","Defender  SideSpawn"],"output":true}
+{"kind":"closest","input":["Defender Side Span",["phrases","First Order Base","B Hall","Outpost Enclave","Sombra","B Garden","Central Australia","Magic Mosses","Attacker Side Cave","Eichenwalde","modes","Irvine, California, United States","Defender Side Spawn"],0.8],"output":"Defender Side Spawn"}
+{"kind":"game","input":"Vein","output":["vein","Vein","general","Read the game's own result, objective, achievement or score banners.","vein"]}
+{"kind":"place","input":"WON","output":"won"}
+{"kind":"minecraft","input":["Chopped Shop","You died!","You killed rival"],"output":""}
+{"kind":"infer","input":{"Mid HorsEshoe":3,"Central Park":3,"modes":2},"output":["",[]]}
+{"kind":"classify","input":"San9uinE Suites","output":null}
+{"kind":"award","input":"San9uinE Suites","output":""}
+{"kind":"killer","input":["Counter-Strike 2","MATCH POINT"],"output":""}
+{"kind":"named","input":["Junkrat","Junkra"],"output":true}
+{"kind":"closest","input":["JuNkrat",["Mid Pallet","Lotus","The Yacht","Sunset","hybrid","Malevento","setting","setting","Slurp Station","Shipwreck Shallows","The Pit - Free For All","Mangrove Swamp","Junkrat"],0.8],"output":"Junkrat"}
+{"kind":"game","input":"Forza Horizon6","output":["forza horizon6","Forza Horizon6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza horizon6"]}
+{"kind":"place","input":"San9uinE Suites","output":"san9uine suites"}
+{"kind":"minecraft","input":["B Elbow","You died!","Split"],"output":""}
+{"kind":"infer","input":{"Workshop Chamber":4,"Mid Window":2,"setting":2,"Aatlis":4},"output":["",[]]}
+{"kind":"classify","input":"GOL+100","output":null}
+{"kind":"award","input":"GOL+100","output":""}
+{"kind":"killer","input":["Overwatch","ROUND 3"],"output":""}
+{"kind":"named","input":["The Hive","T\u00e9he Hiv"],"output":true}
+{"kind":"closest","input":["The ive",["Egypt","Cassidy","B Main","B Elbow","Earth","Mid Pallet","Dust 2","Temple of Anubis","the odins archive","Lonely Labs","The Agency","Kappa Kappa Factory","The Hive"],0.8],"output":"The Hive"}
+{"kind":"game","input":"Countr-5trike 2","output":["countr 5trike 2","Countr 5Trike 2","general","Read the game's own result, objective, achievement or score banners.","countr-5trike 2"]}
+{"kind":"place","input":"GOL+100","output":"gol 100"}
+{"kind":"minecraft","input":["You kille|d rival","You died!","hybr'i|d"],"output":""}
+{"kind":"infer","input":{"Swamp":1,"Sunsoak Power Facility":1,"Bamboo Jungle":1,"9694-9189-4514":3},"output":["",[]]}
+{"kind":"classify","input":"Empire of Eter.nl Night","output":null}
+{"kind":"award","input":"Empire of Eter.nl Night","output":""}
+{"kind":"killer","input":["Fortnite","TEAM KILL!"],"output":""}
+{"kind":"named","input":["Freaky Fields","Fr'eaky! Fields"],"output":true}
+{"kind":"closest","input":["Fr eaky Fie|lds",["Mid Mail","https://www.fortnite.com/@dreikfn/9694-9189-4514","The Daily Bugle","Kenjutsu Crossing","Demon's Debris","Colossal Crops","mode","C Gravel","modes","overwatch","shou lao from awakening","First Order Base","Freaky Fields"],0.8],"output":"Freaky Fields"}
+{"kind":"game","input":"ob1ox","output":["ob1ox","Ob1Ox","general","Read the game's own result, objective, achievement or score banners.","ob1ox"]}
+{"kind":"place","input":"Empire of Eter.nl Night","output":"empire of eter nl night"}
+{"kind":"minecraft","input":["convergence","You died!","won"],"output":""}
+{"kind":"infer","input":{"Brutal Beachhead":3,"Kiriko":1},"output":["",[]]}
+{"kind":"classify","input":"POINT A","output":null}
+{"kind":"award","input":"POINT A","output":""}
+{"kind":"killer","input":["Overwatch","A Main"],"output":""}
+{"kind":"named","input":["Nepal","NePAl"],"output":true}
+{"kind":"closest","input":["Npal",["Attacker Side Spawn","Defender Side Flat Box","Desert","modes","places","Supernova Accademy","setting","payload-race","setting","Signal Summit","Fort Jonesy","Greece","Nepal"],0.8],"output":"Nepal"}
+{"kind":"game","input":"Oe'rwatch 2","output":["oe rwatch 2","Oe'Rwatch 2","general","Read the game's own result, objective, achievement or score banners.","oe'rwatch 2"]}
+{"kind":"place","input":"POINT A","output":"point a"}
+{"kind":"minecraft","input":["TIMEDC!HALLENGE","You died!","VIC-TOR'Y"],"output":""}
+{"kind":"infer","input":{"Grand Glacier":3,"Wuxing University":2,"Slappy Shores":1,"Runasapi":3,"Fatal Fields":3,"assault":3},"output":["",[]]}
+{"kind":"classify","input":"YOU ELIMINATED SAMPLE 100","output":null}
+{"kind":"award","input":"YOU ELIMINATED SAMPLE 100","output":""}
+{"kind":"killer","input":["Roblox","LAP 2/3"],"output":""}
+{"kind":"named","input":["Defender Side Link","Defender SideLink"],"output":true}
+{"kind":"closest","input":["Defender Side LInk",["Kasbah","Holly Hatchery","setting","Skirmish B","Watchpoint: Gibraltar","modes","modes","Cletus' Corn Hole","A Long","escort","marvel rivals","Frenzy Fields","Defender Side Link"],0.8],"output":"Defender Side Link"}
+{"kind":"game","input":"O\u00e9verw.atch","output":["o verw atch","O\u00e9verw.Atch","general","Read the game's own result, objective, achievement or score banners.","o\u00e9verw.atch"]}
+{"kind":"place","input":"YOU ELIMINATED SAMPLE 100","output":"you eliminated sample 100"}
+{"kind":"minecraft","input":["modes","You died!","Player was shot by Skeleton"],"output":"Skeleton"}
+{"kind":"infer","input":{"modes":1,"convergence":1,"Classified Canyon":1,"A Yard":1},"output":["",[]]}
+{"kind":"classify","input":"1ST PLACE","output":"first place"}
+{"kind":"award","input":"1ST PLACE","output":""}
+{"kind":"killer","input":["Minecraft","POLAR PEAK"],"output":""}
+{"kind":"named","input":["push","uSh"],"output":false}
+{"kind":"closest","input":["pus h",["B Main","Piazza","Mid Catwalk","Bind","Lush Caves","Bamboo Jungle","Shimmering Shrine","B Garage","Mid Top","Small End Islands","The Ruins","Defender Side Nest","push"],0.8],"output":"push"}
+{"kind":"game","input":"marathon","output":["marathon","Marathon","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","marathon"]}
+{"kind":"place","input":"1ST PLACE","output":"1st place"}
+{"kind":"minecraft","input":["Team Eliminated","You died!","Round 3"],"output":""}
+{"kind":"infer","input":{"B Back":4,"workshop":3,"Fr!ature":1,"setting":1},"output":["",[]]}
+{"kind":"classify","input":"The Marathon","output":null}
+{"kind":"award","input":"The Marathon","output":""}
+{"kind":"killer","input":["Rainbow Six Siege","Yahikoyama Cross Country"],"output":""}
+{"kind":"named","input":["modes","modes\u00e9"],"output":true}
+{"kind":"closest","input":["mode",["A Short","Icebox","Greece","modes","A Elbow","the carousel","setting","modes","B Elbow","Castle Doom","A Site","modes","modes"],0.8],"output":""}
+{"kind":"game","input":"Mrvel Rivals","output":["mrvel rivals","Mrvel Rivals","general","Read the game's own result, objective, achievement or score banners.","mrvel rivals"]}
+{"kind":"place","input":"The Marathon","output":"the marathon"}
+{"kind":"minecraft","input":["FINISHED 1\u00b0","You died!","SPIKE DEFUSED"],"output":""}
+{"kind":"infer","input":{"spider zero from being rescued":3,"Moisty Palms":4,"A Main":1,"B Tree":1,"Thailand":4},"output":["",[]]}
+{"kind":"classify","input":"sample was slain by Zombie","output":null}
+{"kind":"award","input":"sample was slain by Zombie","output":""}
+{"kind":"killer","input":["Overwatch 2","1ST PLACE"],"output":""}
+{"kind":"named","input":["Butter Barn","butter Barn "],"output":true}
+{"kind":"closest","input":["Butte|r Barn",["island_words","Pillars","Klyntar","escort","A Tower","Defender Side Spawn","Evergreen Terrace","control","B Exit","Sunflower Plains","Sombra","Havana, Cuba","Butter Barn"],0.8],"output":"Butter Barn"}
+{"kind":"game","input":"Overwatch 2\u00e9","output":["overwatch 2","Overwatch 2\u00c9","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","overwatch 2\u00e9"]}
+{"kind":"place","input":"sample was slain by Zombie","output":"sample was slain by zombie"}
+{"kind":"minecraft","input":["YOU pLACED #7","You died!","TEAM ACE"],"output":""}
+{"kind":"infer","input":{"A Rubble":4,"Infinity Vault":3},"output":["",[]]}
+{"kind":"classify","input":"team-deathmatch","output":null}
+{"kind":"award","input":"team-deathmatch","output":""}
+{"kind":"killer","input":["Counter-Strike 2","WN"],"output":""}
+{"kind":"named","input":["Flower Forest","FloWer Forest"],"output":true}
+{"kind":"closest","input":["Flower- F'orest",["Widowmaker","modes","Holly Hedges","Weeping Woods","Annecy, France","A Site","A Site","workshop","the celestial codex","Mid Sewer","Moisty Mire","B Main","Flower Forest"],0.8],"output":"Flower Forest"}
+{"kind":"game","input":"VeiN|","output":["vein","Vein|","general","Read the game's own result, objective, achievement or score banners.","vein|"]}
+{"kind":"place","input":"team-deathmatch","output":"team deathmatch"}
+{"kind":"minecraft","input":["SPECTATING sample","You died!","ACE"],"output":""}
+{"kind":"infer","input":{"sctting":4,"modes":4,"A Lobby":1,"Pumped Power":4},"output":["",[]]}
+{"kind":"classify","input":"A Exit","output":null}
+{"kind":"award","input":"A Exit","output":""}
+{"kind":"killer","input":["Minecraft","p usH"],"output":""}
+{"kind":"named","input":["Torbj\u00f6rn","Torbj\u00f6r'n"],"output":true}
+{"kind":"closest","input":["Torbj\u00f6!rn",["B Green","Mid Sewer","Defender Side Spawn","B Garage","Doom's Courtyard","Symmetra","Mangrove Swamp","Fore Fields","Defender Side Spawn","Sparse Jungle","modes","flashpoint","Torbj\u00f6rn"],0.8],"output":"Torbj\u00f6rn"}
+{"kind":"game","input":"AmOn Us","output":["amon us","Amon Us","general","Read the game's own result, objective, achievement or score banners.","amon us"]}
+{"kind":"place","input":"A Exit","output":"a exit"}
+{"kind":"minecraft","input":["first place","You died!","3/ "],"output":""}
+{"kind":"infer","input":{"Hydra Charteris Base":4,"Attacker Side Spawn":1,"ARop":3,"Happy Hamlet":2},"output":["",[]]}
+{"kind":"classify","input":"JAPANESE ALPS","output":null}
+{"kind":"award","input":"JAPANESE ALPS","output":""}
+{"kind":"killer","input":["Rocket League","ROUND 12"],"output":""}
+{"kind":"named","input":["A Hut","A Hut"],"output":true}
+{"kind":"closest","input":["A Hu!",["Symbiotic Surface","counter-strike 2","Mid Wood Doors","Sierra","B Tower","Dreamy Domain","Mid Hall","B Alley","7786-0958-2481","Corrode","practice-range","Sigma","A Hut"],0.8],"output":"A Hut"}
+{"kind":"game","input":"PEAk","output":["peak","PEAK","general","Read the game's own result, objective, achievement or score banners.","peak"]}
+{"kind":"place","input":"JAPANESE ALPS","output":"japanese alps"}
+{"kind":"minecraft","input":["DEFEATED BY Zorblax","You died!","SPIKE DEFUSED"],"output":""}
+{"kind":"infer","input":{"to eliminate all the vampires":1,"Hanaoka":3,"District":1,"9694-9189-4514":2,"Icebox":1},"output":["",[]]}
+{"kind":"classify","input":"TEAM ELIMINATED","output":null}
+{"kind":"award","input":"TEAM ELIMINATED","output":""}
+{"kind":"killer","input":["Rocket League","ACE"],"output":""}
+{"kind":"named","input":["Giza Plateau, Egypt","G!iza Plateau, Egypt"],"output":true}
+{"kind":"closest","input":["G|iza PlAteau, Egypt",["Kasbah","Anvil Square","setting","Attacker Side Spawn","Tokyo Tower","B Trophy","setting","Rialto","Mid Shops","Skirmish A","God Quarry","Nepal","Giza Plateau, Egypt"],0.8],"output":"Giza Plateau, Egypt"}
+{"kind":"game","input":"Rockct Leogue","output":["rockct leogue","Rockct Leogue","general","Read the game's own result, objective, achievement or score banners.","rockct leogue"]}
+{"kind":"place","input":"TEAM ELIMINATED","output":"team eliminated"}
+{"kind":"minecraft","input":["Windsw-ept Savanna","You died!","WON"],"output":""}
+{"kind":"infer","input":{"Mount Olympus":3,"B Site":3,"Mid Blue":1,"A Tree":2},"output":["",[]]}
+{"kind":"classify","input":"MAP - PEARL 1 DEFEAT 5","output":null}
+{"kind":"award","input":"MAP - PEARL 1 DEFEAT 5","output":""}
+{"kind":"killer","input":["Overwatch 2","Goal +100"],"output":""}
+{"kind":"named","input":["Rome, Italy","Romc, Italy"],"output":true}
+{"kind":"closest","input":["Rome-, Italy",["St. Petersburg, Russia","Jetpack Cat","the odins archive","A Link","Moisty Mire","setting","Desert","Hall of Djalia","Numbani","islands","Meadow","B Site","Rome, Italy"],0.8],"output":"Rome, Italy"}
+{"kind":"game","input":"CounterStrike- 2","output":["counterstrike 2","Counterstrike 2","general","Read the game's own result, objective, achievement or score banners.","counterstrike- 2"]}
+{"kind":"place","input":"MAP - PEARL 1 DEFEAT 5","output":"map pearl 1 defeat 5"}
+{"kind":"minecraft","input":["Drift","You died!",""],"output":""}
+{"kind":"infer","input":{"Reaper":3,"Lazy Lagoon":1,"hbid":4},"output":["",[]]}
+{"kind":"classify","input":"Pitcher's Pit","output":null}
+{"kind":"award","input":"Pitcher's Pit","output":""}
+{"kind":"killer","input":["PEAK","rOUND TEAM ELIMINATED"],"output":""}
+{"kind":"named","input":["Defender Side Spawn","Defeder Side Spawn"],"output":true}
+{"kind":"closest","input":["defender Side Spawn",["Defender Side Nest","modes","B Tower","The Block","Viney Shafts","Mid Courtyard","Warrior's Watch","Castle Doom","mode","Workshop Chamber","Shields","The Raft","Defender Side Spawn"],0.8],"output":"Defender Side Spawn"}
+{"kind":"game","input":"MlneCraft","output":["mlnecraft","Mlnecraft","general","Read the game's own result, objective, achievement or score banners.","mlnecraft"]}
+{"kind":"place","input":"Pitcher's Pit","output":"pitchers pit"}
+{"kind":"minecraft","input":["you were eiminated","You died!","NIGHTSHIFT FOREST"],"output":""}
+{"kind":"infer","input":{"O2":1,"setting":4},"output":["",[]]}
+{"kind":"classify","input":"MAP - PEARL 1 DEFEAT 5","output":null}
+{"kind":"award","input":"MAP - PEARL 1 DEFEAT 5","output":""}
+{"kind":"killer","input":["Forza Horizon 6","CAPTURE THE OBJECTIVE"],"output":""}
+{"kind":"named","input":["setting","set.ting"],"output":true}
+{"kind":"closest","input":["sctting",["Savanna Plateau","B Lobby","Coral Castle","Skirmish A","B Orange","B Drop","A Hut","payload-race","1v1 Build Fights","setting","B Tunnel","Bifrost Garden","setting"],0.8],"output":""}
+{"kind":"game","input":"VaoRant","output":["vaorant","Vaorant","general","Read the game's own result, objective, achievement or score banners.","vaorant"]}
+{"kind":"place","input":"MAP - PEARL 1 DEFEAT 5","output":"map pearl 1 defeat 5"}
+{"kind":"minecraft","input":["Ace","You died!","GOAL +100"],"output":""}
+{"kind":"infer","input":{"Happy Hamlet":4,"A Lobby":2},"output":["",[]]}
+{"kind":"classify","input":"MATCH HISTORY ACT RANK","output":null}
+{"kind":"award","input":"MATCH HISTORY ACT RANK","output":""}
+{"kind":"killer","input":["Counter-Strike 2","mode"],"output":""}
+{"kind":"named","input":["Earth","Eart'h"],"output":true}
+{"kind":"closest","input":["E!Arth",["modes","control","Zarya","setting","Klyntar","Lazy Lake","A Main","forza horizon 6","Circuit Royal","spider zero from returning","The Grotto","escort","Earth"],0.8],"output":"Earth"}
+{"kind":"game","input":"M\u00e9arothon","output":["m arothon","M\u00e9arothon","general","Read the game's own result, objective, achievement or score banners.","m\u00e9arothon"]}
+{"kind":"place","input":"MATCH HISTORY ACT RANK","output":"match history act rank"}
+{"kind":"minecraft","input":["UNRATED","You died!","BOMB PLaNTED"],"output":""}
+{"kind":"infer","input":{"B Back":4,"Grlm Gables":3,"Havana, Cuba":2,"Mid Bend":2,"Security":1},"output":["",[]]}
+{"kind":"classify","input":"Achievement unlocked","output":"achievement"}
+{"kind":"award","input":"Achievement unlocked","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","Kamp Krusty"],"output":""}
+{"kind":"named","input":["Demon's Dojo","DemoN's DojO"],"output":true}
+{"kind":"closest","input":["Demo .n's Dojo",["Kenjutsu Crossing","A Site","Workshop Chamber","setting","B Hall","Ginkgo Avenue","Heart of Heaven","Dystopia City","Mid Wood Doors","Echo","Widowmaker","modes","Demon's Dojo"],0.8],"output":"Demon's Dojo"}
+{"kind":"game","input":"AMongUs","output":["amongus","Amongus","general","Read the game's own result, objective, achievement or score banners.","amongus"]}
+{"kind":"place","input":"Achievement unlocked","output":"achievement unlocked"}
+{"kind":"minecraft","input":["FLAWLESS","You died!","WON"],"output":""}
+{"kind":"infer","input":{"B Link":2,"Heart of Heaven":3,"Necropolis":3},"output":["",[]]}
+{"kind":"classify","input":"TIMED CHALLENGE","output":"timed challenge"}
+{"kind":"award","input":"TIMED CHALLENGE","output":""}
+{"kind":"killer","input":["Marvel Rivals","SpEctat-ing"],"output":""}
+{"kind":"named","input":["The Goliath","TheGoliath|"],"output":true}
+{"kind":"closest","input":["THe Goliath",["modes","convergence","Skirmish A","Hungry Heights","Mid Bottom","B Site","Celestial Husk","Domina","Royal Palace","Defender Side Spawn","phrases","Numbani (near Nigeria)","The Goliath"],0.8],"output":"The Goliath"}
+{"kind":"game","input":"Marathon","output":["marathon","Marathon","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","marathon"]}
+{"kind":"place","input":"TIMED CHALLENGE","output":"timed challenge"}
+{"kind":"minecraft","input":["PERSONAL BEST","You died!","DEFEAT"],"output":""}
+{"kind":"infer","input":{"Infinity Vault":1,"overwatc-h":1},"output":["",[]]}
+{"kind":"classify","input":"TEAM ACE","output":"team ace"}
+{"kind":"award","input":"TEAM ACE","output":""}
+{"kind":"killer","input":["Minecraft","you knocked down"],"output":""}
+{"kind":"named","input":["Mangrove Swamp","Mangrove SWa\u00e9mp"],"output":true}
+{"kind":"closest","input":["Mangrove Swamp",["Mid Mail","Condo Canyon","B Upper","Corrode","Ana","Old Growth Birch Forest","Corny Complex","Meadow","A Long","Beach","Shiny Shafts","B Tower","Mangrove Swamp"],0.8],"output":"Mangrove Swamp"}
+{"kind":"game","input":"Vcin","output":["vcin","Vcin","general","Read the game's own result, objective, achievement or score banners.","vcin"]}
+{"kind":"place","input":"TEAM ACE","output":"team ace"}
+{"kind":"minecraft","input":["DEFFAT","You died!","YOU DIED"],"output":""}
+{"kind":"infer","input":{"Dark Dominion":3,"Ch\u00e2teau Guillard":1,"Infinite Ruins":1,"escort":4,"setting":3,"Havana":4},"output":["",[]]}
+{"kind":"classify","input":"You killed player","output":"kill"}
+{"kind":"award","input":"You killed player","output":""}
+{"kind":"killer","input":["Vein","Achievement unlocked"],"output":""}
+{"kind":"named","input":["Calamari Canyon","Ca1amari Canyon"],"output":true}
+{"kind":"closest","input":["Calamari CanyOn",["counter-strike 2","7786-0958-2481","modes","A Belt","Retail Row","Bamboo Jungle","Shattered Slabs","C Bend","elimination","Central Park","setting","convergence","Calamari Canyon"],0.8],"output":"Calamari Canyon"}
+{"kind":"game","input":"OvErwatch","output":["overwatch","Overwatch","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","overwatch"]}
+{"kind":"place","input":"You killed player","output":"you killed player"}
+{"kind":"minecraft","input":["ELIMINATED","You died!","LOST"],"output":""}
+{"kind":"infer","input":{"A Screens":1,"https://rivals.gs/maps/royal-palace/":1,"Lavish Lair":1},"output":["",[]]}
+{"kind":"classify","input":"TRIPLE KILL","output":"triple kill"}
+{"kind":"award","input":"TRIPLE KILL","output":""}
+{"kind":"killer","input":["Forza Horizon 6","you knocked down"],"output":""}
+{"kind":"named","input":["Latte Landing","LaTte Landing"],"output":true}
+{"kind":"closest","input":["Latte Lading",["A Lobby","Central Australia","B Tube","A Link","phrases","Gibraltar","setting","modes","Defender Side Angle Box","Mid Pit","Throne of Knull","Attacker Side Spawn","Latte Landing"],0.8],"output":"Latte Landing"}
+{"kind":"game","input":"F0r'tnite","output":["f0r tnite","F0R'Tnite","general","Read the game's own result, objective, achievement or score banners.","f0r'tnite"]}
+{"kind":"place","input":"TRIPLE KILL","output":"triple kill"}
+{"kind":"minecraft","input":["YOU DIED!","You died!","PLACED #1"],"output":""}
+{"kind":"infer","input":{"Arena Victoriae":1,"The Raft":3},"output":["",[]]}
+{"kind":"classify","input":"ACE next time","output":null}
+{"kind":"award","input":"ACE next time","output":""}
+{"kind":"killer","input":["Valorant","SPECTATING sample"],"output":""}
+{"kind":"named","input":["Nepal","Nepal"],"output":true}
+{"kind":"closest","input":["NepaL",["Moisty Mire","Attacker Side Spawn","Desert","setting","setting","A Lobby","Chopped Shop","A Bridge","Birch Forest","The Jonses","Giza Plateau, Egypt","convoy","Nepal"],0.8],"output":"Nepal"}
+{"kind":"game","input":"Forza H0rizon 6","output":["forza h0rizon 6","Forza H0Rizon 6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza h0rizon 6"]}
+{"kind":"place","input":"ACE next time","output":"ace next time"}
+{"kind":"minecraft","input":["TrIPE KILL","You died!","escort the payload"],"output":""}
+{"kind":"infer","input":{"Samoa":4,"Defend er Side Tunnel":1,"Shipwreck Shallows":4,"Doom's Domain":3},"output":["",[]]}
+{"kind":"classify","input":"mode","output":null}
+{"kind":"award","input":"mode","output":""}
+{"kind":"killer","input":["PEAK","MAT'CH PO'INT"],"output":""}
+{"kind":"named","input":["Mid Top","Mid T0p"],"output":true}
+{"kind":"closest","input":["Mi Top",["B Link","A Link","setting","B Canteen","push","modes","Mid Cubby","C Bend","Samoa","B Tower","https://forza.net/news/forza-horizon-6-features","Central Park","Mid Top"],0.8],"output":"Mid Top"}
+{"kind":"game","input":"PEAK'","output":["peak","PEAK","general","Read the game's own result, objective, achievement or score banners.","peak'"]}
+{"kind":"place","input":"mode","output":"mode"}
+{"kind":"minecraft","input":["Mei","You died!","Swiss HQ"],"output":""}
+{"kind":"infer","input":{"Royal  Palace ":2,"Frozen River":1,"Lifty LOdge":2,"A Security":4,"Thames District":1,"The Hideaway":3},"output":["",[]]}
+{"kind":"classify","input":"victory royale","output":"victory"}
+{"kind":"award","input":"victory royale","output":""}
+{"kind":"killer","input":["Rocket League","CLUTCh"],"output":""}
+{"kind":"named","input":["the grove","the grOe"],"output":true}
+{"kind":"closest","input":["the grovE",["Faulty Splits","A Site","Frozen River","Innoloop Labs","HIVE","Rocky Reels","Corny Crops","B Garage","Workshop Island","A Site","phrases","setting","the grove"],0.8],"output":"the grove"}
+{"kind":"game","input":"Rock ct League","output":["rock ct league","Rock Ct League","general","Read the game's own result, objective, achievement or score banners.","rock ct league"]}
+{"kind":"place","input":"victory royale","output":"victory royale"}
+{"kind":"minecraft","input":["GOAL +100","You died!","MATCH POINT"],"output":""}
+{"kind":"infer","input":{"Ranger's Ruin":2,"Sanguine Suites":2,"Anvil Square":1,"8765-4125-9209":2,"Hollywood":3,"modes":3},"output":["",[]]}
+{"kind":"classify","input":"YOU ELIMINATED RIVALQNE","output":"kill"}
+{"kind":"award","input":"YOU ELIMINATED RIVALQNE","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","Doom's Domain"],"output":""}
+{"kind":"named","input":["B Main","B Mi"],"output":false}
+{"kind":"closest","input":["B MAln",["Earth","https://overfast-api.tekrop.fr/maps","Gourdy Gate","Slappy Shores","Beach","Krakoa","B Lobby","elimination","Mid Courtyard","Viney Shafts","O.X.R. HQ","Evergreen Terrace","B Main"],0.8],"output":"B Main"}
+{"kind":"game","input":"Fortite","output":["fortite","Fortite","general","Read the game's own result, objective, achievement or score banners.","fortite"]}
+{"kind":"place","input":"YOU ELIMINATED RIVALQNE","output":"you eliminated rivalqne"}
+{"kind":"minecraft","input":["VITORY","You died!","YaHikoyama Cross Country"],"output":""}
+{"kind":"infer","input":{"hybrid":1,"B Lobby":3},"output":["",[]]}
+{"kind":"classify","input":"THRIFTY","output":null}
+{"kind":"award","input":"THRIFTY","output":""}
+{"kind":"killer","input":["Gamble With Your Friends","Match replay"],"output":""}
+{"kind":"named","input":["A Tree","A Tr ee"],"output":true}
+{"kind":"closest","input":["A T.ree",["setting","mode","Esperan\u00e7a","A Link","valorant","Stuttgart, Germany","Tilted Town","Redwood Dam","B Arcade","Gourdy Gate","Mid Top","Dust II","A Tree"],0.8],"output":"A Tree"}
+{"kind":"game","input":"Rocket Lea!gue","output":["rocket lea gue","Rocket Lea!Gue","general","Read the game's own result, objective, achievement or score banners.","rocket lea!gue"]}
+{"kind":"place","input":"THRIFTY","output":"thrifty"}
+{"kind":"minecraft","input":["B LOBBY","You died!","DOUBLE ELIM!"],"output":""}
+{"kind":"infer","input":{"A Shop":2,"Bugswatter Beach":1},"output":["",[]]}
+{"kind":"classify","input":"Shon","output":null}
+{"kind":"award","input":"Shon","output":""}
+{"kind":"killer","input":["Rainbow Six Siege","Day. 12"],"output":""}
+{"kind":"named","input":["Sludgy Swamp","S1udgy Swamp"],"output":true}
+{"kind":"closest","input":["Sludg Swamp",["Symmetra","B Link","modes","MedBay","Attacker Side Spawn","B Garden","capture-the-flag","Reality Falls","B Nest","Pleasant Park","Lazy Links","Blizzard World","Sludgy Swamp"],0.8],"output":"Sludgy Swamp"}
+{"kind":"game","input":"Counter-Str-ike2","output":["counter str ike2","Counter Str Ike2","general","Read the game's own result, objective, achievement or score banners.","counter-str-ike2"]}
+{"kind":"place","input":"Shon","output":"shon"}
+{"kind":"minecraft","input":["1ST PLACE","You died!","You scored"],"output":""}
+{"kind":"infer","input":{"Breakwater Bay":3,"capture-the-flag":4,"MiD Top":2,"A Lobby":2,"sources":2},"output":["",[]]}
+{"kind":"classify","input":"NEW STORM CIRCLE","output":null}
+{"kind":"award","input":"NEW STORM CIRCLE","output":""}
+{"kind":"killer","input":["Overwatch","Crimson Forest"],"output":""}
+{"kind":"named","input":["End Midlands","End Midlands|"],"output":true}
+{"kind":"closest","input":["End Mid'lands",["the celestial vault","Snowy Plains","Command Cavern","B Link","Mid Top","B Tunnel","modes","Defender Side Water","Carl's Castle","Defender Side Spawn","Ice Spikes","The Agency","End Midlands"],0.8],"output":"End Midlands"}
+{"kind":"game","input":"OverWatc 2","output":["overwatc 2","Overwatc 2","general","Read the game's own result, objective, achievement or score banners.","overwatc 2"]}
+{"kind":"place","input":"NEW STORM CIRCLE","output":"new storm circle"}
+{"kind":"minecraft","input":["1ST PLACE","You died!","MA EXAMPLE YARD"],"output":""}
+{"kind":"infer","input":{"mode":3,"setting":4,"Retail Row":1},"output":["",[]]}
+{"kind":"classify","input":"DEFEAT","output":"defeat"}
+{"kind":"award","input":"DEFEAT","output":""}
+{"kind":"killer","input":["Marvel Rivals","Whiffy Wharf"],"output":""}
+{"kind":"named","input":["Workshop Expanse","Workshop Expans"],"output":true}
+{"kind":"closest","input":["Workshop Exp.anse",["D.Va","Reality Falls","Old Growth Pine Taiga","Defender Side Stairs","Morocco","setting","Greece","B Danger","Sunset","Illari","control","Outpost Enclave","Workshop Expanse"],0.8],"output":"Workshop Expanse"}
+{"kind":"game","input":"Valor ant","output":["valor ant","Valor Ant","general","Read the game's own result, objective, achievement or score banners.","valor ant"]}
+{"kind":"place","input":"DEFEAT","output":"defeat"}
+{"kind":"minecraft","input":["YOU ELIMINATED SAMPLE","You died!","ELIMINATED SAMPLE"],"output":""}
+{"kind":"infer","input":{"Attacker Side Angle Box":4,"Birch Forest":4},"output":["",[]]}
+{"kind":"classify","input":"Spectatin.g","output":null}
+{"kind":"award","input":"Spectatin.g","output":""}
+{"kind":"killer","input":["Overwatch","ROUND 1"],"output":""}
+{"kind":"named","input":["A Tower","A Tower"],"output":true}
+{"kind":"closest","input":["A  Tower",["A Site","Sludgy Swamp","Hell's Heaven","setting","Empire of Eternal Night","Paris","Logjam Lotus","setting","Ranger's Rest","forza horizon 6","Pillars","Mid Window","A Tower"],0.8],"output":"A Tower"}
+{"kind":"game","input":"Gamble Wi|th Your friends","output":["gamble wi th your friends","Gamble Wi|Th Your Friends","general","Read the game's own result, objective, achievement or score banners.","gamble wi|th your friends"]}
+{"kind":"place","input":"Spectatin.g","output":"spectatin g"}
+{"kind":"minecraft","input":["map sample ridge","You died!","TRIPLE KILL"],"output":""}
+{"kind":"infer","input":{"setting":2,"Dust 2":2,"The Convergence":3,"Shady Stilts":4},"output":["",[]]}
+{"kind":"classify","input":"Defender Side Spawn","output":null}
+{"kind":"award","input":"Defender Side Spawn","output":""}
+{"kind":"killer","input":["Fortnite","sample! waS slain by Zombie"],"output":""}
+{"kind":"named","input":["Tomato Temple","Tom'to Temple"],"output":true}
+{"kind":"closest","input":["ToMato Tempe",["Frenzy Farm","A Site","Old Growth Spruce Taiga","Stone Sanctum","convergence","A Art","setting","B Upper","A Secret","showcase_races","Irvine, California, United States","convergence","Tomato Temple"],0.8],"output":"Tomato Temple"}
+{"kind":"game","input":"Counter-Strike2","output":["counter strike2","Counter Strike2","general","Read the game's own result, objective, achievement or score banners.","counter-strike2"]}
+{"kind":"place","input":"Defender Side Spawn","output":"defender side spawn"}
+{"kind":"minecraft","input":["BUY PHASE","You died!","ENEMY TEAM ELIMINATED"],"output":""}
+{"kind":"infer","input":{"A Site":4,"Shifty Shafts":4},"output":["",[]]}
+{"kind":"classify","input":"VICTORY","output":"victory"}
+{"kind":"award","input":"VICTORY","output":""}
+{"kind":"killer","input":["Roblox","Spectating"],"output":""}
+{"kind":"named","input":["modes","mDes"],"output":true}
+{"kind":"closest","input":["Modes-",["K'un-Lun","B Short","Chrome Crossroads","Defender Side Tower","Sunken Shores","Mid Top","Defender Side Spawn","Storage","showcase_races","Hollywood","B Tube","modes","modes"],0.8],"output":""}
+{"kind":"game","input":"Ove.rwatch 2","output":["ove rwatch 2","Ove.Rwatch 2","general","Read the game's own result, objective, achievement or score banners.","ove.rwatch 2"]}
+{"kind":"place","input":"VICTORY","output":"victory"}
+{"kind":"minecraft","input":["Heroes","You died!","FIRST PLACE"],"output":""}
+{"kind":"infer","input":{"setting":2,"St. Petersburg, Russia":3,"valorant":1,"River":1,"Small End .Isands":2,"Rialto":1},"output":["",[]]}
+{"kind":"classify","input":"THRIFTY","output":null}
+{"kind":"award","input":"THRIFTY","output":""}
+{"kind":"killer","input":["Forza Horizon 6","VICTORY ROYALE"],"output":""}
+{"kind":"named","input":["Eclipsed Estate","EclipseD \u00e9Estate"],"output":true}
+{"kind":"closest","input":["Eclip|seD Estate",["A Pyramids","End Barrens","hybrid","Antarctica","setting","Pleasant Park","Inferno","modes","A Long","B Long","Doomstadt","Gibraltar","Eclipsed Estate"],0.8],"output":"Eclipsed Estate"}
+{"kind":"game","input":"Overwatch","output":["overwatch","Overwatch","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","overwatch"]}
+{"kind":"place","input":"THRIFTY","output":"thrifty"}
+{"kind":"minecraft","input":["Shaken Sanctuary","You died!","YOU PLACED #7"],"output":""}
+{"kind":"infer","input":{"Mid Link":2,"Thebes":4,"Wallside Watch":3,"Bastion":3},"output":["",[]]}
+{"kind":"classify","input":"VIcTORY ROYALE","output":"victory"}
+{"kind":"award","input":"VIcTORY ROYALE","output":""}
+{"kind":"killer","input":["Marvel Rivals","TEAM ACE"],"output":""}
+{"kind":"named","input":["elimination","ellmina|tion"],"output":true}
+{"kind":"closest","input":["elimlnation",["B Fountain","C Window","Nightshift Forest","Petra","A Tower","showcase_races","Nuke","B Main","modes","Busan","control","spider zero from being rescued","elimination"],0.8],"output":"elimination"}
+{"kind":"game","input":"R ocket Leagu|e","output":["r ocket leagu e","R Ocket Leagu|E","general","Read the game's own result, objective, achievement or score banners.","r ocket leagu|e"]}
+{"kind":"place","input":"VIcTORY ROYALE","output":"victory royale"}
+{"kind":"minecraft","input":["OVERTIME","You died!","PLACED #1"],"output":""}
+{"kind":"infer","input":{"Springfield Slurpworks":2,"Attacker Side Spawn":3,"Lazy Lagoon":1},"output":["",[]]}
+{"kind":"classify","input":"You killed player","output":"kill"}
+{"kind":"award","input":"You killed player","output":""}
+{"kind":"killer","input":["Overwatch","B Link"],"output":""}
+{"kind":"named","input":["B Arcade","B Acade"],"output":true}
+{"kind":"closest","input":["8 Arcade-",["Builder's Barracks","push","Lukewarm Ocean","A Lobby","B Site","workshop","Rome, Italy","Storage","Earth","Mid Shops","Sludgy Swamp","Kasbah","B Arcade"],0.8],"output":"B Arcade"}
+{"kind":"game","input":"vErwatch 2","output":["verwatch 2","Verwatch 2","general","Read the game's own result, objective, achievement or score banners.","verwatch 2"]}
+{"kind":"place","input":"You killed player","output":"you killed player"}
+{"kind":"minecraft","input":["hybrid","You died!","YOU ELIMINATED sample"],"output":""}
+{"kind":"infer","input":{"setting":1,"Attacker Side Spawn":4},"output":["",[]]}
+{"kind":"classify","input":"God Quarry","output":null}
+{"kind":"award","input":"God Quarry","output":""}
+{"kind":"killer","input":["Marathon","YOU PLACED #7"],"output":""}
+{"kind":"named","input":["islands","iSlands-"],"output":true}
+{"kind":"closest","input":["ilands",["Mid Water","Whiffy Wharf","Pressure Plant","Sierra","phrases","Stark Industries","A Site","setting","A Tree","Annecy, France","Holly Hatchery","setting","islands"],0.8],"output":"islands"}
+{"kind":"game","input":"MineCraft","output":["minecraft","Minecraft","sandbox","Read named dimensions, biomes, advancements, achievements and death notices.","minecraft"]}
+{"kind":"place","input":"God Quarry","output":"god quarry"}
+{"kind":"minecraft","input":["DRlFT","You died!","YOU PLACED #7"],"output":""}
+{"kind":"infer","input":{"Snowy Plains":4,"Mi C0urtyard":4},"output":["",[]]}
+{"kind":"classify","input":"Won","output":"victory"}
+{"kind":"award","input":"Won","output":""}
+{"kind":"killer","input":["Unknown",""],"output":""}
+{"kind":"named","input":["Kasbah","Kasbah"],"output":true}
+{"kind":"closest","input":["Kasbah",["A Lamps","Mirage","Sunny Steps","Antarctica","modes","A Dish","Castle Doom","Cassidy","B Back","infecting krakoa","B Link","C Link","Kasbah"],0.8],"output":"Kasbah"}
+{"kind":"game","input":"Rainbow S\u00e9ix Sege","output":["rainbow s ix sege","Rainbow S\u00e9ix Sege","general","Read the game's own result, objective, achievement or score banners.","rainbow s\u00e9ix sege"]}
+{"kind":"place","input":"Won","output":"won"}
+{"kind":"minecraft","input":["SAVE","You died!","ERODED BADLANDS"],"output":""}
+{"kind":"infer","input":{"B Club":1,"B Hut":3,"Tilted Town":2},"output":["",[]]}
+{"kind":"classify","input":"setting","output":null}
+{"kind":"award","input":"setting","output":""}
+{"kind":"killer","input":["Overwatch","SPIKE DEFUSED"],"output":""}
+{"kind":"named","input":["Sleepy Sound","Slcepy Sound"],"output":true}
+{"kind":"closest","input":["Sleepy Sound",["Lucky Landing","Peely's Point","phrases","A Site","Reinhardt","Shambali Monastery","Gibraltar","B Link","Tokyo City","Mid Market","Samoa","modes","Sleepy Sound"],0.8],"output":"Sleepy Sound"}
+{"kind":"game","input":"Forza Horizon 6","output":["forza horizon 6","Forza Horizon 6","racing","Read finish position, race name, lap, time trial, drift and personal best labels.","forza horizon 6"]}
+{"kind":"place","input":"setting","output":"setting"}
+{"kind":"minecraft","input":["STORM EYE CLOSING","You died!","MAP EXAMPLE YARD"],"output":""}
+{"kind":"infer","input":{"Attacker Side Box":2,"A Elbow":3,"modes":4,"Infinite Ruins":1,"Ayutthaya":4},"output":["",[]]}
+{"kind":"classify","input":"OVERWATCH","output":null}
+{"kind":"award","input":"OVERWATCH","output":""}
+{"kind":"killer","input":["Valorant"," "],"output":""}
+{"kind":"named","input":["Wrecking Ball","Wrecking Ball"],"output":true}
+{"kind":"closest","input":["WreCkIng Ball",["Squibbly Shores","Earth's moon","Old Growth Birch Forest","Attacker Side Spawn","B Ramp","Volskaya Industries","modes","Shipwreck Shallows","Chopped Shop","the odins archive","hybrid","hybrid","Wrecking Ball"],0.8],"output":"Wrecking Ball"}
+{"kind":"game","input":"Marvel RiV.als","output":["marvel riv als","Marvel Riv.Als","general","Read the game's own result, objective, achievement or score banners.","marvel riv.als"]}
+{"kind":"place","input":"OVERWATCH","output":"overwatch"}
+{"kind":"minecraft","input":["GOAL +100","You died!","CLUTCH!\u00e9"],"output":""}
+{"kind":"infer","input":{"Split":4,"Mizuki":1},"output":["",[]]}
+{"kind":"classify","input":"ROUND 12","output":null}
+{"kind":"award","input":"ROUND 12","output":""}
+{"kind":"killer","input":["Vein","Mercy"],"output":""}
+{"kind":"named","input":["Snobby Shores","SnobbyShores"],"output":true}
+{"kind":"closest","input":["SnObby Shores",["Dust 2","Mid Library","Bumpy Bay","Colosseo, Rome, Italy","Weeping Waters","A Yard","Rickety Rig","Mid Bottom","the throne room","MedBay","escort","Defender Side Spawn","Snobby Shores"],0.8],"output":"Snobby Shores"}
+{"kind":"game","input":"Marvcl Rivals","output":["marvcl rivals","Marvcl Rivals","general","Read the game's own result, objective, achievement or score banners.","marvcl rivals"]}
+{"kind":"place","input":"ROUND 12","output":"round 12"}
+{"kind":"minecraft","input":["SPIKE DEFUSED","You died!","TIMED CHALLENGE"],"output":""}
+{"kind":"infer","input":{"modes":4,"The Goliath":2,"Mid Bottom":2,"escort":3},"output":["",[]]}
+{"kind":"classify","input":"STORM EYE CLOSING","output":null}
+{"kind":"award","input":"STORM EYE CLOSING","output":""}
+{"kind":"killer","input":["Overwatch","phrases"],"output":""}
+{"kind":"named","input":["A Link","A Lik"],"output":true}
+{"kind":"closest","input":["A ik",["Overpass","Mid Link","Dust II","Ascent","A Gate","A Site","payload-race","Celestial Husk","Mid Vent","Frenzy Farm","Mid Library","Mushroom Fields","A Link"],0.8],"output":"A Link"}
+{"kind":"game","input":"Amo|ng Us!","output":["amo ng us","Amo|Ng Us!","general","Read the game's own result, objective, achievement or score banners.","amo|ng us!"]}
+{"kind":"place","input":"STORM EYE CLOSING","output":"storm eye closing"}
+{"kind":"minecraft","input":["DRIFT","You died!","modes"],"output":""}
+{"kind":"infer","input":{"The Void":1,"to eliminate all the vampires":1,"Doom's Domain":4},"output":["",[]]}
+{"kind":"classify","input":"yOu eliminated Zunget","output":"kill"}
+{"kind":"award","input":"yOu eliminated Zunget","output":""}
+{"kind":"killer","input":["PEAK","Mid Pit"],"output":""}
+{"kind":"named","input":["Wuxing University","Wuxing UnivEr!sity"],"output":true}
+{"kind":"closest","input":["Wuxig University",["Suravasa","Happy Hamlet","Flush Factory","Mid Plaza","control","Lonely Labs","C Window","the odins archive","Attacker Side Spawn","setting","Empire of Eternal Night","modes","Wuxing University"],0.8],"output":"Wuxing University"}
+{"kind":"game","input":"U'nknown","output":["u nknown","U'Nknown","general","Read the game's own result, objective, achievement or score banners.","u'nknown"]}
+{"kind":"place","input":"yOu eliminated Zunget","output":"you eliminated zunget"}
+{"kind":"minecraft","input":["flashpoint","You died!","TEAM ELIMInATED"],"output":""}
+{"kind":"infer","input":{"Junkertown":1,"Castillo":2,"C Gravel":4,"The Battlewoods":4},"output":["",[]]}
+{"kind":"classify","input":"End Midlands","output":null}
+{"kind":"award","input":"End Midlands","output":""}
+{"kind":"killer","input":["Rainbow Six Siege","You eliminatEdrival"],"output":""}
+{"kind":"named","input":["B Teleporter","B Tele'porte"],"output":true}
+{"kind":"closest","input":["B Te1eporter",["Celestial Husk","A Main","A Drop","mode","Tokyo Tower","setting","B Main","Piazza","Mid Sewer","Peru","modes","team-deathmatch","B Teleporter"],0.8],"output":"B Teleporter"}
+{"kind":"game","input":"Among Us","output":["among us","Among Us","general","Read the game's own result, objective, achievement or score banners.","among us"]}
+{"kind":"place","input":"End Midlands","output":"end midlands"}
+{"kind":"minecraft","input":["WON","You died!","A Security"],"output":""}
+{"kind":"infer","input":{"Battlewood Boulevard":3,"Hanamura":4,"Corrode":4,"A Tree":1},"output":["",[]]}
+{"kind":"classify","input":"3/5","output":null}
+{"kind":"award","input":"3/5","output":""}
+{"kind":"killer","input":["Counter-Strike 2","STORM EYE CLOSING"],"output":""}
+{"kind":"named","input":["Frenzy Farm","FrenzyFarm"],"output":true}
+{"kind":"closest","input":["FenZy Farm",["setting","A Rubble","Navigation","A Wine","Defender Side Yard","B Main","mode","Freja","flashpoint","Heatwave Harbor","Giza Plateau, Egypt","Swiss HQ","Frenzy Farm"],0.8],"output":"Frenzy Farm"}
+{"kind":"game","input":"Rocket Leagu","output":["rocket leagu","Rocket Leagu","general","Read the game's own result, objective, achievement or score banners.","rocket leagu"]}
+{"kind":"place","input":"3/5","output":"3 5"}
+{"kind":"minecraft","input":["you eliminated zorblax","You died!","QUIET FERN: PRIVATE WORDS"],"output":""}
+{"kind":"infer","input":{"the quiet council":1,"Attacker Side Yard":3,"Creepy Camps":1,"modes":3,"Defender Side Flat Box":1,"Celestial Husk":3},"output":["",[]]}
+{"kind":"classify","input":"ACE","output":"ace"}
+{"kind":"award","input":"ACE","output":"ace"}
+{"kind":"killer","input":["Vein","Defender Side Spawn"],"output":""}
+{"kind":"named","input":["Temple of Anubis","Temple 0f Anubis"],"output":true}
+{"kind":"closest","input":["Tempe of anubis",["spider zero from being rescued","Bluebell Bluffs","Leaky Lake","marvel rivals","A Site","B Site","Lower Manhattan","Snobby Shores","Sunflower Plains","setting","Biters Bay","The Bad Turn","Temple of Anubis"],0.8],"output":"Temple of Anubis"}
+{"kind":"game","input":"Ovrwotch","output":["ovrwotch","Ovrwotch","general","Read the game's own result, objective, achievement or score banners.","ovrwotch"]}
+{"kind":"place","input":"ACE","output":"ace"}
+{"kind":"minecraft","input":["#1 VICTORY ROYALE","You died!","Target 1:07.530"],"output":""}
+{"kind":"infer","input":{"C Door":3,"https://marve1rivals.gg/achievements/":3},"output":["",[]]}
+{"kind":"classify","input":"KILL CAM","output":null}
+{"kind":"award","input":"KILL CAM","output":""}
+{"kind":"killer","input":["Among Us","layer was shot by Skeleton"],"output":""}
+{"kind":"named","input":["Pale Garden","PaLe Garden"],"output":true}
+{"kind":"closest","input":["Pale G!rden",["Nepal","Mid Nest","B Site","modes","assault","Greasy Grove","Donut District","fortnite","A Link","C Link","Corruption Corners","Defender Side Spawn","Pale Garden"],0.8],"output":"Pale Garden"}
+{"kind":"game","input":"UnknOwn","output":["unknown","","general","Read the game's own result, objective, achievement or score banners.","unknown"]}
+{"kind":"place","input":"KILL CAM","output":"kill cam"}
+{"kind":"minecraft","input":["Spike Defused","You died!","LEVEL UP"],"output":""}
+{"kind":"infer","input":{"Carl's Castle":2,"Defender Side Spawn":1},"output":["",[]]}
+{"kind":"classify","input":"You died","output":"death"}
+{"kind":"award","input":"You died","output":""}
+{"kind":"killer","input":["Rainbow Six Siege","Yahikoyama Cross Country"],"output":""}
+{"kind":"named","input":["Blizzard World","Bllzzard World"],"output":true}
+{"kind":"closest","input":["blizzard World",["Snowy Plains","Mid Top","Signal Summit","The Collider","Hanamura","Mid Generator","Neo Tilted","Symbiotic Surface","A Main","A Screens","mode","payload-race","Blizzard World"],0.8],"output":"Blizzard World"}
+{"kind":"game","input":"V.ein","output":["v ein","V.Ein","general","Read the game's own result, objective, achievement or score banners.","v.ein"]}
+{"kind":"place","input":"You died","output":"you died"}
+{"kind":"minecraft","input":["EPIC SAVE +75","You died!","DystOpIa City"],"output":""}
+{"kind":"infer","input":{"Sludgy Swamp":1,"King's Row":1,"Attacker Side Spawn":1,"modes":3,"control":2},"output":["",[]]}
+{"kind":"classify","input":"SPECTATING sample","output":null}
+{"kind":"award","input":"SPECTATING sample","output":""}
+{"kind":"killer","input":["Example Arena","A LObby"],"output":""}
+{"kind":"named","input":["setting","setti ng"],"output":true}
+{"kind":"closest","input":["sEttin",["Japan","Annecy, France","A Tower","The Agency","setting","Haunted Hills","B Pillars","C Mound","Stony Peaks","The Grotto","B Site","The Gauntlet","setting"],0.8],"output":""}
+{"kind":"game","input":"OvcRwatch 2","output":["ovcrwatch 2","Ovcrwatch 2","general","Read the game's own result, objective, achievement or score banners.","ovcrwatch 2"]}
+{"kind":"place","input":"SPECTATING sample","output":"spectating sample"}
+{"kind":"minecraft","input":["setting","You died!","You have slain an enemy"],"output":""}
+{"kind":"infer","input":{"Malevento":3,"EArth":3},"output":["",[]]}
+{"kind":"classify","input":"3/5","output":null}
+{"kind":"award","input":"3/5","output":""}
+{"kind":"killer","input":["Rainbow Six Siege","SNOWY BEACH"],"output":""}
+{"kind":"named","input":["setting","5etting"],"output":true}
+{"kind":"closest","input":["seTting-",["the celestial vault","escort","B Arch","maps","Mid Top","Thames District","Mid Mail","Icebox","Creeky Compound","Windswept Hills","A Link","Demon's Domain","setting"],0.8],"output":"setting"}
+{"kind":"game","input":"Marvel RIvals","output":["marvel rivals","Marvel Rivals","shooter","Read first-person elimination awards, death notices, spectator, map and round banners. Never count global feed entries.","marvel rivals"]}
+{"kind":"place","input":"3/5","output":"3 5"}
+{"kind":"minecraft","input":["OvERIME","You died!","UNRATED"],"output":""}
+{"kind":"infer","input":{"Heart of Heaven":2,"Mid Top":3,"convergence":4,"Mid Courtyard":1,"Pillars":2,"mode":3},"output":["",[]]}
+{"kind":"classify","input":"Target 1:07.530","output":null}
+{"kind":"award","input":"Target 1:07.530","output":""}
+{"kind":"killer","input":["Overwatch 2","Butter Barn"],"output":""}
+{"kind":"named","input":["Stony Shore","st!ony Shore"],"output":true}
+{"kind":"closest","input":["St\u00e9ony Shoe",["Deep Cold Ocean","Route 66","modes","Black Forest","A Site","Tokyo, Japan","the stellar spaceport","Stony Peaks","modes","modes","C Garage","Central Australia","Stony Shore"],0.8],"output":"Stony Shore"}
+{"kind":"game","input":"Over\u00e9wach","output":["over wach","Over\u00e9wach","general","Read the game's own result, objective, achievement or score banners.","over\u00e9wach"]}
+{"kind":"place","input":"Target 1:07.530","output":"target 1 07 530"}
+{"kind":"minecraft","input":["Anubis","You died!","TEAM. AcE"],"output":""}
+{"kind":"infer","input":{"Pumped Power":4,"Attacker Side Flat Box":2,"Jetpack Cat":3},"output":["",[]]}
+{"kind":"classify","input":"you fragged sample","output":null}
+{"kind":"award","input":"you fragged sample","output":""}
+{"kind":"killer","input":["Roblox","THRIFTY"],"output":""}
+{"kind":"named","input":["Petra","Petr"],"output":true}
+{"kind":"closest","input":["PEtra",["Frenzy Farm","Carousel","A Main","Covert Canyon","modes","Defender Side Tower","Peely's Point","Defender Side Tunnel","Shiny Shafts","Signal Summit","modes","Resistance Base","Petra"],0.8],"output":"Petra"}
+{"kind":"game","input":"Fo rtnite","output":["fo rtnite","Fo Rtnite","general","Read the game's own result, objective, achievement or score banners.","fo rtnite"]}
+{"kind":"place","input":"you fragged sample","output":"you fragged sample"}
+{"kind":"minecraft","input":["ASSIST +50","You died!","MATCH HISTORY ACT RANK"],"output":""}
+{"kind":"infer","input":{"A Vent":1,"Stony Shore":1,"Attacker Side Nest":1,"hybrid":2},"output":["",[]]}
+{"kind":"classify","input":"GOAL +100","output":"goal"}
+{"kind":"award","input":"GOAL +100","output":""}
+{"kind":"killer","input":["PEAK","LEVEL UP"],"output":""}
+{"kind":"named","input":["Cache","Cache"],"output":true}
+{"kind":"closest","input":["Cachc",["Terra-Bull Tractors","B Rafters","A Lobby","Mid Water","Mid Top","modes","Camp Cuddle","setting","Wallside Watch","Breeze","Echo","Classified Canyon","Cache"],0.8],"output":"Cache"}
+{"kind":"game","input":"rblox","output":["rblox","Rblox","general","Read the game's own result, objective, achievement or score banners.","rblox"]}
+{"kind":"place","input":"GOAL +100","output":"goal 100"}
+{"kind":"minecraft","input":["CoRRuption Corners","You died!","CAPTURE THE OBJECTIVE"],"output":""}
+{"kind":"infer","input":{"Attacker Side Spawn":2,"Clawsy Lodge":3,"vendetta":4},"output":["",[]]}
+{"kind":"classify","input":"DUST II","output":null}
+{"kind":"award","input":"DUST II","output":""}
+{"kind":"killer","input":["PEAK","Lush Cave|S"],"output":""}
+{"kind":"named","input":["Hopeful Heights","hopeful HeIghts"],"output":true}
+{"kind":"closest","input":["Hope-ful Heights",["Lower Engine","A Lobby","Genji","B Lobby","Cafeteria","Mega Mall","A Elbow","A Shop","Nightshift Forest","setting","Soldier: 76","elimination","Hopeful Heights"],0.8],"output":"Hopeful Heights"}
+{"kind":"game","input":"MinecrafT","output":["minecraft","Minecraft","sandbox","Read named dimensions, biomes, advancements, achievements and death notices.","minecraft"]}
+{"kind":"place","input":"DUST II","output":"dust ii"}
+{"kind":"minecraft","input":["KILL CAM","You died!","Yahikoyama Cross Country"],"output":""}
+{"kind":"infer","input":{"Ascent":1,"Demon's Dojo":1,"Mega City":1,"B Site":4,"modes":1,"Reactor":3},"output":["",[]]}
+{"kind":"classify","input":"YOU WERE ELIMINATED BY sample","output":"death"}
+{"kind":"award","input":"YOU WERE ELIMINATED BY sample","output":""}
+{"kind":"killer","input":["Rocket League","MID WINDOW"],"output":""}
+{"kind":"named","input":["Mid Pillar","Mid Pillar"],"output":true}
+{"kind":"closest","input":["Mid Pillar",["Wally's Repairs","Creepy Camps","Domina","The Block","A Site","workshop","modes","Empire of Eternal Night","B Back","https://op.gg/marvel-rivals/maps","Circuit Royal","marvel rivals","Mid Pillar"],0.8],"output":"Mid Pillar"}
+{"kind":"game","input":"EXample Arena","output":["example arena","Example Arena","general","Read the game's own result, objective, achievement or score banners.","example arena"]}
+{"kind":"place","input":"YOU WERE ELIMINATED BY sample","output":"you were eliminated by sample"}
+{"kind":"minecraft","input":["CLUTCH","You died!","Lower Manhatan"],"output":""}
+{"kind":"infer","input":{"Celestial Husk":1,"fortnite":4},"output":["",[]]}
