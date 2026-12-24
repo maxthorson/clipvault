@@ -74,15 +74,19 @@ pub fn label(ui: &mut Ui, text: &str, t: Type, color: Color32) -> Response {
     r
 }
 
-/// How much Inter is stretched to stand in for SF Pro Expanded Bold. No crate
-/// ships a wide open typeface, so it is laid out larger and squashed. With
-/// Mona Sans in the binary, [`wide`] becomes a line with `wdth` set to 125.
-pub const STRETCH: f32 = 1.25;
+/// SF Pro Expanded Bold is wider than Mona Sans at the end of its width axis,
+/// and its capitals are lower. Mona Sans is laid out this much larger and
+/// brought back to SF's height, and the rest is letter spacing.
+const STRETCH: f32 = 1.06;
+/// SF's capitals over Mona Sans's.
+const CAPS: f32 = 0.7046 / 0.729;
 
 fn wide_galley(p: &Painter, text: &str, size: f32, color: Color32, max: f32, rows: usize) -> Arc<Galley> {
-    let mut format = theme::format(Type { size: size * STRETCH, weight: 760.0 }, color);
-    format.coords = egui::epaint::text::VariationCoords::new([(*b"wght", 760.0), (*b"opsz", 32.0)]);
-    format.extra_letter_spacing = size * (0.012 + 0.4 / size);
+    let mut format = theme::format(Type { size: size * STRETCH, weight: 780.0 }, color);
+    format.font_id.family = egui::FontFamily::Name(theme::WIDE.into());
+    format.coords = egui::epaint::text::VariationCoords::new([(*b"wght", 780.0), (*b"wdth", 125.0)]);
+    // Fitted to the Mac app's own headings, from 15 to 26 points.
+    format.extra_letter_spacing = (1.11 - 0.041 * size).max(-0.4);
     let mut job = LayoutJob::single_section(text.to_owned(), format);
     job.wrap = TextWrapping { max_width: max, max_rows: rows, break_anywhere: false, overflow_character: Some('…') };
     let mut g = p.layout_job(job);
@@ -91,7 +95,7 @@ fn wide_galley(p: &Painter, text: &str, size: f32, color: Color32, max: f32, row
         let base = placed.row.glyphs.first().map_or(0.0, |glyph| glyph.pos.y);
         placed.pos.y = i as f32 * wide_line(size);
         let row = Arc::make_mut(&mut placed.row);
-        for v in &mut row.visuals.mesh.vertices { v.pos.y = (v.pos.y - base) / STRETCH + size * 0.967 }
+        for v in &mut row.visuals.mesh.vertices { v.pos.y = (v.pos.y - base) * CAPS / STRETCH + size * 0.967 }
     }
     g
 }

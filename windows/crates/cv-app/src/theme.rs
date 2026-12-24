@@ -131,6 +131,8 @@ pub mod heading {
 pub const REGULAR: &str = "ph";
 pub const BOLD: &str = "ph-bold";
 pub const FILL: &str = "ph-fill";
+/// Mona Sans, for headings. Its licence is in assets/OFL.txt.
+pub const WIDE: &str = "mona";
 
 /// Inter's letters are 3.2% taller than SF's at the same size.
 const INTER_TO_SF: f32 = 0.968;
@@ -142,6 +144,7 @@ pub fn install_fonts(ctx: &Context) {
     };
     let inter = FontTweak { scale: INTER_TO_SF, hinting: Some(cfg!(windows)), ..Default::default() };
     add("inter", damascene_fonts_inter::INTER_VARIABLE, inter);
+    add(WIDE, include_bytes!("../assets/MonaSans.ttf"), FontTweak { hinting: Some(false), ..Default::default() });
     let icon = FontTweak { hinting: Some(false), ..Default::default() };
     add(REGULAR, egui_phosphor::Variant::Regular.font_bytes(), icon.clone());
     add(BOLD, egui_phosphor::Variant::Bold.font_bytes(), icon.clone());
@@ -157,6 +160,8 @@ pub fn install_fonts(ctx: &Context) {
     }
     text.push(REGULAR.into());
     for family in [FontFamily::Proportional, FontFamily::Monospace] { fonts.families.insert(family, text.clone()); }
+    let wide = std::iter::once(WIDE.to_owned()).chain(text).collect();
+    fonts.families.insert(FontFamily::Name(WIDE.into()), wide);
     for name in [REGULAR, BOLD, FILL] {
         fonts.families.insert(FontFamily::Name(name.into()), vec![name.into(), "inter".into()]);
     }
