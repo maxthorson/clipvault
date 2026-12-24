@@ -147,8 +147,9 @@ pub fn segments<T: PartialEq + Copy>(ui: &mut Ui, width: f32, options: &[(T, &st
     all
 }
 
-/// A capsule for filters. `count` follows the title in a quieter colour.
-pub struct Pill<'a> { pub title: &'a str, pub count: Option<usize>, pub selected: bool, pub menu: bool }
+/// A capsule for filters. `count` follows the title in a quieter colour, and
+/// `unit` says what was counted to a screen reader.
+pub struct Pill<'a> { pub title: &'a str, pub count: Option<usize>, pub unit: (&'a str, &'a str), pub selected: bool, pub menu: bool }
 
 impl Pill<'_> {
     pub const HEIGHT: f32 = 28.0;
@@ -159,7 +160,7 @@ impl Pill<'_> {
     pub fn at(self, ui: &mut Ui, rect: Rect) -> Response {
         let t = Theme::of(ui.ctx());
         let r = ui.interact(rect, ui.scope_id().with(("pill", self.title, self.menu)), Sense::click());
-        let name = self.count.map_or(self.title.to_owned(), |n| format!("{}, {n} clips", self.title));
+        let name = self.count.map_or(self.title.to_owned(), |n| format!("{}, {}", self.title, ink::plural(n, self.unit.0, self.unit.1)));
         let r = state(r, Role::Button, &name, Some(self.selected), true);
         let hover = spring(ui.ctx(), r.id.with("hover"), r.hovered() as u8 as f32, PRESS);
         pressable(ui, &r, 0.97, |ui, _| {

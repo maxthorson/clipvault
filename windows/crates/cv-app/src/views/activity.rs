@@ -12,6 +12,7 @@ use jiff::Timestamp;
 const TITLES: [(JobGroup, &str); 4] = [
     (JobGroup::Running, "Working"), (JobGroup::Attention, "Needs attention"), (JobGroup::Queued, "Waiting"), (JobGroup::Done, "Finished"),
 ];
+const CLIPS: (&str, &str) = ("clip", "clips");
 const ROW: f32 = 52.0;
 /// Where the text of a row starts: the padding, the picture and a gap.
 const TEXT: f32 = 88.0;
@@ -54,7 +55,7 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, state: &mut State) {
         let mut x = 0.0;
         let all = cx.model.jobs.len();
         for (group, title, n) in std::iter::once((None, "All", all)).chain(groups.iter().map(|(g, jobs)| (Some(*g), name(*g), jobs.len()))) {
-            let pill = Pill { title, count: Some(n), selected: *filter == group, menu: false };
+            let pill = Pill { title, count: Some(n), unit: CLIPS, selected: *filter == group, menu: false };
             let w = pill.width(ui.painter());
             if pill.at(ui, at(o, x, y, w, Pill::HEIGHT)).clicked() { *filter = group }
             x += w + 8.0;

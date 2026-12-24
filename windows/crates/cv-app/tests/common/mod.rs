@@ -41,7 +41,36 @@ pub fn folder(id: i64, name: &str, kind: &str, group: &str) -> Value {
     json!({"id": id, "name": name, "icon": icon, "color": "", "kind": kind, "group": group, "clip_count": 0})
 }
 
+pub fn job(id: i64, state: &str, title: &str) -> Value {
+    let help = match state {
+        "failed_terminal" => json!({"text": "Check that this clip plays in another app, then retry it.", "action": "retryClip"}),
+        "failed_retryable" => json!({"text": "Tesseract is missing, so the text on screen could not be read. Install it, then try this clip again.", "action": "installTesseract"}),
+        _ => json!({"text": "", "action": ""}),
+    };
+    let done = state == "complete";
+    json!({"id": id, "clip_id": id, "state": state, "title": title, "filename": format!("take-{id}.mp4"), "help": help, "moment_count": id % 3,
+        "seconds": if done { json!(44.0) } else { Value::Null }, "finished_at": if done { "2026-05-20T10:00:00Z" } else { "" }})
+}
+pub fn log(id: i64, level: &str, source: &str, message: &str, more: Value) -> Value {
+    let mut entry = json!({"id": id, "at": "2026-05-20T10:00:00Z", "level": level, "source": source, "message": message});
+    for (k, v) in more.as_object().unwrap() { entry[k] = v.clone() }
+    entry
+}
+
 impl Library {
+    /// The same clips after a scan in which some things went wrong.
+    pub fn scanned() -> Self {
+        let mut jobs = vec![job(1, "transcribing", "Bridge defended 1"), job(2, "failed_terminal", "Beacon lit 2"), job(3, "failed_retryable", "Race won 3"),
+            job(4, "cancelled", "Bridge defended 4"), job(5, "queued", "Beacon lit 5")];
+        jobs.extend((6..=30).map(|i| job(i, "complete", &format!("Take {i}"))));
+        let logs = vec![
+            log(9, "warning", "pipeline", "Indexing finished in 17 s. 4 clips are ready, 1 did not finish.", json!({"action": "rescan", "detail": "2 of 5 stages"})),
+            log(8, "error", "media", "“take-2.mp4” could not be read. The file may be damaged or still being saved.", json!({"action": "retryClip", "clip_id": 2, "filename": "take-2.mp4", "detail": "moov atom not found\n/clips/take-2.mp4", "count": 3})),
+            log(7, "error", "models", "The models ran out of memory.", json!({"action": "unloadModels", "detail": "allocation failed"})),
+            log(6, "info", "pipeline", "Indexing started for 5 clips.", json!({"filename": "take-1.mp4"})),
+        ];
+        Self { jobs, logs, ..Self::filled() }
+    }
     /// Thirty clips of three games over three months, and two folders.
     pub fn filled() -> Self {
         let clips = (1..=30).map(|i| {
@@ -51,7 +80,7 @@ impl Library {
         Self {
             new_clips: 2, clips, folders: vec![folder(1, "Favorites", "favorites", "mine"), folder(2, "Best saves", "manual", "mine")],
             settings: json!({"clipsFolder": "/clips", "gameBundleIDs": []}),
-            models: REQUIRED.map(|k| json!({"key": k, "displayName": k, "state": "ready"})).to_vec().into(), ..Self::default()
+            models: REQUIRED.map(|k| json!({"key": k, "display_name": format!("Invented {k}"), "repo_id": format!("example/{k}"), "state": "ready"})).to_vec().into(), ..Self::default()
         }
     }
 
@@ -72,8 +101,28 @@ impl Library {
             "getModelStatus" => self.models.clone(),
             "getModelRuntimeStatus" => json!({"state": "unloaded", "loadedCount": 0}),
             "getLibraryStats" => json!({"clipCount": self.clips.len(), "lastScanAt": "2026-05-20T10:00:00Z"}),
+            "getJobActivity" => json!({
+                "stages": [
+                    {"key": "probe", "label": "Read the file", "state": "done", "seconds": 0.4, "note": "59 s, 2 audio tracks"},
+                    {"key": "vision", "label": "Watch the video", "state": "running", "seconds": 41.0, "note": "118 frames"},
+                    {"key": "speech", "label": "Transcribe speech", "state": "reused", "note": "102 words"},
+                    {"key": "text", "label": "Read on-screen text", "state": "failed", "seconds": 3.0, "note": "The reader stopped before the end of the clip, so the last moments were left out. ".repeat(3)},
+                    {"key": "tags", "label": "Write title and tags", "state": "skipped"},
+                    {"key": "search", "label": "Prepare search", "state": "waiting"},
+                ],
+                "found": [{"label": "Game", "value": "Harrow (screen layout)"}, {"label": "Moments", "value": "2 kills, 1 death"}],
+                "models": [{"role": "Video", "name": "An invented model"}],
+                "runs": [{"outcome": "complete", "seconds": 44.0, "started_at": "2026-05-20T09:00:00Z"}, {"outcome": "failed_terminal", "seconds": 9.0, "started_at": "2026-05-19T09:00:00Z"}],
+                "logs": self.logs,
+            }),
+            "clearLogs" => { self.logs.clear(); json!({}) }
+            "loadModels" => json!({"state": "loaded", "loadedCount": 3}),
+            "unloadModels" => json!({"state": "unloaded", "loadedCount": 0}),
             "listJobs" => self.jobs.clone().into(),
-            "listLogs" => json!({"entries": self.logs, "counts": {}}),
+            "listLogs" => {
+                let count = |level: &str| self.logs.iter().filter(|l| l["level"] == level).count();
+                json!({"entries": self.logs, "counts": {"error": count("error"), "warning": count("warning"), "info": count("info")}})
+            },
             "listFolders" => self.listed().into(),
             "listClips" => {
                 let folder = &p["folderId"];

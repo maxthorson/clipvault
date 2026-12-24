@@ -19,6 +19,10 @@ pub enum Icon {
     Octagon,
     /// `arrow.uturn.backward.circle`
     Reused,
+    /// `play.rectangle`
+    PlayBox,
+    /// `target`
+    Target,
 }
 use Icon::Glyph;
 
@@ -40,7 +44,6 @@ icons! {
     STOP = FILL STOP;
     PLAY = FILL PLAY;
     PAUSE = FILL PAUSE;
-    PLAY_BOX = REGULAR MONITOR_PLAY;
     FILM = REGULAR FILM_STRIP;
     CLOSE = BOLD X;
     CLEAR = FILL X_CIRCLE;
@@ -78,7 +81,7 @@ icons! {
 /// Symbols, because the engine stores them and both apps read them.
 pub const FOLDER_ICONS: [(&str, Icon); 32] = [
     ("folder", Glyph(ph::FOLDER, FILL)), ("star", STAR_FILL), ("heart", Glyph(ph::HEART, FILL)), ("trophy", Glyph(ph::TROPHY, FILL)),
-    ("medal", Glyph(ph::MEDAL, FILL)), ("crown", Glyph(ph::CROWN, FILL)), ("flag.checkered", Glyph(ph::FLAG_CHECKERED, FILL)), ("target", Glyph(ph::TARGET, BOLD)),
+    ("medal", Glyph(ph::MEDAL, FILL)), ("crown", Glyph(ph::CROWN, FILL)), ("flag.checkered", Glyph(ph::FLAG_CHECKERED, FILL)), ("target", Icon::Target),
     ("scope", Icon::Scope), ("bolt", Glyph(ph::LIGHTNING, FILL)), ("flame", Glyph(ph::FIRE, FILL)), ("shield", Glyph(ph::SHIELD, FILL)),
     ("figure.fall", Glyph(ph::PERSON_SIMPLE_THROW, BOLD)), ("airplane", Glyph(ph::AIRPLANE, FILL)), ("car.side", Glyph(ph::CAR_PROFILE, FILL)), ("steeringwheel", Glyph(ph::STEERING_WHEEL, FILL)),
     ("gamecontroller", Glyph(ph::GAME_CONTROLLER, FILL)), ("dpad", Icon::Dpad), ("cube", Glyph(ph::CUBE, FILL)), ("hammer", Glyph(ph::HAMMER, FILL)),
@@ -128,6 +131,14 @@ impl Icon {
                 Glyph(ph::OCTAGON, FILL).paint(p, center, size, color);
                 let cut = Stroke::new(1.6 * u, Theme::of(p.ctx()).raised());
                 for (a, b) in [(-1.0, -1.0), (-1.0, 1.0)] { p.line_segment([at(2.3 * a, 2.3 * b), at(-2.3 * a, -2.3 * b)], cut); }
+            }
+            Icon::PlayBox => {
+                p.rect_stroke(rect(-7.0, -5.4, 14.0, 10.8), 1.8 * u, Stroke::new(1.1 * u, color), StrokeKind::Inside);
+                Glyph(ph::PLAY, FILL).paint(p, center, size * 0.4, color);
+            }
+            Icon::Target => {
+                for r in [7.0, 4.3] { p.circle_stroke(center, r * u, stroke); }
+                p.circle_filled(center, 1.9 * u, color);
             }
             Icon::Reused => {
                 p.circle_stroke(center, 6.0 * u, Stroke::new(1.1 * u, color));
