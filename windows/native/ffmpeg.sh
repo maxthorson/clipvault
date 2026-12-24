@@ -68,6 +68,8 @@ make -j "$jobs" > make.log 2>&1 || { tail -20 make.log >&2; exit 1; }
 if [ "$target" = win ]; then
     make install "DESTDIR=$work/stage" > install.log 2>&1
     cp -R "$work/stage/clipvault/." "$out"
+    # Direct3D 12 is not built in, and mingw-w64 11 lacks a header this one needs.
+    rm "$out/include/libavutil/hwcontext_d3d12va.h"
 else
     make install > install.log 2>&1
 fi
