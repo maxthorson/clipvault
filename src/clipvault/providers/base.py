@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Protocol
 
 from clipvault.domain import ClipEvidence, EmbeddingBatch, ProviderIdentity, Transcript
+
+# Hold this while importing a model library. Several of them share transformers, and two
+# threads that import it for the first time together break it: a search made as a scan
+# starts then fails the clip.
+LOADING = threading.RLock()
 
 
 def no_event(kind: str, **facts: object) -> None:
