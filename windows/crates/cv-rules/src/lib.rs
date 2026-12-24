@@ -8,7 +8,7 @@ pub mod hud;
 pub mod organize;
 pub mod places;
 pub mod player_events;
-mod re;
+pub mod re;
 pub mod screen;
 pub mod synthesis;
 pub mod taxonomy;

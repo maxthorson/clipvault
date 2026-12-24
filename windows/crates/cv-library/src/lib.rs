@@ -1,12 +1,18 @@
 //! The library: database, files on disk, search, folders, activity and logs.
 //! Modules carry the names of the Python files they port.
 
-// Remove once nothing here is a stub.
-#![allow(unused_variables)]
-
 use std::sync::Arc;
 
 use cv_core::Json;
+
+/// A pattern of `cv_rules::re` that is compiled on first use: `re!(full, r"\d+")`
+macro_rules! re {
+    ($kind:ident, $pattern:expr) => {{
+        static PATTERN: std::sync::LazyLock<cv_rules::re::Pattern> =
+            std::sync::LazyLock::new(|| cv_rules::re::$kind($pattern));
+        &*PATTERN
+    }};
+}
 
 pub mod activity;
 pub mod discovery;

@@ -1,0 +1,441 @@
+{"kind":"redact","input":["{clip} is ready. It took under 1 s.",null,[]],"output":"{clip} is ready. It took under 1 s."}
+{"kind":"redact","input":["{clip} is ready. Every step was already saved.",null,[]],"output":"{clip} is ready. Every step was already saved."}
+{"kind":"redact","input":["{clip} is ready with 1 moment. It took under 1 s.",null,[]],"output":"{clip} is ready with 1 moment. It took under 1 s."}
+{"kind":"recording","input":["A_game__2026-10-21__18-00-00.mp4",{"format":{"tags":{"STEELSERIES_META0001":"amp\": \"2026-10-21T22:11:59-04:00\", \"last_game_name\": \"A game\", \"audio_tracks_props\": [{\"name\": \"Game\"}, {\"name\": \"Mic\"}, {\"name\": \"Chat\"}]}","STEELSERIES_META0000":"{\"recording_timest"}},"streams":[{"codec_type":"video"},{"codec_type":"audio"},{"codec_type":"audio"},{"codec_type":"audio"}]}],"output":{"game":"A game","map":"","recorded_at":"2026-10-21T22:11:59-04:00","date_source":"recorder","tracks":["Game","Mic","Chat"],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[{"name":"Game","volume":null},{"name":"Mic","volume":null},{"name":"Chat","volume":null}],"capture":{"last_game_name":"A game"},"markers":[],"recorder":"SteelSeries Moments"}}}
+{"kind":"recording","input":["A_game__2026-10-21__18-00-00.mp4",{"format":{"tags":{"STEELSERIES_META0000":"{"}},"streams":[{"codec_type":"video"},{"codec_type":"audio"},{"codec_type":"audio"},{"codec_type":"audio"}]}],"output":{"game":"","map":"","recorded_at":"2026-10-21T18:00:00","date_source":"filename","tracks":["Track 1","Track 2","Track 3"],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[{"name":"Track 1"},{"name":"Track 2"},{"name":"Track 3"}],"capture":{},"markers":[],"recorder":"SteelSeries Moments","source":{"evidence":"file name","game":"A game","game_evidence":"filename"}}}}
+{"kind":"role","input":[""],"output":""}
+{"kind":"recording","input":["old.mp4",{}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":""}}}
+{"kind":"redact","input":["",null,[]],"output":""}
+{"kind":"redact","input":["Indexing started for 1 clip.",null,[]],"output":"Indexing started for 1 clip."}
+{"kind":"redact","input":["{clip} is ready with 5 moments. It took under 1 s.",null,[]],"output":"{clip} is ready with 5 moments. It took under 1 s."}
+{"kind":"redact","input":["1 of 1 clips tried \u00b7 1 complete \u00b7 0 failed \u00b7 0 unavailable \u00b7 under 1 s",null,[]],"output":"1 of 1 clips tried \u00b7 1 complete \u00b7 0 failed \u00b7 0 unavailable \u00b7 under 1 s"}
+{"kind":"redact","input":["Indexing finished. 1 clip is ready.",null,[]],"output":"Indexing finished. 1 clip is ready."}
+{"kind":"redact","input":["{clip} is ready with 5 moments. Every step was already saved.",null,[]],"output":"{clip} is ready with 5 moments. Every step was already saved."}
+{"kind":"redact","input":["1 of 1 clips tried \u00b7 0 complete \u00b7 0 failed \u00b7 0 unavailable \u00b7 under 1 s",null,[]],"output":"1 of 1 clips tried \u00b7 0 complete \u00b7 0 failed \u00b7 0 unavailable \u00b7 under 1 s"}
+{"kind":"redact","input":["Indexing was stopped. No clip was finished.",null,[]],"output":"Indexing was stopped. No clip was finished."}
+{"kind":"redact","input":["",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},[]],"output":""}
+{"kind":"redact","input":["{clip} was interrupted before it finished. The parts already done were kept.",null,[]],"output":"{clip} was interrupted before it finished. The parts already done were kept."}
+{"kind":"redact","input":["Indexing was interrupted; retry will resume from saved checkpoints.",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},[]],"output":"Indexing was interrupted; retry will resume from saved checkpoints."}
+{"kind":"diagnose","input":["RuntimeError","[metal::malloc] Attempting to allocate 9 GB: out of memory","audio",""],"output":"out_of_memory"}
+{"kind":"redact","input":["Stage: Transcribe speech\nRuntimeError: [metal::malloc] Attempting to allocate 9 GB: out of memory",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},["","6 sampled frames"]],"output":"Stage: Transcribe speech\nRuntimeError: [metal::malloc] Attempting to allocate 9 GB: out of memory"}
+{"kind":"redact","input":["{clip} needed more memory than was free.",null,[]],"output":"{clip} needed more memory than was free."}
+{"kind":"redact","input":["1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 under 1 s",null,[]],"output":"1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 under 1 s"}
+{"kind":"redact","input":["Indexing finished. 1 clip did not finish.",null,[]],"output":"Indexing finished. 1 clip did not finish."}
+{"kind":"redact","input":["[metal::malloc] Attempting to allocate 9 GB: out of memory",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},["","6 sampled frames"]],"output":"[metal::malloc] Attempting to allocate 9 GB: out of memory"}
+{"kind":"redact","input":["{clip} could not be found, so it was not indexed. Its drive may be disconnected.",null,[]],"output":"{clip} could not be found, so it was not indexed. Its drive may be disconnected."}
+{"kind":"redact","input":["1 of 1 clips tried \u00b7 0 complete \u00b7 0 failed \u00b7 1 unavailable \u00b7 under 1 s",null,[]],"output":"1 of 1 clips tried \u00b7 0 complete \u00b7 0 failed \u00b7 1 unavailable \u00b7 under 1 s"}
+{"kind":"redact","input":["Indexing finished. 1 clip could not be found.",null,[]],"output":"Indexing finished. 1 clip could not be found."}
+{"kind":"redact","input":["/clips/clip.mp4",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},[]],"output":"clip.mp4"}
+{"kind":"redact","input":["Tesseract is not installed, so on-screen text such as kills and maps cannot be read.",null,[]],"output":"Tesseract is not installed, so on-screen text such as kills and maps cannot be read."}
+{"kind":"redact","input":["CalledProcessError: Command '['tesseract']' returned non-zero exit status 1.",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},["","6 sampled frames","transcript for 0","transcript for 0 | transcript for 1","transcript for 1"]],"output":"CalledProcessError: Command '['tesseract']' returned non-zero exit status 1."}
+{"kind":"redact","input":["On-screen text in {clip} could not be read, so its kills, deaths or map may be missing.",null,[]],"output":"On-screen text in {clip} could not be read, so its kills, deaths or map may be missing."}
+{"kind":"redact","input":["{clip} is ready. It took 10.5 min.",null,[]],"output":"{clip} is ready. It took 10.5 min."}
+{"kind":"redact","input":["130 s, recent median 40 s",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},[]],"output":"130 s, recent median 40 s"}
+{"kind":"redact","input":["\u201cWatch the video\u201d was much slower than usual for {clip}. A long clip, a busy Mac or a slow drive can cause this.",null,[]],"output":"\u201cWatch the video\u201d was much slower than usual for {clip}. A long clip, a busy Mac or a slow drive can cause this."}
+{"kind":"diagnose","input":["MediaError","[Errno 2] No such file or directory: 'ffprobe'","probing",""],"output":"ffmpeg_missing"}
+{"kind":"diagnose","input":["MediaError","[Errno 2] No such file or directory: 'ffprobe'","",""],"output":"ffmpeg_missing"}
+{"kind":"diagnose","input":["MediaError","Command '['ffprobe', '/x/disk full.mp4']' returned non-zero exit status 1.","probing",""],"output":"file_unreadable"}
+{"kind":"diagnose","input":["MediaError","Command '['ffprobe', '/x/disk full.mp4']' returned non-zero exit status 1.","",""],"output":"file_unreadable"}
+{"kind":"diagnose","input":["MediaError","Command '['ffmpeg']' timed out after 180 seconds","vision",""],"output":"media_timeout"}
+{"kind":"diagnose","input":["MediaError","Command '['ffmpeg']' timed out after 180 seconds","",""],"output":"media_timeout"}
+{"kind":"diagnose","input":["MediaError","Audio track 2 could not be decoded","",""],"output":"audio_unreadable"}
+{"kind":"diagnose","input":["OSError","[Errno 28] No space left on device","vision",""],"output":"disk_full"}
+{"kind":"diagnose","input":["OSError","[Errno 28] No space left on device","",""],"output":"disk_full"}
+{"kind":"diagnose","input":["OperationalError","database or disk is full","",""],"output":"disk_full"}
+{"kind":"diagnose","input":["RuntimeError","[METAL] Command buffer execution failed: Insufficient Memory","vision",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["RuntimeError","[METAL] Command buffer execution failed: Insufficient Memory","",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded. Open Settings","",""],"output":"models_missing"}
+{"kind":"diagnose","input":["PermissionError","[Errno 1] Operation not permitted: '/x/a.mp4'","",""],"output":"access_denied"}
+{"kind":"diagnose","input":["ModuleNotFoundError","No module named 'mlx_vlm'","vision",""],"output":"engine_incomplete"}
+{"kind":"diagnose","input":["ModuleNotFoundError","No module named 'mlx_vlm'","",""],"output":"engine_incomplete"}
+{"kind":"diagnose","input":["RuntimeError","bad","vision",""],"output":"vision_failed"}
+{"kind":"diagnose","input":["RuntimeError","bad","",""],"output":"clip_failed"}
+{"kind":"diagnose","input":["ValueError","bad","",""],"output":"clip_failed"}
+{"kind":"diagnose","input":["MediaError","Command failed","vision","av_interleaved: No space left on device"],"output":"disk_full"}
+{"kind":"redact","input":["{clip} is ready with 3 moments. It took under 1 s.",null,[]],"output":"{clip} is ready with 3 moments. It took under 1 s."}
+{"kind":"redact","input":["{clip} is ready with 2 moments. It took under 1 s.",null,[]],"output":"{clip} is ready with 2 moments. It took under 1 s."}
+{"kind":"redact","input":["Indexing started for 3 clips.",null,[]],"output":"Indexing started for 3 clips."}
+{"kind":"redact","input":["3 of 3 clips tried \u00b7 3 complete \u00b7 0 failed \u00b7 0 unavailable \u00b7 under 1 s",null,[]],"output":"3 of 3 clips tried \u00b7 3 complete \u00b7 0 failed \u00b7 0 unavailable \u00b7 under 1 s"}
+{"kind":"redact","input":["Indexing finished. 3 clips are ready.",null,[]],"output":"Indexing finished. 3 clips are ready."}
+{"kind":"redact","input":["{clip} is ready with 4 moments. It took under 1 s.",null,[]],"output":"{clip} is ready with 4 moments. It took under 1 s."}
+{"kind":"recording","input":["example.mp4",{"format":{"duration":"10","tags":{"STEELSERIES_META0000":"{\"audio_tracks_props\": [{\"name\": \"Game\", \"muted\": false, \"volume\": 0}], \"is_autoclipped\": false, \"hdr_enabled\": false, \"audio_drop\": 0, \"thumbnail_path\": \"sensitive\", \"game_session_id\": \"sensitive\", \"gamesense_events\": [{\"localized_name_key\": \"moments.timelineEvents.savedClip\", \"clip_timestamp\": 3.1}]}"}},"streams":[{"codec_type":"video","width":1920,"height":1080,"avg_frame_rate":"60000/1001"},{"codec_type":"audio","codec_name":"aac","sample_rate":"48000","bit_rate":"N/A"}]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":["Game"],"media":{"file":{"duration":10.0,"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"width":1920.0,"height":1080.0,"fps":59.94},"audio":[{"sample_rate":48000.0,"codec_name":"aac","name":"Game","muted":false,"volume":0.0}],"capture":{"audio_drop":0.0,"is_autoclipped":false,"hdr_enabled":false},"markers":[{"name":"Clip saved","start":3.1}],"recorder":"SteelSeries Moments"}}}
+{"kind":"redact","input":["Step 0.",null,[]],"output":"Step 0."}
+{"kind":"redact","input":["Step 1.",null,[]],"output":"Step 1."}
+{"kind":"redact","input":["Step 2.",null,[]],"output":"Step 2."}
+{"kind":"redact","input":["Step 3.",null,[]],"output":"Step 3."}
+{"kind":"redact","input":["Step 4.",null,[]],"output":"Step 4."}
+{"kind":"redact","input":["",{"filename":"a.mp4","filepath":""},[]],"output":""}
+{"kind":"redact","input":["{clip} is odd.",null,[]],"output":"{clip} is odd."}
+{"kind":"redact","input":["It broke.",null,[]],"output":"It broke."}
+{"kind":"redact","input":["{clip} was cut.",null,[]],"output":"{clip} was cut."}
+{"kind":"redact","input":["Number 0.",null,[]],"output":"Number 0."}
+{"kind":"redact","input":["Number 1.",null,[]],"output":"Number 1."}
+{"kind":"redact","input":["Number 2.",null,[]],"output":"Number 2."}
+{"kind":"redact","input":["Number 3.",null,[]],"output":"Number 3."}
+{"kind":"redact","input":["Number 4.",null,[]],"output":"Number 4."}
+{"kind":"redact","input":["Number 5.",null,[]],"output":"Number 5."}
+{"kind":"redact","input":["Number 6.",null,[]],"output":"Number 6."}
+{"kind":"redact","input":["Number 7.",null,[]],"output":"Number 7."}
+{"kind":"redact","input":["Number 8.",null,[]],"output":"Number 8."}
+{"kind":"redact","input":["Number 9.",null,[]],"output":"Number 9."}
+{"kind":"redact","input":["Number 10.",null,[]],"output":"Number 10."}
+{"kind":"redact","input":["Number 11.",null,[]],"output":"Number 11."}
+{"kind":"redact","input":["",{"filename":"1.mp4","filepath":""},[]],"output":""}
+{"kind":"redact","input":["Tick 0.",null,[]],"output":"Tick 0."}
+{"kind":"redact","input":["",{"filename":"2.mp4","filepath":""},[]],"output":""}
+{"kind":"redact","input":["",{"filename":"3.mp4","filepath":""},[]],"output":""}
+{"kind":"redact","input":["",{"filename":"4.mp4","filepath":""},[]],"output":""}
+{"kind":"redact","input":["Same.",null,[]],"output":"Same."}
+{"kind":"redact","input":["Tick 1.",null,[]],"output":"Tick 1."}
+{"kind":"redact","input":["Tick 2.",null,[]],"output":"Tick 2."}
+{"kind":"redact","input":["Tick 3.",null,[]],"output":"Tick 3."}
+{"kind":"redact","input":["Tick 4.",null,[]],"output":"Tick 4."}
+{"kind":"redact","input":["Tick 5.",null,[]],"output":"Tick 5."}
+{"kind":"redact","input":["Tick 6.",null,[]],"output":"Tick 6."}
+{"kind":"redact","input":["Tick 7.",null,[]],"output":"Tick 7."}
+{"kind":"redact","input":["Tick 8.",null,[]],"output":"Tick 8."}
+{"kind":"redact","input":["Tick 9.",null,[]],"output":"Tick 9."}
+{"kind":"redact","input":["Tick 10.",null,[]],"output":"Tick 10."}
+{"kind":"redact","input":["Tick 11.",null,[]],"output":"Tick 11."}
+{"kind":"redact","input":["Tick 12.",null,[]],"output":"Tick 12."}
+{"kind":"redact","input":["Tick 13.",null,[]],"output":"Tick 13."}
+{"kind":"redact","input":["Tick 14.",null,[]],"output":"Tick 14."}
+{"kind":"redact","input":["Tick 15.",null,[]],"output":"Tick 15."}
+{"kind":"redact","input":["Tick 16.",null,[]],"output":"Tick 16."}
+{"kind":"redact","input":["Tick 17.",null,[]],"output":"Tick 17."}
+{"kind":"redact","input":["Tick 18.",null,[]],"output":"Tick 18."}
+{"kind":"redact","input":["Tick 19.",null,[]],"output":"Tick 19."}
+{"kind":"redact","input":["X.",null,[]],"output":"X."}
+{"kind":"redact","input":["Stage: Watch the video\nRuntimeError: bad",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},[]],"output":"Stage: Watch the video\nRuntimeError: bad"}
+{"kind":"redact","input":["The video model stopped while watching {clip}, so the clip was not finished.",null,[]],"output":"The video model stopped while watching {clip}, so the clip was not finished."}
+{"kind":"redact","input":["1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 19 s",null,[]],"output":"1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 19 s"}
+{"kind":"redact","input":["bad",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},[]],"output":"bad"}
+{"kind":"redact","input":["1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 44 s",null,[]],"output":"1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 44 s"}
+{"kind":"redact","input":["1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 59 s",null,[]],"output":"1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 59 s"}
+{"kind":"redact","input":["1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 1.2 min",null,[]],"output":"1 of 1 clips tried \u00b7 0 complete \u00b7 1 failed \u00b7 0 unavailable \u00b7 1.2 min"}
+{"kind":"redact","input":["The game in {clip} is unknown because neither the file nor the picture gave enough evidence. Game-specific moments may be missing.",null,[]],"output":"The game in {clip} is unknown because neither the file nor the picture gave enough evidence. Game-specific moments may be missing."}
+{"kind":"redact","input":["/Volumes/Bob's Drive/a b/c.mp4: Invalid data",null,[]],"output":"\u2026/c.mp4: Invalid data"}
+{"kind":"redact","input":["file:///Users/bob/a/b.mp4",null,[]],"output":"\u2026/b.mp4"}
+{"kind":"redact","input":["cannot open /Users/bob/My Clips/other clip.mp4 now",null,[]],"output":"cannot open \u2026/other clip.mp4 now"}
+{"kind":"redact","input":["https://example.com/org/x.bin 404",null,[]],"output":"https://example.com/org/x.bin 404"}
+{"kind":"redact","input":["ratio 3/4 and/or 1/2",null,[]],"output":"ratio 3/4 and/or 1/2"}
+{"kind":"diagnose","input":["RuntimeError","cannot encode Unknown clip. arena Spoken: please do not repeat my secret plan On-screen text: Killed by Zyxxor and please do not repeat my  for Zyxxor from /clips/home/somebody/My Clips/x y.mp4 or '/clips/home/somebody/Library/cache dir/model.bin' in /clips/home/somebody","embedding",""],"output":"search_failed"}
+{"kind":"redact","input":["Stage: Prepare search\nRuntimeError: cannot encode Unknown clip. arena Spoken: please do not repeat my secret plan On-screen text: Killed by Zyxxor and please do not repeat my for Zyxxor from /clips/home/somebody/My Clips/x y.mp4 or '/clips/home/somebody/Library/cache dir/model.bin' in /clips/home/somebody",{"filename":"round one.mp4","filepath":"/clips/home/somebody/My Clips/round one.mp4"},["","Killed by Zyxxor","Zyxxor","arena","please do not repeat my secret plan","{\"characters\":[\"Zyxxor\"]}"]],"output":"Stage: Prepare search\nRuntimeError: cannot encode Unknown clip. [private] Spoken: [private] On-screen text: [private] and [private]te]for [private] from \u2026/x y.mp4 or '\u2026/model.bin' in \u2026/somebody"}
+{"kind":"redact","input":["{clip} could not be prepared for search, so it was not finished.",null,[]],"output":"{clip} could not be prepared for search, so it was not finished."}
+{"kind":"redact","input":["OSError: lost /clips/home/somebody/My Clips/a b.mp4",null,[]],"output":"OSError: lost \u2026/a b.mp4"}
+{"kind":"redact","input":["The last check for new clips did not finish. Clipvault will keep trying.",null,[]],"output":"The last check for new clips did not finish. Clipvault will keep trying."}
+{"kind":"redact","input":["The clips folder is not available, so new clips cannot be found. Its drive may be disconnected.",null,[]],"output":"The clips folder is not available, so new clips cannot be found. Its drive may be disconnected."}
+{"kind":"redact","input":["ValueError: clip folder does not exist: /clips/home/somebody/My Clips/missing folder",null,[]],"output":"ValueError: clip folder does not exist: \u2026/missing folder"}
+{"kind":"redact","input":["The clips folder could not be scanned. It may have moved, or its drive may be disconnected.",null,[]],"output":"The clips folder could not be scanned. It may have moved, or its drive may be disconnected."}
+{"kind":"redact","input":["ValueError: clip does not exist: /clips/home/somebody/My Clips/nope.mp4",null,[]],"output":"ValueError: clip does not exist: \u2026/nope.mp4"}
+{"kind":"redact","input":["The chosen clips could not be added. MP4, MOV, M4V, MKV, WebM, FLV and TS files on a connected drive work.",null,[]],"output":"The chosen clips could not be added. MP4, MOV, M4V, MKV, WebM, FLV and TS files on a connected drive work."}
+{"kind":"redact","input":["cannot encode Unknown clip. arena Spoken: please do not repeat my secret plan On-screen text: Killed by Zyxxor and please do not repeat my  for Zyxxor from /clips/home/somebody/My Clips/x y.mp4 or '/clips/home/somebody/Library/cache dir/model.bin' in /clips/home/somebody",{"filename":"round one.mp4","filepath":"/clips/home/somebody/My Clips/round one.mp4"},["","Killed by Zyxxor","Zyxxor","arena","please do not repeat my secret plan","{\"characters\":[\"Zyxxor\"]}"]],"output":"cannot encode Unknown clip. [private] Spoken: [private] On-screen text: [private] and [private]te] for [private] from \u2026/x y.mp4 or '\u2026/model.bin' in \u2026/somebody"}
+{"kind":"redact","input":["open /Volumes/My Drive/Clips/a b.mp4 failed",{"filename":"a b.mp4","filepath":"/Volumes/My Drive/Clips/a b.mp4"},[]],"output":"open a b.mp4 failed"}
+{"kind":"redact","input":["open /Volumes/My Drive/Clips/c d.mov failed",null,[]],"output":"open \u2026/c d.mov failed"}
+{"kind":"redact","input":["in '/Users/somebody/x y/z'",null,[]],"output":"in '\u2026/z'"}
+{"kind":"redact","input":["home is /Users/somebody",null,[]],"output":"home is \u2026/somebody"}
+{"kind":"redact","input":["said 'let us go there' now",null,[]],"output":"said '\u2026' now"}
+{"kind":"redact","input":["3/4 of https://example.com/a/b at 5 s/frame",null,[]],"output":"3/4 of https://example.com/a/b at 5 s/frame"}
+{"kind":"redact","input":["Indexing started for 4 clips.",null,[]],"output":"Indexing started for 4 clips."}
+{"kind":"redact","input":["",{"filename":"good.mp4","filepath":"/clips/good.mp4"},[]],"output":""}
+{"kind":"redact","input":["",{"filename":"lost.mp4","filepath":"/clips/lost.mp4"},[]],"output":""}
+{"kind":"redact","input":["Clips were skipped because the drive or folder that holds them is not connected.",null,[]],"output":"Clips were skipped because the drive or folder that holds them is not connected."}
+{"kind":"redact","input":["4 of 4 clips tried \u00b7 1 complete \u00b7 0 failed \u00b7 3 unavailable \u00b7 under 1 s",null,[]],"output":"4 of 4 clips tried \u00b7 1 complete \u00b7 0 failed \u00b7 3 unavailable \u00b7 under 1 s"}
+{"kind":"redact","input":["Indexing finished. 1 clip is ready, 3 could not be found.",null,[]],"output":"Indexing finished. 1 clip is ready, 3 could not be found."}
+{"kind":"diagnose","input":["RuntimeError","no","embedding",""],"output":"search_failed"}
+{"kind":"redact","input":["Stage: Prepare search\nRuntimeError: no",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},["","6 sampled frames","transcript for track-0","transcript for track-0 | transcript for track-1","transcript for track-1"]],"output":"Stage: Prepare search\nRuntimeError: no"}
+{"kind":"redact","input":["no",{"filename":"clip.mp4","filepath":"/clips/clip.mp4"},["","6 sampled frames","transcript for track-0","transcript for track-0 | transcript for track-1","transcript for track-1"]],"output":"no"}
+{"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded.","",""],"output":"models_missing"}
+{"kind":"redact","input":["ModelDownloadError: Whisper is not downloaded.",null,[]],"output":"ModelDownloadError: Whisper is not downloaded."}
+{"kind":"redact","input":["Indexing could not start because a model is not downloaded.",null,[]],"output":"Indexing could not start because a model is not downloaded."}
+{"kind":"redact","input":["ModelDownloadError",null,[]],"output":"ModelDownloadError"}
+{"kind":"redact","input":["Search matched words only, because the search model is not downloaded.",null,[]],"output":"Search matched words only, because the search model is not downloaded."}
+{"kind":"redact","input":["InsufficientDiskSpace: Models need 9 bytes",null,[]],"output":"InsufficientDiskSpace: Models need 9 bytes"}
+{"kind":"redact","input":["The models were not downloaded because there is not enough free disk space.",null,[]],"output":"The models were not downloaded because there is not enough free disk space."}
+{"kind":"redact","input":["OSError: disk",null,[]],"output":"OSError: disk"}
+{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 0.0 s \u00b7 5.0 GB in memory",{"filename":"a.mp4","filepath":""},[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 0.0 s \u00b7 5.0 GB in memory"}
+{"kind":"redact","input":["The video model is loaded and ready.",null,[]],"output":"The video model is loaded and ready."}
+{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 19 characters \u00b7 stopped by stop",{"filename":"a.mp4","filepath":""},[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 19 characters \u00b7 stopped by stop"}
+{"kind":"redact","input":["The video model gave an unclear answer about part of {clip}, and it was repaired.",null,[]],"output":"The video model gave an unclear answer about part of {clip}, and it was repaired."}
+{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 4 characters \u00b7 stopped by stop",{"filename":"a.mp4","filepath":""},[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 4 characters \u00b7 stopped by stop"}
+{"kind":"redact","input":["Part of {clip} was left out because the video model's answer could not be used.",null,[]],"output":"Part of {clip} was left out because the video model's answer could not be used."}
+{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 1 attempts \u00b7 320 tokens \u00b7 29 characters \u00b7 stopped by length",{"filename":"a.mp4","filepath":""},[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 1 attempts \u00b7 320 tokens \u00b7 29 characters \u00b7 stopped by length"}
+{"kind":"redact","input":["The video model's answer about part of {clip} was cut off, so a detail there may be missing.",null,[]],"output":"The video model's answer about part of {clip} was cut off, so a detail there may be missing."}
+{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit",null,[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit"}
+{"kind":"redact","input":["The video model was unloaded to free memory.",null,[]],"output":"The video model was unloaded to free memory."}
+{"kind":"recording","input":["/Volumes/Share/MedalTVCounterStrike220260407101112345.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Counter-Strike 2","game_evidence":"filename","detected":true,"marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/MedalTVCyberpunk207720260407101112.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Cyberpunk 2077","game_evidence":"filename","detected":true,"guessed":true,"marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/1700000000-medaltvvalorant20260407101112-tr-edit.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Valorant","game_evidence":"filename","detected":true,"marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/Medal/Clips/Made by Hand/MedalTVMadebyHand20260407101112.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name and folder","game":"Made by Hand","game_evidence":"filename","detected":true,"marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/Medal/Clips/Rust/aB3_dE6-gH9jK2.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"folder","game":"Rust","game_evidence":"folder"}}}}
+{"kind":"recording","input":["/Volumes/Share/NVIDIA/Made Up/Made Up 2026.04.07 - 10.11.12.02.DVR.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name and folder","game":"Made Up","game_evidence":"filename","detected":true,"marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/Desktop 2026.04.07 - 10.11.12.02.DVR.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"","marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/Base Profile 2026.04.07 - 10.11.12.02.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"","marks":"start"}}}}
+{"kind":"recording","input":["/Volumes/Share/abababababababababababababababababababab 2026.04.07 - 10.11.12.02.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"","marks":"start"}}}}
+{"kind":"recording","input":["/Volumes/Share/2026-04-07 10-11-12.mkv",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MKV","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"OBS Studio","source":{"evidence":"file name","game":"","marks":"start"}}}}
+{"kind":"recording","input":["/Volumes/Share/Replay 2026-04-07 10-11-12 (2).mkv",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MKV","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"OBS Studio","source":{"evidence":"file name","game":"","marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/Replay_2026-04-07_10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"","source":{"evidence":"file name","game":"","marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/Made Up - 2026-04-07 1-11-12 PM.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T13:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Steam","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["/Volumes/Share/Made Up - 2026-04-07 12-11-12\u202fAM.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T00:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Steam","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["/Volumes/Share/Captures/Made Up 2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Xbox Game Bar","source":{"evidence":"file name and folder","game":"Made Up","game_evidence":"filename"}}}}
+{"kind":"recording","input":["/Volumes/Share/(640, 480) Minecraft 2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"","source":{"evidence":"file name","game":"Minecraft","game_evidence":"filename"}}}}
+{"kind":"recording","input":["/Volumes/Share/Made Up 4_27_2026 1_11_12 PM.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-27T13:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Xbox Game Bar","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename"}}}}
+{"kind":"recording","input":["/Volumes/Share/Made Up_replay_2026.04.07-10.11.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:00","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"AMD Adrenalin","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["/Volumes/Share/Replay_2026.04.07-10.11_01.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:00","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"AMD Adrenalin","source":{"evidence":"file name","game":""}}}}
+{"kind":"recording","input":["/Volumes/Share/Radeon ReLive/unknown/2026.04.07-10.11.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:00","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"AMD Adrenalin","source":{"evidence":"file name and folder","game":""}}}}
+{"kind":"recording","input":["/Volumes/Share/Outplayed/Made Up/Made Up_4-7-2026_10-11-12-3/Made Up 04-07-2026_10-11-12-345.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Outplayed","source":{"evidence":"file name and folder","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["/Volumes/Share/Outplayed/2026/Highlights/Minecraft/Minecraft_4-7-2026_10-11-12-3/a.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Outplayed","source":{"evidence":"folder","game":"Minecraft","game_evidence":"folder","detected":true}}}}
+{"kind":"recording","input":["/Volumes/Share/Medal/Clips/Made Up/Best plays/a.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"folder","game":"Made Up","game_evidence":"folder"}}}}
+{"kind":"recording","input":["/Volumes/Share/Medal/Clips/New folder (2)/a.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"folder","game":""}}}}
+{"kind":"recording","input":["/Volumes/Share/NVIDIA/2026-04/a.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"folder","game":""}}}}
+{"kind":"recording","input":["/Volumes/Share/MedalTVRust20260407101112-trim-2.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Rust","game_evidence":"filename","detected":true,"guessed":true,"marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/MedalTVRust2026-04-07_10-11-12_edited.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Rust","game_evidence":"filename","detected":true,"guessed":true,"marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/Google Chrome 2026.04.07 - 10.11.12.02.DVR.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"","marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/Insights Capture/Made Up 04-07-2026_10-11-12-345.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Insights Capture","source":{"evidence":"file name and folder","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["/Volumes/Share/Discord Clips/Made-Up_2_01234567-89ab-4cde-8f01-23456789abcd.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Discord Clips","source":{"evidence":"file name and folder","game":"Made-Up 2","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["/Volumes/Share/Made-Up__2026-04-07__10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"SteelSeries Moments","source":{"evidence":"file name","game":"Made-Up","game_evidence":"filename"}}}}
+{"kind":"recording","input":["/Volumes/Share/CREATE/Video Clips/Made Up/Made Up_20260407101112.webm",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"WEBM","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"PlayStation 5","source":{"evidence":"folder","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["/Volumes/Share/bandicam 2026-04-07 10-11-12-345.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Bandicam","source":{"evidence":"file name","game":""}}}}
+{"kind":"recording","input":["/Volumes/Share/holiday.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":""}}}
+{"kind":"recording","input":["/Volumes/Share/Forza Horizon 5 2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":""}}}
+{"kind":"recording","input":["/Volumes/Share/my edit.mov",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MOV","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":""}}}
+{"kind":"recording","input":["/Users/medal/clips/holiday.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":""}}}
+{"kind":"recording","input":["/Volumes/Share/Captures/holiday.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":""}}}
+{"kind":"recording","input":["/Volumes/Share/some_account_1234567890123456789.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"","source":{"evidence":"file name","game":"some account","game_evidence":"filename"}}}}
+{"kind":"recording","input":["/Volumes/Share/some_account_01234567-89ab-4cde-8f01-23456789abcd.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"","source":{"evidence":"file name","game":"some account","game_evidence":"filename"}}}}
+{"kind":"recording","input":["Made Up 04-17-2026_10-11-12-345.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-17T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename"}}}}
+{"kind":"recording","input":["notes_2026.04.07-10.11.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:00","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"AMD Adrenalin","source":{"evidence":"file name","game":"notes","game_evidence":"filename"}}}}
+{"kind":"recording","input":["Radeon ReLive/Made Up/Made Up_2026.04.07-10.11.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:00","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"AMD Adrenalin","source":{"evidence":"file name and folder","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["Medal/Clips/Minecraft/a.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"folder","game":"Minecraft","game_evidence":"folder","detected":true}}}}
+{"kind":"recording","input":["Medal/Clips/Family Stuff/a.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"folder","game":"Family Stuff","game_evidence":"folder"}}}}
+{"kind":"recording","input":["Medal/Clips/Made Up/MedalTVMadeUp20260407101112.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name and folder","game":"Made Up","game_evidence":"filename","detected":true,"marks":"end"}}}}
+{"kind":"recording","input":["/clips/Made Up 3_4_2026 1_11_12 PM.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Xbox Game Bar","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename"}}}}
+{"kind":"recording","input":["/clips/Made Up 3_4_2026 1_11_12 PM.mp4",{"format":{"tags":{"creation_time":"2026-04-03T12:00:00Z"}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-03T13:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"2026-04-03T12:00:00Z","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Xbox Game Bar","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename"}}}}
+{"kind":"recording","input":["/clips/Made Up 3_4_2026 1_11_12 PM.mp4",{"format":{"tags":{"creation_time":"2026-03-04T12:00:00Z"}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-03-04T13:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"2026-03-04T12:00:00Z","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Xbox Game Bar","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename"}}}}
+{"kind":"recording","input":["Made Up 2026.04.07 - 10.11.12.02.DVR.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename","detected":true,"marks":"end"}}}}
+{"kind":"recording","input":["Made Up 2026.04.07 - 10.11.12.02.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename","detected":true,"marks":"start"}}}}
+{"kind":"recording","input":["Made Up 2026.04.07 - 10.11.12.02.Doppelkill.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename","detected":true,"marks":"end","event":"Doppelkill"}}}}
+{"kind":"recording","input":["2026-04-07 10-11-12.mkv",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MKV","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"OBS Studio","source":{"evidence":"file name","game":"","marks":"start"}}}}
+{"kind":"recording","input":["Replay 2026-04-07 10-11-12.mkv",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MKV","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"OBS Studio","source":{"evidence":"file name","game":"","marks":"end"}}}}
+{"kind":"recording","input":["Made Up 2026.04.07 - 10.11.12.02.Doppelkill.DVR.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename","detected":true,"marks":"end","event":"Doppelkill"}}}}
+{"kind":"recording","input":["MedalTVRust20260407101112.mp4",{"format":{"tags":{}},"streams":[{"codec_type":"audio","tags":{"name":"All Audio","handler_name":"SoundHandler"}},{"codec_type":"audio","tags":{"name":"Game","handler_name":"SoundHandler"}},{"codec_type":"audio","tags":{"name":"Mic","handler_name":"SoundHandler"}},{"codec_type":"audio","tags":{"name":"Discord","handler_name":"SoundHandler"}}]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":["Mix","Game","Mic","Chat"],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[{"name":"Mix"},{"name":"Game"},{"name":"Mic"},{"name":"Chat"}],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Rust","game_evidence":"filename","detected":true,"guessed":true,"marks":"end"}}}}
+{"kind":"role","input":["SoundHandler"],"output":""}
+{"kind":"role","input":["All Audio"],"output":"Mix"}
+{"kind":"recording","input":["Custom 2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[{"codec_type":"audio","tags":{"name":"Track1","handler_name":"OBS Audio Handler"}},{"codec_type":"audio","tags":{"name":"simple_aac_recording0","handler_name":"OBS Audio Handler"}},{"codec_type":"audio","tags":{"name":"Desktop Audio","handler_name":"OBS Audio Handler"}},{"codec_type":"audio","tags":{"name":"Mic/Aux","handler_name":"OBS Audio Handler"}}]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":["Track 1","Track 2","Desktop","Mic"],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[{"name":"Track 1"},{"name":"Track 2"},{"name":"Desktop"},{"name":"Mic"}],"capture":{},"markers":[],"recorder":"OBS Studio","source":{"evidence":"file tags","game":"Custom","game_evidence":"filename"}}}}
+{"kind":"role","input":["OBS Audio Handler"],"output":""}
+{"kind":"role","input":["Track1"],"output":""}
+{"kind":"role","input":["simple_aac_recording0"],"output":""}
+{"kind":"role","input":["Desktop Audio"],"output":"Desktop"}
+{"kind":"recording","input":["Outplayed/Made Up/Made Up 04-07-2026_10-11-12-345.mp4",{"format":{"tags":{}},"streams":[{"codec_type":"audio","tags":{}},{"codec_type":"audio","tags":{}},{"codec_type":"audio","tags":{}}]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":["Track 1","Track 2","Track 3"],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[{"name":"Track 1"},{"name":"Track 2"},{"name":"Track 3"}],"capture":{},"markers":[],"recorder":"Outplayed","source":{"evidence":"file name and folder","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["Made Up 2026.04.07 - 10.11.12.02.DVR.mp4",{"format":{"tags":{}},"streams":[{"codec_type":"audio","tags":{}},{"codec_type":"audio","tags":{}}]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":["Track 1","Track 2"],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[{"name":"Track 1"},{"name":"Track 2"}],"capture":{},"markers":[],"recorder":"NVIDIA App / ShadowPlay","source":{"evidence":"file name","game":"Made Up","game_evidence":"filename","detected":true,"marks":"end"}}}}
+{"kind":"recording","input":["Insights Capture/a.mp4",{"format":{"tags":{}},"streams":[{"codec_type":"audio","tags":{}},{"codec_type":"audio","tags":{}},{"codec_type":"audio","tags":{}}]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":["Track 1","Track 2","Track 3"],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[{"name":"Track 1"},{"name":"Track 2"},{"name":"Track 3"}],"capture":{},"markers":[],"recorder":"Insights Capture","source":{"evidence":"folder","game":""}}}}
+{"kind":"recording","input":["MedalTVRust20260407101112.mp4",{"format":{"tags":{"STEELSERIES_META0000":"{\"last_game_name\": \"Made Up\", \"audio_tracks_props\": [{\"name\": \"Desktop\"}, {\"name\": \"Mic\"}]}"}},"streams":[{"codec_type":"audio","tags":{"name":"Game"}},{"codec_type":"audio","tags":{}}]}],"output":{"game":"Made Up","map":"","recorded_at":"","date_source":"","tracks":["Track 1","Mic"],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[{"name":"Track 1","volume":null},{"name":"Mic","volume":null}],"capture":{"last_game_name":"Made Up"},"markers":[],"recorder":"SteelSeries Moments"}}}
+{"kind":"recording","input":["Discord Clips/Made_Up_01234567-89ab-4cde-8f01-23456789abcd.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Discord Clips","source":{"evidence":"file name and folder","game":"Made Up","game_evidence":"filename","detected":true}}}}
+{"kind":"recording","input":["Medal/Clips/Minecraft/x.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"folder","game":"Minecraft","game_evidence":"folder","detected":true}}}}
+{"kind":"recording","input":["Medal/Clips/Made Up/x.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"folder","game":"Made Up","game_evidence":"folder"}}}}
+{"kind":"recording","input":["Captures/Bank Statement 2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Xbox Game Bar","source":{"evidence":"file name and folder","game":"Bank Statement","game_evidence":"filename"}}}}
+{"kind":"recording","input":["Captures/Replay 2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"OBS Studio","source":{"evidence":"file name","game":"","marks":"end"}}}}
+{"kind":"recording","input":["MedalTVDeadbyDaylight20260407101112.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Deadby Daylight","game_evidence":"filename","detected":true,"guessed":true,"marks":"end"}}}}
+{"kind":"recording","input":["Minecraft__2026-04-07__10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"SteelSeries Moments","source":{"evidence":"file name","game":"Minecraft","game_evidence":"filename"}}}}
+{"kind":"recording","input":["Forza Horizon 5 2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":""}}}
+{"kind":"recording","input":["2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"OBS Studio","source":{"evidence":"file name","game":"","marks":"start"}}}}
+{"kind":"recording","input":["Captures/Minecraft 2026-04-07 10-11-12.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Xbox Game Bar","source":{"evidence":"file name and folder","game":"Minecraft","game_evidence":"filename"}}}}
+{"kind":"recording","input":["MedalTVRust20260407101112.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Rust","game_evidence":"filename","detected":true,"guessed":true,"marks":"end"}}}}
+{"kind":"recording","input":["bandicam 2026-04-07 10-11-12-345.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Bandicam","source":{"evidence":"file name","game":""}}}}
+{"kind":"redact","input":["ffprobe failed for '/Volumes/My Clips/Clips/one two.mp4'",null,[]],"output":"ffprobe failed for '\u2026/one two.mp4'"}
+{"kind":"redact","input":["ffprobe failed for '/Volumes/My Clips/Clips/one two.mp4'",null,["we won the last round","n\u00e9"]],"output":"ffprobe failed for '\u2026/one two.mp4'"}
+{"kind":"redact","input":["ffprobe failed for '/Volumes/My Clips/Clips/one two.mp4'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"ffprobe failed for 'one two.mp4'"}
+{"kind":"redact","input":["ffprobe failed for '/Volumes/My Clips/Clips/one two.mp4'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"ffprobe failed for 'one two.mp4'"}
+{"kind":"redact","input":["audio track 2 is broken",null,[]],"output":"audio track 2 is broken"}
+{"kind":"redact","input":["audio track 2 is broken",null,["we won the last round","n\u00e9"]],"output":"audio track 2 is broken"}
+{"kind":"redact","input":["audio track 2 is broken",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"audio track 2 is broken"}
+{"kind":"redact","input":["audio track 2 is broken",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"audio track 2 is broken"}
+{"kind":"redact","input":["",null,[]],"output":""}
+{"kind":"redact","input":["",null,["we won the last round","n\u00e9"]],"output":""}
+{"kind":"redact","input":["",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":""}
+{"kind":"redact","input":["",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":""}
+{"kind":"redact","input":["[metal::malloc] Attempting to allocate 9000 bytes",null,[]],"output":"[metal::malloc] Attempting to allocate 9000 bytes"}
+{"kind":"redact","input":["[metal::malloc] Attempting to allocate 9000 bytes",null,["we won the last round","n\u00e9"]],"output":"[metal::malloc] Attempting to allocate 9000 bytes"}
+{"kind":"redact","input":["[metal::malloc] Attempting to allocate 9000 bytes",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"[metal::malloc] Attempting to allocate 9000 bytes"}
+{"kind":"redact","input":["[metal::malloc] Attempting to allocate 9000 bytes",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"[metal::malloc] Attempting to allocate 9000 bytes"}
+{"kind":"redact","input":["Command '['ffmpeg', '-i']' timed out after 30 seconds",null,[]],"output":"Command '['ffmpeg', '-i']' timed out after 30 seconds"}
+{"kind":"redact","input":["Command '['ffmpeg', '-i']' timed out after 30 seconds",null,["we won the last round","n\u00e9"]],"output":"Command '['ffmpeg', '-i']' timed out after 30 seconds"}
+{"kind":"redact","input":["Command '['ffmpeg', '-i']' timed out after 30 seconds",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"Command '['ffmpeg', '-i']' timed out after 30 seconds"}
+{"kind":"redact","input":["Command '['ffmpeg', '-i']' timed out after 30 seconds",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"Command '['ffmpeg', '-i']' timed out after 30 seconds"}
+{"kind":"redact","input":["[Errno 28] No space left on device: '/Volumes/My Clips/Clips/x.jpg'",null,[]],"output":"[Errno 28] No space left on device: '\u2026/x.jpg'"}
+{"kind":"redact","input":["[Errno 28] No space left on device: '/Volumes/My Clips/Clips/x.jpg'",null,["we won the last round","n\u00e9"]],"output":"[Errno 28] No space left on device: '\u2026/x.jpg'"}
+{"kind":"redact","input":["[Errno 28] No space left on device: '/Volumes/My Clips/Clips/x.jpg'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"[Errno 28] No space left on device: '\u2026/x.jpg'"}
+{"kind":"redact","input":["[Errno 28] No space left on device: '/Volumes/My Clips/Clips/x.jpg'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"[Errno 28] No space left on device: '\u2026/x.jpg'"}
+{"kind":"redact","input":["[Errno 1] Operation not permitted: '/Volumes/My Clips/Clips/one two.mp4'",null,[]],"output":"[Errno 1] Operation not permitted: '\u2026/one two.mp4'"}
+{"kind":"redact","input":["[Errno 1] Operation not permitted: '/Volumes/My Clips/Clips/one two.mp4'",null,["we won the last round","n\u00e9"]],"output":"[Errno 1] Operation not permitted: '\u2026/one two.mp4'"}
+{"kind":"redact","input":["[Errno 1] Operation not permitted: '/Volumes/My Clips/Clips/one two.mp4'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"[Errno 1] Operation not permitted: 'one two.mp4'"}
+{"kind":"redact","input":["[Errno 1] Operation not permitted: '/Volumes/My Clips/Clips/one two.mp4'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"[Errno 1] Operation not permitted: 'one two.mp4'"}
+{"kind":"redact","input":["Whisper is not downloaded",null,[]],"output":"Whisper is not downloaded"}
+{"kind":"redact","input":["Whisper is not downloaded",null,["we won the last round","n\u00e9"]],"output":"Whisper is not downloaded"}
+{"kind":"redact","input":["Whisper is not downloaded",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"Whisper is not downloaded"}
+{"kind":"redact","input":["Whisper is not downloaded",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"Whisper is not downloaded"}
+{"kind":"redact","input":["No module named 'mlx'",null,[]],"output":"No module named 'mlx'"}
+{"kind":"redact","input":["No module named 'mlx'",null,["we won the last round","n\u00e9"]],"output":"No module named 'mlx'"}
+{"kind":"redact","input":["No module named 'mlx'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"No module named 'mlx'"}
+{"kind":"redact","input":["No module named 'mlx'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"No module named 'mlx'"}
+{"kind":"redact","input":["the model said 'we won the last round' and stopped",null,[]],"output":"the model said '\u2026' and stopped"}
+{"kind":"redact","input":["the model said 'we won the last round' and stopped",null,["we won the last round","n\u00e9"]],"output":"the model said '\u2026' and stopped"}
+{"kind":"redact","input":["the model said 'we won the last round' and stopped",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"the model said '\u2026' and stopped"}
+{"kind":"redact","input":["the model said 'we won the last round' and stopped",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"the model said '\u2026' and stopped"}
+{"kind":"redact","input":["[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'",null,[]],"output":"[Errno 2] No such file or directory: '\u2026/ffmpeg'"}
+{"kind":"redact","input":["[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'",null,["we won the last round","n\u00e9"]],"output":"[Errno 2] No such file or directory: '\u2026/ffmpeg'"}
+{"kind":"redact","input":["[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},[]],"output":"[Errno 2] No such file or directory: '\u2026/ffmpeg'"}
+{"kind":"redact","input":["[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'",{"filename":"one two.mp4","filepath":"/Volumes/My Clips/Clips/one two.mp4"},["we won the last round","n\u00e9"]],"output":"[Errno 2] No such file or directory: '\u2026/ffmpeg'"}
+{"kind":"diagnose","input":["MediaError","ffprobe failed for '{folder}/Clips/one two.mp4'","","moov atom not found\nInvalid data @ 0x55aa"],"output":"file_unreadable"}
+{"kind":"diagnose","input":["MediaError","ffprobe failed for '{folder}/Clips/one two.mp4'","game","moov atom not found\nInvalid data @ 0x55aa"],"output":"file_unreadable"}
+{"kind":"diagnose","input":["MediaError","ffprobe failed for '{folder}/Clips/one two.mp4'","vision","moov atom not found\nInvalid data @ 0x55aa"],"output":"file_unreadable"}
+{"kind":"diagnose","input":["MediaError","ffprobe failed for '{folder}/Clips/one two.mp4'","audio","moov atom not found\nInvalid data @ 0x55aa"],"output":"audio_unreadable"}
+{"kind":"diagnose","input":["MediaError","ffprobe failed for '{folder}/Clips/one two.mp4'","embedding","moov atom not found\nInvalid data @ 0x55aa"],"output":"file_unreadable"}
+{"kind":"diagnose","input":["MediaError","ffprobe failed for '{folder}/Clips/one two.mp4'","hud","moov atom not found\nInvalid data @ 0x55aa"],"output":"file_unreadable"}
+{"kind":"diagnose","input":["MediaError","audio track 2 is broken","",""],"output":"audio_unreadable"}
+{"kind":"diagnose","input":["MediaError","audio track 2 is broken","game",""],"output":"audio_unreadable"}
+{"kind":"diagnose","input":["MediaError","audio track 2 is broken","vision",""],"output":"audio_unreadable"}
+{"kind":"diagnose","input":["MediaError","audio track 2 is broken","audio",""],"output":"audio_unreadable"}
+{"kind":"diagnose","input":["MediaError","audio track 2 is broken","embedding",""],"output":"audio_unreadable"}
+{"kind":"diagnose","input":["MediaError","audio track 2 is broken","hud",""],"output":"audio_unreadable"}
+{"kind":"diagnose","input":["MemoryError","","",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["MemoryError","","game",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["MemoryError","","vision",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["MemoryError","","audio",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["MemoryError","","embedding",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["MemoryError","","hud",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["RuntimeError","[metal::malloc] Attempting to allocate 9000 bytes","",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["RuntimeError","[metal::malloc] Attempting to allocate 9000 bytes","game",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["RuntimeError","[metal::malloc] Attempting to allocate 9000 bytes","vision",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["RuntimeError","[metal::malloc] Attempting to allocate 9000 bytes","audio",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["RuntimeError","[metal::malloc] Attempting to allocate 9000 bytes","embedding",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["RuntimeError","[metal::malloc] Attempting to allocate 9000 bytes","hud",""],"output":"out_of_memory"}
+{"kind":"diagnose","input":["RuntimeError","Command '['ffmpeg', '-i']' timed out after 30 seconds","",""],"output":"media_timeout"}
+{"kind":"diagnose","input":["RuntimeError","Command '['ffmpeg', '-i']' timed out after 30 seconds","game",""],"output":"media_timeout"}
+{"kind":"diagnose","input":["RuntimeError","Command '['ffmpeg', '-i']' timed out after 30 seconds","vision",""],"output":"media_timeout"}
+{"kind":"diagnose","input":["RuntimeError","Command '['ffmpeg', '-i']' timed out after 30 seconds","audio",""],"output":"media_timeout"}
+{"kind":"diagnose","input":["RuntimeError","Command '['ffmpeg', '-i']' timed out after 30 seconds","embedding",""],"output":"media_timeout"}
+{"kind":"diagnose","input":["RuntimeError","Command '['ffmpeg', '-i']' timed out after 30 seconds","hud",""],"output":"media_timeout"}
+{"kind":"diagnose","input":["OSError","[Errno 28] No space left on device: '{folder}/Clips/x.jpg'","",""],"output":"disk_full"}
+{"kind":"diagnose","input":["OSError","[Errno 28] No space left on device: '{folder}/Clips/x.jpg'","game",""],"output":"disk_full"}
+{"kind":"diagnose","input":["OSError","[Errno 28] No space left on device: '{folder}/Clips/x.jpg'","vision",""],"output":"disk_full"}
+{"kind":"diagnose","input":["OSError","[Errno 28] No space left on device: '{folder}/Clips/x.jpg'","audio",""],"output":"disk_full"}
+{"kind":"diagnose","input":["OSError","[Errno 28] No space left on device: '{folder}/Clips/x.jpg'","embedding",""],"output":"disk_full"}
+{"kind":"diagnose","input":["OSError","[Errno 28] No space left on device: '{folder}/Clips/x.jpg'","hud",""],"output":"disk_full"}
+{"kind":"diagnose","input":["PermissionError","[Errno 1] Operation not permitted: '{folder}/Clips/one two.mp4'","",""],"output":"access_denied"}
+{"kind":"diagnose","input":["PermissionError","[Errno 1] Operation not permitted: '{folder}/Clips/one two.mp4'","game",""],"output":"access_denied"}
+{"kind":"diagnose","input":["PermissionError","[Errno 1] Operation not permitted: '{folder}/Clips/one two.mp4'","vision",""],"output":"access_denied"}
+{"kind":"diagnose","input":["PermissionError","[Errno 1] Operation not permitted: '{folder}/Clips/one two.mp4'","audio",""],"output":"access_denied"}
+{"kind":"diagnose","input":["PermissionError","[Errno 1] Operation not permitted: '{folder}/Clips/one two.mp4'","embedding",""],"output":"access_denied"}
+{"kind":"diagnose","input":["PermissionError","[Errno 1] Operation not permitted: '{folder}/Clips/one two.mp4'","hud",""],"output":"access_denied"}
+{"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded","",""],"output":"models_missing"}
+{"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded","game",""],"output":"models_missing"}
+{"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded","vision",""],"output":"models_missing"}
+{"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded","audio",""],"output":"models_missing"}
+{"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded","embedding",""],"output":"models_missing"}
+{"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded","hud",""],"output":"models_missing"}
+{"kind":"diagnose","input":["ImportError","No module named 'mlx'","",""],"output":"engine_incomplete"}
+{"kind":"diagnose","input":["ImportError","No module named 'mlx'","game",""],"output":"engine_incomplete"}
+{"kind":"diagnose","input":["ImportError","No module named 'mlx'","vision",""],"output":"engine_incomplete"}
+{"kind":"diagnose","input":["ImportError","No module named 'mlx'","audio",""],"output":"engine_incomplete"}
+{"kind":"diagnose","input":["ImportError","No module named 'mlx'","embedding",""],"output":"engine_incomplete"}
+{"kind":"diagnose","input":["ImportError","No module named 'mlx'","hud",""],"output":"engine_incomplete"}
+{"kind":"diagnose","input":["ValueError","the model said 'we won the last round' and stopped","",""],"output":"clip_failed"}
+{"kind":"diagnose","input":["ValueError","the model said 'we won the last round' and stopped","game",""],"output":"vision_failed"}
+{"kind":"diagnose","input":["ValueError","the model said 'we won the last round' and stopped","vision",""],"output":"vision_failed"}
+{"kind":"diagnose","input":["ValueError","the model said 'we won the last round' and stopped","audio",""],"output":"speech_failed"}
+{"kind":"diagnose","input":["ValueError","the model said 'we won the last round' and stopped","embedding",""],"output":"search_failed"}
+{"kind":"diagnose","input":["ValueError","the model said 'we won the last round' and stopped","hud",""],"output":"clip_failed"}
+{"kind":"diagnose","input":["OSError","[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'","",""],"output":"ffmpeg_missing"}
+{"kind":"diagnose","input":["OSError","[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'","game",""],"output":"ffmpeg_missing"}
+{"kind":"diagnose","input":["OSError","[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'","vision",""],"output":"ffmpeg_missing"}
+{"kind":"diagnose","input":["OSError","[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'","audio",""],"output":"ffmpeg_missing"}
+{"kind":"diagnose","input":["OSError","[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'","embedding",""],"output":"ffmpeg_missing"}
+{"kind":"diagnose","input":["OSError","[Errno 2] No such file or directory: '/usr/local/bin/ffmpeg'","hud",""],"output":"ffmpeg_missing"}
+{"kind":"help","input":["discovered","","",""],"output":null}
+{"kind":"help","input":["discovered","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["discovered","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["discovered","MemoryError","",""],"output":null}
+{"kind":"help","input":["waiting_for_stable_file","","",""],"output":null}
+{"kind":"help","input":["waiting_for_stable_file","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["waiting_for_stable_file","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["waiting_for_stable_file","MemoryError","",""],"output":null}
+{"kind":"help","input":["queued","","",""],"output":null}
+{"kind":"help","input":["queued","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["queued","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["queued","MemoryError","",""],"output":null}
+{"kind":"help","input":["probing","","",""],"output":null}
+{"kind":"help","input":["probing","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["probing","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["probing","MemoryError","",""],"output":null}
+{"kind":"help","input":["extracting_frames","","",""],"output":null}
+{"kind":"help","input":["extracting_frames","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["extracting_frames","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["extracting_frames","MemoryError","",""],"output":null}
+{"kind":"help","input":["analyzing_vision","","",""],"output":null}
+{"kind":"help","input":["analyzing_vision","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["analyzing_vision","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["analyzing_vision","MemoryError","",""],"output":null}
+{"kind":"help","input":["extracting_audio","","",""],"output":null}
+{"kind":"help","input":["extracting_audio","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["extracting_audio","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["extracting_audio","MemoryError","",""],"output":null}
+{"kind":"help","input":["transcribing","","",""],"output":null}
+{"kind":"help","input":["transcribing","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["transcribing","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["transcribing","MemoryError","",""],"output":null}
+{"kind":"help","input":["synthesizing","","",""],"output":null}
+{"kind":"help","input":["synthesizing","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["synthesizing","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["synthesizing","MemoryError","",""],"output":null}
+{"kind":"help","input":["embedding","","",""],"output":null}
+{"kind":"help","input":["embedding","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["embedding","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["embedding","MemoryError","",""],"output":null}
+{"kind":"help","input":["complete","","",""],"output":null}
+{"kind":"help","input":["complete","interrupted","","disk_full"],"output":null}
+{"kind":"help","input":["complete","MediaError","no","disk_full"],"output":null}
+{"kind":"help","input":["complete","MemoryError","",""],"output":null}
+{"kind":"help","input":["cancelled","","",""],"output":{"text":"This clip was stopped before it finished. Retry it to continue from the last saved step.","action":"retryClip"}}
+{"kind":"help","input":["cancelled","interrupted","","disk_full"],"output":{"text":"This clip was stopped before it finished. Retry it to continue from the last saved step.","action":"retryClip"}}
+{"kind":"help","input":["cancelled","MediaError","no","disk_full"],"output":{"text":"This clip was stopped before it finished. Retry it to continue from the last saved step.","action":"retryClip"}}
+{"kind":"help","input":["cancelled","MemoryError","",""],"output":{"text":"This clip was stopped before it finished. Retry it to continue from the last saved step.","action":"retryClip"}}
+{"kind":"help","input":["failed_retryable","","",""],"output":{"text":"Retry this clip. The parts already done are kept.","action":"retryClip"}}
+{"kind":"help","input":["failed_retryable","interrupted","","disk_full"],"output":{"text":"Retry this clip. It continues from the last saved step.","action":"retryClip"}}
+{"kind":"help","input":["failed_retryable","MediaError","no","disk_full"],"output":{"text":"Free up some disk space, then retry this clip.","action":"retryClip"}}
+{"kind":"help","input":["failed_retryable","MemoryError","",""],"output":{"text":"Close other large apps or unload the models, then retry this clip.","action":"unloadModels"}}
+{"kind":"help","input":["failed_terminal","","",""],"output":{"text":"Retry this clip. The parts already done are kept.","action":"retryClip"}}
+{"kind":"help","input":["failed_terminal","interrupted","","disk_full"],"output":{"text":"Retry this clip. It continues from the last saved step.","action":"retryClip"}}
+{"kind":"help","input":["failed_terminal","MediaError","no","disk_full"],"output":{"text":"Free up some disk space, then retry this clip.","action":"retryClip"}}
+{"kind":"help","input":["failed_terminal","MemoryError","",""],"output":{"text":"Close other large apps or unload the models, then retry this clip.","action":"unloadModels"}}
+{"kind":"help","input":["unavailable","","",""],"output":{"text":"Connect the drive that holds this clip, then scan again.","action":"rescan"}}
+{"kind":"help","input":["unavailable","interrupted","","disk_full"],"output":{"text":"Connect the drive that holds this clip, then scan again.","action":"rescan"}}
+{"kind":"help","input":["unavailable","MediaError","no","disk_full"],"output":{"text":"Connect the drive that holds this clip, then scan again.","action":"rescan"}}
+{"kind":"help","input":["unavailable","MemoryError","",""],"output":{"text":"Connect the drive that holds this clip, then scan again.","action":"rescan"}}
+{"kind":"length","input":[0],"output":"under 1 s"}
+{"kind":"length","input":[0.99],"output":"under 1 s"}
+{"kind":"length","input":[1],"output":"1 s"}
+{"kind":"length","input":[2.5],"output":"2 s"}
+{"kind":"length","input":[3.5],"output":"4 s"}
+{"kind":"length","input":[59.4],"output":"59 s"}
+{"kind":"length","input":[59.5],"output":"1 min"}
+{"kind":"length","input":[60],"output":"1 min"}
+{"kind":"length","input":[90],"output":"1.5 min"}
+{"kind":"length","input":[119.96],"output":"2 min"}
+{"kind":"length","input":[3600],"output":"60 min"}
+{"kind":"length","input":[5000.0],"output":"83.3 min"}
+{"kind":"count","input":[0,"clip"],"output":"0 clips"}
+{"kind":"count","input":[0,"victory"],"output":"0 victories"}
+{"kind":"count","input":[0,"clutch"],"output":"0 clutches"}
+{"kind":"count","input":[1,"clip"],"output":"1 clip"}
+{"kind":"count","input":[1,"victory"],"output":"1 victory"}
+{"kind":"count","input":[1,"clutch"],"output":"1 clutch"}
+{"kind":"count","input":[2,"clip"],"output":"2 clips"}
+{"kind":"count","input":[2,"victory"],"output":"2 victories"}
+{"kind":"count","input":[2,"clutch"],"output":"2 clutches"}
+{"kind":"count","input":[1200,"clip"],"output":"1,200 clips"}
+{"kind":"count","input":[1200,"victory"],"output":"1,200 victories"}
+{"kind":"count","input":[1200,"clutch"],"output":"1,200 clutches"}
+{"kind":"count","input":[1234567,"clip"],"output":"1,234,567 clips"}
+{"kind":"count","input":[1234567,"victory"],"output":"1,234,567 victories"}
+{"kind":"count","input":[1234567,"clutch"],"output":"1,234,567 clutches"}
