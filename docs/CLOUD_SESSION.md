@@ -8,7 +8,7 @@ computer, can continue without the earlier chat.
 
 | Branch | Holds | State |
 | --- | --- | --- |
-| `main` | The redesigned Mac app and the Python engine | Released state. 522 Python tests passed. Vision model is still Qwen2.5-VL 7B |
+| `main` | The redesigned Mac app and the Python engine | Current app. 522 Python tests passed. Vision model is still Qwen2.5-VL 7B |
 | `work/qwen35` | The switch to Qwen3.5-9B on the Mac | Code, tests and docs written. 536 Python tests pass. **Not checked enough to merge** (job 1) |
 | `windows-rust` | The Windows app and engine in Rust, in `windows/` | Unfinished (job 2). The owner wants it to stay a separate branch |
 | `windows-prototype` | The old Tk prototype | Leave alone |
