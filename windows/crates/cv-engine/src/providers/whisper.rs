@@ -81,7 +81,14 @@ fn read(text: &str, language: &str) -> Result<Transcript> {
         let said = part["text"].as_str().unwrap_or_default();
         let at = |key: &str| part["offsets"][key].as_f64().unwrap_or_default() / 1000.0;
         all += said;
-        segments.push(json!({"start": at("from"), "end": at("to"), "text": said}));
+        let mut segment = json!({"start": at("from"), "end": at("to"), "text": said});
+        // `native/whisper.patch` adds these. They tell words from what the model makes of silence.
+        for doubt in ["no_speech_prob", "avg_logprob"] {
+            if let Some(value) = part.get(doubt) {
+                segment[doubt] = value.clone();
+            }
+        }
+        segments.push(segment);
     }
     Ok(Transcript { text: pytext::strip(&all).into(), language: language.into(), segments })
 }
@@ -94,10 +101,12 @@ mod tests {
     fn segments_have_seconds() {
         let answer = r#"{"transcription": [
             {"offsets": {"from": 0, "to": 1520}, "text": " Push left"},
-            {"offsets": {"from": 1520, "to": 3000}, "text": " now."}]}"#;
+            {"offsets": {"from": 1520, "to": 3000}, "text": " now.",
+             "no_speech_prob": 0.7, "avg_logprob": -0.25}]}"#;
         let found = read(answer, "en").unwrap();
         assert_eq!(found.text, "Push left now.");
         assert_eq!(found.segments[0], json!({"start": 0.0, "end": 1.52, "text": " Push left"}));
+        assert_eq!((&found.segments[1]["no_speech_prob"], &found.segments[1]["avg_logprob"]), (&json!(0.7), &json!(-0.25)));
         assert_eq!(read(r#"{"transcription": []}"#, "en").unwrap(), Transcript::default());
     }
 

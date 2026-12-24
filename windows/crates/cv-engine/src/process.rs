@@ -27,6 +27,11 @@ fn named(command: &Command) -> String {
 
 /// What the program wrote to standard output. A failure keeps its standard error in `detail`.
 pub fn run(command: &mut Command, limit: Duration) -> Result<Vec<u8>> {
+    run_both(command, limit).map(|(output, _)| output)
+}
+
+/// What the program wrote to standard output, and to standard error.
+pub fn run_both(command: &mut Command, limit: Duration) -> Result<(Vec<u8>, String)> {
     let started = Instant::now();
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|error| EngineError::file(&error, Path::new(command.get_program())))?;
@@ -52,11 +57,11 @@ pub fn run(command: &mut Command, limit: Duration) -> Result<Vec<u8>> {
     let status = child.wait()?;
     let bytes = |thread: JoinHandle<Vec<u8>>| thread.join().unwrap_or_default();
     let (output, errors) = (bytes(output), bytes(errors));
+    let detail = pytext::strip(&String::from_utf8_lossy(&errors)).to_string();
     if status.success() {
-        return Ok(output);
+        return Ok((output, detail));
     }
     let ending =
         status.code().map_or("was stopped by a signal".into(), |code| format!("returned non-zero exit status {code}"));
-    let detail = pytext::strip(&String::from_utf8_lossy(&errors)).to_string();
     Err(EngineError::new("CalledProcessError", format!("Command '{}' {ending}.", named(command))).with_detail(detail))
 }

@@ -141,6 +141,8 @@ pub struct Clip {
     pub duration: f64,
     pub tags: Vec<String>,
     pub transcript: String,
+    /// Why the clip has the transcript it has. Empty from an engine that does not say.
+    pub transcript_status: String,
     pub speech: Vec<Speech>,
     pub moments: Vec<Moment>,
     pub notable: Vec<String>,
@@ -164,6 +166,17 @@ pub struct Clip {
 pub struct Card { pub title: String, pub subtitle: String, pub moments: String, pub duration: String, pub recorded: Option<DateTime>, pub kills: usize }
 
 impl Clip {
+    /// What to show in place of an empty transcript.
+    pub fn missing_transcript(&self) -> (&'static str, &'static str) {
+        match self.transcript_status.as_str() {
+            "pending" => ("Not transcribed yet", "Scan the library to transcribe this clip."),
+            "failed" => ("Transcription failed", "Retry this clip from the Activity page."),
+            "partial" => ("Some sound could not be read", "No speech was found in the rest. The Logs page says which track."),
+            "no_audio" => ("No sound", "This clip was recorded without audio."),
+            _ => ("No speech detected", "No timed speech was found in the indexed audio."),
+        }
+    }
+
     pub fn read(v: &Value) -> Option<Self> {
         let id = v["id"].as_i64()?;
         let filename = or(v, "filename", "Untitled clip");
@@ -189,6 +202,7 @@ impl Clip {
             duration: v["duration"].as_f64().unwrap_or(0.0),
             tags: trimmed(text(v, "tags"), ','),
             transcript: owned(v, "transcript"),
+            transcript_status: owned(v, "transcript_status"),
             speech: rows(v, "transcript_segments", Speech::read),
             // Lists carry raw events. Only the detail response renames them.
             moments: rows(v, if v["moments"].is_array() { "moments" } else { "events" }, Moment::read),

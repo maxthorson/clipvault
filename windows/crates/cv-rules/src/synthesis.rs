@@ -50,7 +50,7 @@ pub fn game_from_filename(filename: &str) -> String {
 }
 
 /// `Path(filename).stem`
-fn stem(filename: &str) -> &str {
+pub(crate) fn stem(filename: &str) -> &str {
     let mut parts = filename.split('/').filter(|part| !matches!(*part, "" | "."));
     let name = parts.next_back().unwrap_or("");
     match name.rsplit_once('.') {

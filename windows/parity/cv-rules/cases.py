@@ -22,7 +22,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from clipvault import (details, games, hud, organize, places, player_events, screen, synthesis, taxonomy, titles)
+from clipvault import (details, game_names, games, hud, organize, places, player_events, screen, synthesis, taxonomy, titles)
 from clipvault.domain import ClipEvidence
 
 TESTS = Path(__file__).resolve().parents[3] / "tests"
@@ -47,14 +47,30 @@ class Reader:
 
 
 def identify(row):
-    reader, vote = Reader(row["answers"]), games.visual_vote
+    """The frames are numbers. Larger versions of them are the same numbers with a letter."""
+    reader, asked = Reader(row["answers"]), []
+    pages = row.get("pages")
+
+    def stills(chosen):
+        asked.append(["stills", *chosen])
+        return [f"s{path}" for path in chosen] if pages is not None else []
+
+    inner = {name: getattr(games, name) for name in ("visual_vote", "_read_pages", "_closer")}
     games.visual_vote = lambda frames: row["layout"]
+    games._read_pages = lambda paths: pages[:len(paths)] if paths and pages else []
+    games._closer = lambda paths: [f"c{path}" for path in paths]
     try:
         found = games.identify(row["filename"], row["recording"], list(range(row["frames"])), reader,
-                               previous=row["previous"])
+                               previous=row["previous"], folders=row.get("folders", ""), stills=stills)
     finally:
-        games.visual_vote = vote
-    return [found, reader.asked]
+        for name, function in inner.items():
+            setattr(games, name, function)
+    return [found, reader.asked, asked]
+
+
+def agree(votes):
+    title, count, others, one = game_names.agree(votes)
+    return [title, count, others, bool(one)]
 
 
 def finish(row, facts):
@@ -113,7 +129,18 @@ ASK = {
     "game": lambda name: [games.key(name), games.canonical(name), games.family(name), games.instruction(name),
                           places.game_key(name)],
     "same": lambda row: games.same(*row),
-    "settled": games.settled,
+    "settled": lambda row: bool(games.settled(*row)),
+    "answer": games.answer,
+    "known titles": lambda row: list(games.known_titles()),
+    "from segments": lambda row: games.from_segments(row[0], [ClipEvidence(game=game) for game in row[1]]),
+    "agree": agree,
+    "name": lambda name: [game_names.words(name), list(game_names.series(name)), bool(game_names.distinct(name)),
+                          game_names.without_edition(name), game_names.single(name, games.known_titles())],
+    "alike": lambda row: game_names.alike(*row),
+    "on screen": lambda pages: [game_names.on_screen(pages, games.known_titles()),
+                                [bool(game_names.desktop(page)) for page in pages]],
+    "supports": lambda row: game_names.supports(*row),
+    "mentioned": lambda row: game_names.mentioned(*row, games.known_titles()),
     "written": lambda row: [*games.written(*row), games.label_key(*row)],
     "place": places.key,
     "maps": lambda row: places.MAPS,
@@ -207,7 +234,17 @@ TRACED = [
     (games, "canonical", "game", lambda name: name or ""),
     (games, "family", "game", lambda name: name),
     (games, "same", "same", lambda label, layout: [label, layout]),
-    (games, "settled", "settled", lambda payload: payload),
+    (games, "settled", "settled", lambda payload, version="game-id-v2": [payload, version]),
+    (games, "answer", "answer", lambda text: text),
+    (games, "from_segments", "from segments", lambda found, parts: [found, [part.game for part in parts]]),
+    (game_names, "agree", "agree", list),
+    (game_names, "series", "name", lambda name: name),
+    (game_names, "without_edition", "name", lambda text: text),
+    (game_names, "distinct", "name", lambda title: title),
+    (game_names, "alike", "alike", lambda a, b: [a, b]),
+    (game_names, "on_screen", "on screen", lambda pages, known: pages),
+    (game_names, "supports", "supports", lambda screen, title: [list(screen), title]),
+    (game_names, "mentioned", "mentioned", lambda title, text, known: [title, text]),
     (games, "label_key", "written", lambda filename, recording: [filename, recording]),
     (places, "key", "place", lambda value: value),
     (places, "titled", "titled", lambda game, place, segments: [game, place, plain(segments)]),
@@ -255,9 +292,16 @@ def traced():
         inside.append((module, name, inner, others))
 
     inner_identify, inner_classify = games.identify, taxonomy.TaxonomyEngine.classify
+    inner_pages = games._read_pages
 
-    def watch_identify(filename, recording, frames, vision, check_cancel=lambda: None, previous=None):
-        answers = []
+    def watch_identify(filename, recording, frames, vision, check_cancel=lambda: None, previous=None, *,
+                       folders="", stills=None):
+        answers, pages = [], []
+
+        def watch_pages(paths):
+            found = inner_pages(paths)
+            pages.append(found)
+            return found
 
         class Listener:
             def analyze(self, *asked):
@@ -265,9 +309,15 @@ def traced():
                 answers.append(answer.game)
                 return answer
 
-        result = inner_identify(filename, recording, frames, Listener(), check_cancel, previous)
+        reading, games._read_pages = games._read_pages, watch_pages
+        try:
+            result = inner_identify(filename, recording, frames, Listener(), check_cancel, previous,
+                                    folders=folders, stills=stills)
+        finally:
+            games._read_pages = reading
         note("identify", {"filename": filename, "recording": recording, "frames": len(frames),
-                          "layout": result["layout"], "answers": answers, "previous": previous})
+                          "layout": result["layout"], "answers": answers, "previous": previous,
+                          "folders": folders, "pages": pages[0] if pages else None})
         return result
 
     def watch_tags(engine, seen, game):
@@ -299,6 +349,27 @@ def traced():
 
 # Clips made up from the tests' samples
 
+# What a vision model answers for a game, and what stands on screens.
+ANSWERS = """Unknown|unknown game|N/A|n/a (menu)|Not sure|Possibly Valorant|No game visible|None|null|Video Game|Main Menu
+First-Person Shooter|Google Chrome|Steam|Discord|Valorant|VALORANT|Valorant (PC)|"Valorant"|Valorant™|Valorant or CS2
+Counter-Strike 2|CS2|CS:GO|Counter-Strike: Global Offensive|Counter-Strike|Counter Strike: Source 2|Overwatch|Overwatch 2
+Marvel Rivals|Fortnite|Fortnite: Battle Royale|Fortnite Chapter 5|Forza Horizon 5|Forza Horizon 4|Forza Horizon|FH5
+Call of Duty: Warzone|Call of Duty: Modern Warfare III|Call of Duty|The Witcher 3: Wild Hunt|Witcher 3|Witcher III
+The Legend of Zelda|Zelda, Breath of the Wild|Example Arena|Example Arena 2|Example Arena II|Example Arena - Reborn
+Example Arena Deluxe Edition|Example Arena, Early Access|Example Arena/Other Game|Minecraft Java Edition|Minecraft: Demo
+Rainbow Six Siege|Tom Clancy's Rainbow Six Siege|R6|GTA 5|Grand Theft Auto V|GTA Online|PUBG: Battlegrounds|Pokémon Red
+Pokemon Blue|No Man’s Sky|Baldur's Gate 3|Command & Conquer|Peak|Control|Rust|日本語のゲーム|Ünï Game|Halo Infinite|Halo 3
+Battlefield 2042|Battlefield V|Dead by Daylight|League of Legends|Dota 2|Rocket League|Among Us|Elden Ring|Lethal Company
+Truth or Dare|Papers, Please|Need for Speed Heat|F1 23|F1 24|EA Sports FC 25|FIFA 23|Hades II|Hades|Roblox""".replace(
+    "\n", "|").split("|")
+SHOWN = """spike planted|SPIKE PLANTED|Counter-Terrorists Win|The bomb has been planted|Victory Royale|#1 VICTORY ROYALE
+PLAY OF THE GAME|Epic Save!|has made the advancement|Los Santos Customs|Welcome to Summoner's Rift|Google Chrome
+Recycle Bin|www.example.com|https://example.com|Subscribe|VALORANT|Example Arena|EXAMPLE ARENA 2|Marvel Rivals
+Overwatch 2|Minecraft|Rust|PEAK|Control|12|3/5|Hello there|ROUND 3|Emergency Meeting|Profit quota|Guardian down
+V-Bucks|FORZA HORIZON 5|Forza Horizon|Rainbow Six Siege|The Witcher 3""".replace("\n", "|").split("|")
+PLACES = """clip|2026-01-04 10-20-30|Valorant|valorant ace|Example Arena|Example Arena 2 clip|cs2 clutch|R6 with friends
+Videos|Captures|Minecraft survival|rust raid|my best peak moments|Overwatch vs Valorant|Forza Horizon 5|gta online
+The Witcher III|untitled|Marvel_Rivals_win""".replace("\n", "|").split("|")
 GAMES = ("Valorant", "Fortnite", "Overwatch", "Overwatch 2", "Marvel Rivals", "Minecraft", "Marathon", "Among Us",
          "Forza Horizon 6", "Gamble With Your Friends", "Rocket League", "Roblox", "Counter-Strike 2", "Unknown",
          "Example Arena", "PEAK", "Vein", "Rainbow Six Siege")
@@ -497,6 +568,55 @@ class Maker:
         return [game, name, rng.choice(("", "2026-01-04T10:20:30", "2026-01-04")), self.events(), self.facts()]
 
 
+def made_names(seed, count):
+    """Answers of a vision model that agree in some clips and not in others."""
+    rng = random.Random(seed)
+    for text in dict.fromkeys(ANSWERS + SHOWN + PLACES):
+        yield "made games", "name", text
+        yield "made games", "answer", text
+        yield "made games", "game", text
+
+    def answers(most):
+        some = rng.sample(ANSWERS, rng.choice((1, 1, 2, 2, 3, 5)))
+        return [rng.choice(some + some[:1] * 2 + ["Unknown"]) for _ in range(rng.randint(0, most))]
+
+    def pages():
+        lines = rng.sample(SHOWN, rng.choice((1, 2, 5)))
+        return [[rng.choice(lines) for _ in range(rng.choice((0, 1, 1, 2, 4)))] for _ in range(rng.randint(0, 6))]
+
+    def votes(most):
+        return [title for title in map(games.answer, answers(most)) if title]
+
+    for _ in range(count):
+        hint, folders = rng.choice(PLACES), " ".join(rng.sample(PLACES, rng.choice((0, 0, 1, 2))))
+        source = {"evidence": "file name", "game_evidence": rng.choice(("filename", "folder")),
+                  "game": rng.choice(("", hint, rng.choice(GAMES), games.answer(rng.choice(ANSWERS))))}
+        if rng.random() < .3:
+            source["guessed"] = True
+        if rng.random() < .3:
+            source["detected"] = True
+        recording = {"game": rng.choice(("", "", "", hint, rng.choice(GAMES)))}
+        if rng.random() < .7:
+            recording["media"] = {"source": source}
+        previous = rng.choice((None, None, {"game": games.answer(rng.choice(ANSWERS)) or "Unknown",
+                                            "source": rng.choice(("vision", "layout", "unresolved")), "layout": ""}))
+        yield "made games", "identify", {
+            "filename": f"{hint}.mp4", "recording": recording, "frames": rng.choice((0, 1, 2, 3, 5, 9, 20, 40)),
+            "layout": rng.choice(("", "", "", "", rng.choice(GAMES[:5]))), "answers": answers(6),
+            "previous": previous, "folders": folders, "pages": rng.choice((None, pages(), pages(), pages()))}
+        yield "made games", "agree", votes(6)
+        yield "made games", "on screen", pages()
+        yield "made games", "supports", [votes(3), games.answer(rng.choice(ANSWERS)) or "Valorant"]
+        yield "made games", "mentioned", [games.answer(rng.choice(ANSWERS)) or "Valorant", f"{hint} {folders}"]
+        found = {"game": rng.choice(("Unknown", "Unknown", "Unknown", "Valorant")), "family": "general",
+                 "source": rng.choice(("unresolved", "unresolved", "unresolved", "conflict")), "layout": ""}
+        yield "made games", "from segments", [found | rng.choice(({}, {
+            "votes": votes(3), "screen": sorted(set(votes(2))), "pictures": rng.choice((1, 3, 20))})), answers(9)]
+        yield "made games", "settled", [{"game": rng.choice(ANSWERS), "layout": rng.choice(("", "Valorant")),
+                                         "source": rng.choice(("vision", "recorder", "recorder + layout"))},
+                                        rng.choice(games.COMPATIBLE)]
+
+
 def made(kinds, seed, clips, small):
     maker = Maker(kinds, seed)
     maker.titles = [row[4] for row in kinds["title"]]
@@ -527,13 +647,13 @@ def public():
     kinds = traced()
     rng = random.Random(2)
     asked = [("tests", kind, value) for kind, values in kinds.items() for value in few(rng, values, 300)]
-    asked += [("tests", "definition", None), ("tests", "maps", None)]
-    yield from settle(asked + list(made(kinds, 3, 250, 150)))
+    asked += [("tests", "definition", None), ("tests", "maps", None), ("tests", "known titles", None)]
+    yield from settle(asked + list(made(kinds, 3, 250, 150)) + list(made_names(6, 250)))
 
 
 def private(library):
     kinds = traced()
-    asked = list(made(kinds, 4, 6000, 4000))
+    asked = list(made(kinds, 4, 6000, 4000)) + list(made_names(7, 5000))
     maker = Maker(kinds, 5)
     segments, stored = {}, {}
     for owner, text in library.artifacts("vision-segment-%"):
