@@ -1,4 +1,4 @@
-# . windows/native/env.sh mac|win    Points cargo at the FFmpeg that ffmpeg.sh built.
+# . windows/native/env.sh mac|win|linux    Points cargo at the FFmpeg that ffmpeg.sh built.
 _native=${CLIPVAULT_NATIVE:-$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd -P)}
 export FFMPEG_DIR=$_native/out/$1/ffmpeg
 if [ "$1" = win ]; then
