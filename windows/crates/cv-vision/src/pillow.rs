@@ -152,7 +152,7 @@ pub fn resize_f(src: &[f32], w0: usize, h0: usize, w: usize, h: usize, f: Filter
                     .map(move |(lo, k)| {
                         let mut s = 0.0f64;
                         for (i, v) in k.iter().enumerate() {
-                            s += row[lo + i] as f64 * v
+                            s = v.mul_add(row[lo + i] as f64, s)
                         }
                         s as f32
                     })
@@ -171,7 +171,7 @@ pub fn resize_f(src: &[f32], w0: usize, h0: usize, w: usize, h: usize, f: Filter
                     .map(move |x| {
                         let mut s = 0.0f64;
                         for (i, v) in k.iter().enumerate() {
-                            s += c[(lo + i) * w + x] as f64 * v
+                            s = v.mul_add(c[(lo + i) * w + x] as f64, s)
                         }
                         s as f32
                     })
@@ -200,33 +200,73 @@ pub fn to_l(im: &Img) -> Img {
     }
 }
 pub fn crop(im: &Img, x0: i64, y0: i64, x1: i64, y1: i64) -> Img {
-    let (w, h) = ((x1 - x0).max(0) as usize, (y1 - y0).max(0) as usize);
-    let mut px = vec![0u8; w * h * im.c];
-    for y in 0..h as i64 {
-        for x in 0..w as i64 {
-            let (sx, sy) = (x + x0, y + y0);
-            if sx >= 0 && sy >= 0 && sx < im.w as i64 && sy < im.h as i64 {
-                let (s, d) = ((sy as usize * im.w + sx as usize) * im.c, (y as usize * w + x as usize) * im.c);
-                px[d..d + im.c].copy_from_slice(&im.px[s..s + im.c]);
-            }
+    let (w, h, c) = ((x1 - x0).max(0) as usize, (y1 - y0).max(0) as usize, im.c);
+    let mut px = vec![0u8; w * h * c];
+    // The columns that lie inside the picture. The rest stays black.
+    let (from, to) = (x0.clamp(0, im.w as i64), x1.clamp(0, im.w as i64));
+    if from < to {
+        for y in y0.max(0)..y1.min(im.h as i64) {
+            let (s, d) = ((y as usize * im.w + from as usize) * c, ((y - y0) as usize * w + (from - x0) as usize) * c);
+            let n = (to - from) as usize * c;
+            px[d..d + n].copy_from_slice(&im.px[s..s + n]);
         }
     }
-    Img { w, h, c: im.c, px }
+    Img { w, h, c, px }
 }
 
+/// `ImageOps.expand(image, border, 255)` for a gray picture.
+pub fn expand(im: &Img, border: usize) -> Img {
+    let mut out = blank(im.w + 2 * border, im.h + 2 * border);
+    paste(&mut out, im, border, border);
+    out
+}
+/// A white gray picture.
+pub fn blank(w: usize, h: usize) -> Img {
+    Img { w, h, c: 1, px: vec![255; w * h] }
+}
+/// Puts a gray picture into a larger one that has room for it.
+pub fn paste(onto: &mut Img, im: &Img, x: usize, y: usize) {
+    for (row, line) in im.px.chunks_exact(im.w).enumerate() {
+        let start = (y + row) * onto.w + x;
+        onto.px[start..start + im.w].copy_from_slice(line);
+    }
+}
+/// `Image.point`: every value replaced.
+pub fn point(mut im: Img, value: impl Fn(u8) -> u8) -> Img {
+    im.px.iter_mut().for_each(|p| *p = value(*p));
+    im
+}
+
+#[inline(always)]
 fn cubic(v1: f64, v2: f64, v3: f64, v4: f64, d: f64) -> f64 {
     let (p1, p2, p3, p4) = (v2, -v1 + v3, 2.0 * (v1 - v2) + v3 - v4, -v1 + v2 - v3 + v4);
-    p1 + d * (p2 + d * (p3 + d * p4))
+    p4.mul_add(d, p3).mul_add(d, p2).mul_add(d, p1)
 }
-/// `Image.transform(size, AFFINE, a, BICUBIC, fillcolor=fill)`.
+/// `Image.transform(size, AFFINE, a, BICUBIC, fillcolor=fill)`. Pillow on the Mac rounds once
+/// for `a * b + c`, so this uses `mul_add` too.
 pub fn affine_bicubic(im: &Img, a: [f64; 6], fill: u8) -> Img {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
+        // SAFETY: the processor has both.
+        return unsafe { affine_avx2(im, a, fill) };
+    }
+    affine_body(im, a, fill)
+}
+/// The same code, compiled with fused instructions. Without them `mul_add` is a slow library call.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+fn affine_avx2(im: &Img, a: [f64; 6], fill: u8) -> Img {
+    affine_body(im, a, fill)
+}
+#[inline(always)]
+fn affine_body(im: &Img, a: [f64; 6], fill: u8) -> Img {
     let (w, h, c) = (im.w as i64, im.h as i64, im.c);
     let mut px = vec![fill; im.px.len()];
     for y in 0..h {
         for x in 0..w {
             let (xi, yi) = (x as f64 + 0.5, y as f64 + 0.5);
-            let xin = a[0] * xi + a[1] * yi + a[2];
-            let yin = a[3] * xi + a[4] * yi + a[5];
+            let xin = a[0].mul_add(xi, a[1] * yi) + a[2];
+            let yin = a[3].mul_add(xi, a[4] * yi) + a[5];
             if xin < 0.0 || xin >= w as f64 || yin < 0.0 || yin >= h as f64 {
                 continue;
             }
