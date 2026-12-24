@@ -8,9 +8,8 @@ computer, can continue without the earlier chat.
 
 | Branch | Holds | State |
 | --- | --- | --- |
-| `main` | The redesigned Mac app and the Python engine | Current app, with Qwen3.5-9B as the vision model. 541 Python and 40 Swift tests passed on the Mac |
-| `main-i45f8c` | Fixes for the spinning cursor, unidentified games, missing transcripts, missing pictures and missed kills. The rules no longer lean on the first library | Checked on the Mac except for using the window by hand (job 3). Waiting for the owner's word to merge |
-| `claude/gallant-ptolemy-j33ois` | `main` and `main-i45f8c` together, plus one fix found in job 3 | **Merge this one**, not `main-i45f8c`. 748 Python tests passed on the Mac |
+| `main` | The redesigned Mac app and the Python engine | Current app, with Qwen3.5-9B as the vision model and the fixes of job 3. 748 Python and 51 Swift tests passed on the Mac |
+| `main-i45f8c` | Fixes for the spinning cursor, unidentified games, missing transcripts, missing pictures and missed kills | Merged into `main` on December 24 (job 3). Nothing left to do on it |
 | `work/qwen35` | The switch to Qwen3.5-9B on the Mac | Checked, corrected and merged into `main` (job 1). Nothing left to do on it |
 | `windows-rust` | The Windows app and engine in Rust, in `windows/` | Unfinished (job 2). The owner wants it to stay a separate branch |
 | `windows-prototype` | The old Tk prototype | Leave alone |
@@ -67,9 +66,9 @@ the on-screen readers, not from the vision model:
 - **The full run with the new model stopped after 86 of 615 clips** on December 24. The Mac ran on battery until it was
   empty and slept, and the LEXAR drive was gone when it woke. The clip in progress failed with a GPU timeout. The library
   passed its integrity check: 284 complete, 330 queued, 3 failed, 2 cancelled.
-- Decide about merging job 3 before starting it again. Its new rules make every finished clip be read again.
+- Job 3 is merged since then. Its new rules make every finished clip be read again, so a new run starts from the beginning.
   Keep the Mac plugged in and the drive connected. It needs about 18 hours.
-- The app was rebuilt from `main` and the model is in the library's model cache. The library as it was before this
+- `Clipvault-Context.app` was rebuilt from `main` after job 3, and the model is in the library's model cache. The library as it was before this
   run, with its integrity check passed, is in `build/Highlights/Backups/2026-12-24-before-qwen35/`.
 - `build/Highlights/reindex.py <library> <backup.sqlite3> full` runs it. The LEXAR drive must be connected.
   Use `CLIPVAULT_DATA_DIR=<library>`, `HF_HUB_OFFLINE=1` and `caffeinate -i`, and leave fake providers off.
@@ -133,7 +132,7 @@ cd windows && cargo test --workspace --no-fail-fast
 
 ## Job 3: check the three fixes on the Mac
 
-`main-i45f8c` holds them. Checked on the MacBook on December 24 with the real models, on copies of both libraries. The
+`main-i45f8c` held them, and they are now in `main`. Checked on the MacBook on December 24 with the real models, on copies of both libraries. The
 owner's own libraries were backed up to `build/Highlights/Backups/2026-12-24-before-job3/` and not opened.
 
 | Step | Result |
