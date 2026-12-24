@@ -1,0 +1,17 @@
+[package]
+name = "cv-player"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Plays a clip: decoding, sound, the clock and drawing. Knows nothing about the library."
+
+[dependencies]
+ffmpeg-sys-next = { version = "=9.1.1", default-features = false, features = ["avcodec", "avformat", "swresample"] }
+cpal = "=0.18.2"
+rtrb = "=0.4.1"
+# The version eframe uses, so both draw with one device.
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+
+[dev-dependencies]
+pollster = "0.4"
+wgpu = "30"
