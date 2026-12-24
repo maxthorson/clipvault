@@ -163,6 +163,11 @@ def _above(path):
     return "/" + "/".join(part.strip("/") for part in parts if part != "/") + "/"
 
 
+def nearest_folders(path, count=2):
+    """The names of the folders right above a clip."""
+    return " ".join([part for part in _above(path).split("/") if part][-count:])
+
+
 def _squash(name):
     return games.key(name).replace(" ", "")
 
