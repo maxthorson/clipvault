@@ -303,6 +303,20 @@ def test_old_video_model_still_searches_and_asks_for_the_new_one(tmp_path: Path,
     assert len(backend.dispatch("listClips", {})) == 1
 
 
+def test_a_search_keeps_its_model_while_indexing_starts(tmp_path: Path, monkeypatch):
+    """The new video model can arrive while a search is still using the search model."""
+    backend = Backend(Storage(tmp_path / "data"))
+    only_old_video_model(backend, monkeypatch)
+    search = backend.search_model()
+    search.embed(["clip"])
+    backend.provider_factory = fake_provider_factory
+
+    assert backend.providers()[2] is search and search.is_loaded
+    assert backend.search_model() is search
+    backend.dispatch("unloadModels", {})
+    assert not search.is_loaded
+
+
 def test_missing_search_model_is_named_as_the_reason(tmp_path: Path):
     backend = Backend(Storage(tmp_path / "data"))
 

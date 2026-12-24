@@ -566,12 +566,14 @@ def _traced(hud, label, start, end):
 
     The vision model can write a likely phrase that is not on screen, and can
     write it twice. Of 36 clips, .7 kept every real trace. Unrelated text
-    reached it in about 1 of 100 windows.
+    reached it in about 1 of 100 windows. A phrase printed whole inside a longer
+    line, such as "MATCH REPLAY 01:22 / 14:30", also counts. One word does not.
     """
     raw = hud.get("raw") or {}
     lines = {k for at in raw.get("at", ())[max(0, int(start*2)):int(end*2)] for k in at}
     texts = [text for k in lines if len(text := normalize(raw["lines"][k])) >= 3]
     return any(SequenceMatcher(None, text, phrase).ratio() >= .7
+               or " " in phrase and f" {phrase} " in f" {text} "
                for text in texts for phrase in PRINTED.get(label, (label,)))
 
 
