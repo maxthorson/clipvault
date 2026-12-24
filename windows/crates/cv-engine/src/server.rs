@@ -1,14 +1,33 @@
 //! `server.py`: answers the app's messages. The contract is the same as on the Mac.
 
+use std::cmp::Reverse;
+use std::fs;
 use std::io::{BufRead, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant, SystemTime};
 
-use cv_core::{Json, Object, Result};
-use cv_library::Emit;
+use cv_core::{
+    Cancel, EngineError, EventHook, JobState, Json, Object, PROTOCOL_VERSION, Result, VERSION, VisionProvider, pyjson,
+    pytext,
+};
+use cv_library::discovery::{self, DiscoveryService};
+use cv_library::logbook::{self, Entry, Logbook};
+use cv_library::monitoring::Coordinator;
+use cv_library::storage::{FolderChange, SCHEMA_VERSION, Storage};
+use cv_library::{Emit, activity, organize, paths, search};
+use cv_vision::ocr;
+use serde_json::json;
 
-use crate::providers::ProviderFactory;
+use crate::downloads::{Consent, Downloads, free_space, model_names};
+use crate::media::Media;
+use crate::models::{Hardware, VisionModel, choose_files, find_tool, is_program};
+use crate::pipeline::{self, IndexEngine};
+use crate::providers::{self, BgeCpu, LlamaVision, ProviderFactory, Providers, WhisperCli};
 
 /// Where the library is: `CLIPVAULT_DATA_DIR`, or `%LOCALAPPDATA%\Clipvault`.
 ///
@@ -38,32 +57,954 @@ pub fn default_data_dir() -> Result<PathBuf> {
     Err(cv_core::EngineError::runtime("set CLIPVAULT_DATA_DIR to a library folder"))
 }
 
-pub struct Backend;
+/// Playback copies are made again when needed, so only recent ones are kept.
+const PLAYBACK_BYTES: u64 = 10_000_000_000;
+/// These can take seconds, and the app must keep getting answers meanwhile.
+const SLOW_METHODS: [&str; 1] = ["getPlayback"];
+/// Stopping is for the whole scan, so the clip it interrupted is still wanted.
+const PENDING: [JobState; 3] = [JobState::Queued, JobState::Cancelled, JobState::FailedRetryable];
+
+#[derive(Default)]
+struct Batch {
+    active: bool,
+    thread: Option<JoinHandle<()>>,
+}
+
+pub struct Backend {
+    pub storage: Arc<Storage>,
+    discovery: Arc<DiscoveryService>,
+    media: Media,
+    factory: Option<ProviderFactory>,
+    downloads: Downloads,
+    /// With the vision model they were made for.
+    providers: Mutex<Option<(VisionModel, Providers)>>,
+    batch: Mutex<Batch>,
+    cancel: AtomicBool,
+    playback: Mutex<()>,
+    events: Arc<Mutex<Emit>>,
+    log: Logbook,
+    last_background: Mutex<(String, Vec<i64>)>,
+    poll_error: Mutex<Option<(String, Instant)>>,
+    coordinator: Arc<Coordinator>,
+}
+
+/// A panic in one answer must not stop the next.
+fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Runs `work`. A panic becomes an ordinary error, so the app gets an answer.
+fn guarded<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+        let said = panic.downcast_ref::<String>().map(String::as_str).or(panic.downcast_ref::<&str>().copied());
+        Err(EngineError::runtime(format!("internal error: {}", said.unwrap_or("unknown"))))
+    })
+}
+
+/// Frees the batch when it is dropped.
+struct Claim<'a>(&'a Backend);
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        *lock(&self.0.batch) = Batch::default();
+    }
+}
+
+struct Stop<'a>(&'a AtomicBool);
+
+impl Cancel for Stop<'_> {
+    fn check(&self) -> Result<()> {
+        if self.0.load(Ordering::SeqCst) { Err(EngineError::cancelled()) } else { Ok(()) }
+    }
+}
 
 impl Backend {
-    pub fn open(folder: &Path, providers: ProviderFactory) -> Result<Arc<Self>> {
-        todo!()
-    }
-
-    /// One call of the 44 methods. An unknown one is a ValueError.
-    pub fn dispatch(self: &Arc<Self>, method: &str, params: &Object) -> Result<Json> {
-        todo!()
+    /// Without a factory it uses the models in the data folder.
+    pub fn open(folder: &Path, factory: Option<ProviderFactory>) -> Result<Arc<Self>> {
+        let storage = Arc::new(Storage::open(folder)?);
+        let discovery = Arc::new(DiscoveryService::new(Arc::clone(&storage), 30.0));
+        let events: Arc<Mutex<Emit>> = Arc::new(Mutex::new(Arc::new(|_, _| {})));
+        let emit: Emit = {
+            let events = Arc::clone(&events);
+            Arc::new(move |event, payload| {
+                // The lock is not held during the call, which may lead to another event.
+                let send = Arc::clone(&*lock(&events));
+                send(event, payload);
+            })
+        };
+        let backend = Arc::new_cyclic(|this: &Weak<Self>| {
+            let (queue, background) = (this.clone(), this.clone());
+            let process: Box<dyn Fn() -> Result<Json> + Send + Sync> = Box::new(move || match queue.upgrade() {
+                Some(backend) => guarded(|| backend.process_queue(true)),
+                None => Ok(json!({"started": false, "reason": "busy"})),
+            });
+            let report: Emit = Arc::new(move |event, payload| {
+                if let Some(backend) = background.upgrade() {
+                    backend.background_event(event, payload);
+                }
+            });
+            let coordinator = Coordinator::new(
+                Arc::clone(&storage),
+                Arc::clone(&discovery),
+                process,
+                report,
+                5.0,
+                60.0,
+                pipeline::monotonic(),
+            );
+            Self {
+                log: Logbook::new(Arc::clone(&storage), emit),
+                downloads: Downloads::new(&storage.data_dir.join("models")),
+                coordinator: Arc::new(coordinator),
+                media: Media::new(),
+                storage,
+                discovery,
+                factory,
+                events,
+                providers: Mutex::default(),
+                batch: Mutex::default(),
+                cancel: AtomicBool::new(false),
+                playback: Mutex::default(),
+                last_background: Mutex::default(),
+                poll_error: Mutex::default(),
+            }
+        });
+        backend.downloads.choose(backend.vision_model());
+        for clip in &backend.storage.recovered {
+            let (level, source, message, _, action) = activity::known_problem("interrupted").expect("a known problem");
+            let clip = Some(clip);
+            backend.log.add(Entry { level, source, code: "interrupted", message, clip, action, ..Entry::default() });
+        }
+        Ok(backend)
     }
 
     /// Where events go. Set it before `serve` or the first `dispatch`.
     pub fn on_event(&self, send: Emit) {
-        todo!()
+        *lock(&self.events) = send;
+    }
+
+    fn emit(&self, event: &str, payload: Json) {
+        let send = Arc::clone(&*lock(&self.events));
+        send(event, payload);
+    }
+
+    fn note(&self, level: &str, source: &str, code: &str, message: &str, action: &str, error: Option<&EngineError>) {
+        self.log.add(Entry { level, source, code, message, action, error, ..Entry::default() });
+    }
+
+    fn background_event(&self, event: &str, payload: Json) {
+        self.emit(event, payload.clone());
+        if event == "sourceAvailability" && payload["available"] == false {
+            let said =
+                "The clips folder is not available, so new clips cannot be found. Its drive may be disconnected.";
+            self.note("warning", "library", "folder_unavailable", said, "chooseFolder", None);
+        } else if event == "sourceAvailability" {
+            self.note("info", "library", "folder_available", "The clips folder is available again.", "", None);
+        } else if event == "backendError" {
+            // The folder is checked every few seconds. Report a lasting problem now and then.
+            let detail = format!("{}: {}", pytext::str(&payload["code"]), pytext::str(&payload["message"]));
+            let mut last = lock(&self.poll_error);
+            if last.as_ref().is_some_and(|(said, at)| *said == detail && at.elapsed().as_secs() <= 600) {
+                return;
+            }
+            *last = Some((detail.clone(), Instant::now()));
+            self.log.add(Entry {
+                level: "warning",
+                source: "library",
+                code: "check_failed",
+                message: "The last check for new clips did not finish. Clipvault will keep trying.",
+                detail: &detail,
+                action: "rescan",
+                ..Entry::default()
+            });
+        }
+    }
+
+    /// The setting `visionModel`.
+    fn vision_model(&self) -> VisionModel {
+        let setting = self.storage.get_setting("visionModel").ok().flatten();
+        setting.and_then(|name| VisionModel::parse(name.as_str()?)).unwrap_or_default()
+    }
+
+    fn installed_providers(&self, model: VisionModel) -> Result<Providers> {
+        let (vision, speech) = (self.downloads.vision_files()?, self.downloads.speech_file()?);
+        let search = self.downloads.local_path("embedding")?;
+        let tool = |name: &str| {
+            let missing = || EngineError::runtime(format!("{name} is not installed beside the engine"));
+            find_tool(name).ok_or_else(missing)
+        };
+        let plan = choose_files(model, &Hardware::detect());
+        let vision: Arc<dyn VisionProvider> = Arc::new(LlamaVision::new(&tool("llama-server")?, &plan, vision));
+        let mut speech = WhisperCli::new(&tool("whisper-cli")?, &speech);
+        if plan.one_at_a_time {
+            speech = speech.after(Arc::clone(&vision));
+        }
+        let (transcription, embedding) = (Arc::new(speech), Arc::new(BgeCpu::new(&search)));
+        Ok(Providers { vision, transcription, embedding, notice: plan.notice })
+    }
+
+    fn providers(self: &Arc<Self>) -> Result<Providers> {
+        let model = self.vision_model();
+        let mut held = lock(&self.providers);
+        if let Some((_, providers)) = held.as_ref().filter(|(made_for, _)| *made_for == model) {
+            return Ok(providers.clone());
+        }
+        let providers = match &self.factory {
+            Some(factory) => factory()?,
+            None => self.installed_providers(model)?,
+        };
+        let hook = |role: &'static str| -> EventHook {
+            let backend = Arc::downgrade(self);
+            Arc::new(move |kind, facts| {
+                if let Some(backend) = backend.upgrade() {
+                    logbook::model_event(&backend.log, role, kind, facts);
+                }
+            })
+        };
+        providers.vision.set_event_hook(hook("vision"));
+        providers.transcription.set_event_hook(hook("transcription"));
+        providers.embedding.set_event_hook(hook("embedding"));
+        if !providers.notice.is_empty() {
+            self.note("warning", "models", "low_graphics_memory", &providers.notice, "", None);
+        }
+        *held = Some((model, providers.clone()));
+        Ok(providers)
+    }
+
+    /// One call of the 44 methods. An unknown one is a ValueError.
+    pub fn dispatch(self: &Arc<Self>, method: &str, params: &Object) -> Result<Json> {
+        let none = || Json::Null;
+        let text = |key: &str| params.get(key).filter(|value| pytext::truthy(value)).map_or(String::new(), pytext::str);
+        let words = |key: &str| params.get(key).and_then(Json::as_str);
+        Ok(match method {
+            "handshake" => {
+                let requested = integer(params, "protocolVersion", PROTOCOL_VERSION)?;
+                if requested != PROTOCOL_VERSION {
+                    return Err(EngineError::value(format!("unsupported protocol version {requested}")));
+                }
+                json!({
+                    "protocolVersion": PROTOCOL_VERSION, "engineVersion": VERSION, "schemaVersion": SCHEMA_VERSION,
+                })
+            }
+            "getSystemStatus" => json!({
+                "platform": std::env::consts::OS,
+                "machine": std::env::consts::ARCH,
+                "python": "",
+                "ffmpeg": find_tool("ffmpeg").is_some(),
+                "ffprobe": find_tool("ffprobe").is_some(),
+                "packages": {
+                    "llama-server": find_tool("llama-server").is_some(),
+                    "whisper-cli": find_tool("whisper-cli").is_some(),
+                },
+            }),
+            "getModelStatus" => self.downloads.status()?.into(),
+            "getModelRuntimeStatus" => self.runtime_status(),
+            "getSettings" => self.storage.all_settings()?.into(),
+            "updateSettings" => {
+                for (key, value) in params {
+                    self.storage.set_setting(key, value)?;
+                }
+                self.downloads.choose(self.vision_model());
+                self.storage.all_settings()?.into()
+            }
+            "scanLibrary" | "reconcileLibrary" => self.scan_library(params)?,
+            "scanFiles" => self.scan_files(params)?,
+            "startInitialIndex" | "processQueueNow" => {
+                self.process_queue(params.get("background").is_some_and(pytext::truthy))?
+            }
+            "startInitialIndexAsync" => self.start_batch(self.pending()?)?,
+            "processJobs" => self.process_jobs(self.job_ids(params)?, false)?,
+            "processJobsAsync" => self.start_batch(self.job_ids(params)?)?,
+            "setGameActivity" => {
+                let active = params.get("active").is_some_and(pytext::truthy);
+                self.storage.set_setting("gameActive", &active.into())?;
+                self.coordinator.set_game_active(active);
+                json!({"gameActive": active})
+            }
+            "pauseIndexing" => {
+                self.storage.set_setting("paused", &true.into())?;
+                self.cancel_batch();
+                json!({"paused": true})
+            }
+            "resumeIndexing" => {
+                self.storage.set_setting("paused", &false.into())?;
+                json!({"paused": false})
+            }
+            "cancelBatch" => self.cancel_batch(),
+            "retryJob" => {
+                let job = required(params, "jobId")?;
+                self.storage.transition_job(job, JobState::Queued, "", "", false)?;
+                self.storage.get_job(job)?.map_or_else(none, Json::Object)
+            }
+            "listJobs" => {
+                let wanted = params.get("states").and_then(Json::as_array).map_or(&[][..], Vec::as_slice);
+                let states: Vec<JobState> = wanted.iter().filter_map(|name| JobState::parse(name.as_str()?)).collect();
+                // No clip is in a state that does not exist.
+                let unknown = !wanted.is_empty() && states.is_empty();
+                if unknown { json!([]) } else { rows(self.storage.list_jobs(&states, None)?) }
+            }
+            "listClips" => rows(self.storage.list_clips(
+                integer(params, "limit", 100)?,
+                integer(params, "offset", 0)?,
+                optional(params, "folderId")?,
+            )?),
+            "getClip" => self.storage.get_clip_detail(required(params, "clipId")?)?.map_or_else(none, Json::Object),
+            "exportClip" => self.export_clip(params)?,
+            "getPlayback" => self.get_playback(required(params, "clipId")?)?,
+            "getLibraryStats" => self.storage.library_stats()?.into(),
+            "listFolders" => rows(self.storage.list_folders()?),
+            "createFolder" => {
+                let name = text("name");
+                let values = FolderChange { name: Some(&name), icon: words("icon"), color: words("color") };
+                self.storage.create_folder(values)?.into()
+            }
+            "updateFolder" => {
+                let values = FolderChange { name: words("name"), icon: words("icon"), color: words("color") };
+                self.storage.update_folder(required(params, "folderId")?, values)?.into()
+            }
+            "renameFolder" => self.storage.rename_folder(required(params, "folderId")?, &text("name"))?.into(),
+            "generateFolders" => {
+                let created = organize::generate(&self.storage)?;
+                let folders = self.storage.list_folders()?;
+                let new = |folder: &&Object| folder["id"].as_i64().is_some_and(|id| created.contains(&id));
+                json!({"created": folders.iter().filter(new).collect::<Vec<_>>(), "folders": folders})
+            }
+            "removeAutoFolders" => {
+                let folders = params.get("folderIds").and_then(Json::as_array).map_or(&[][..], Vec::as_slice);
+                json!({"removed": self.storage.remove_auto_folders(folders)?})
+            }
+            "deleteFolder" => {
+                let folder = required(params, "folderId")?;
+                self.storage.delete_folder(folder)?;
+                json!({"deleted": true, "folderId": folder})
+            }
+            "assignClipToFolder" => {
+                let (clip, folder) = (required(params, "clipId")?, required(params, "folderId")?);
+                self.storage.assign_clip_to_folder(clip, folder)?;
+                json!({"assigned": true, "clipId": clip, "folderId": folder})
+            }
+            "removeClipFromFolder" => {
+                let (clip, folder) = (required(params, "clipId")?, required(params, "folderId")?);
+                self.storage.remove_clip_from_folder(clip, folder)?;
+                json!({"removed": true, "clipId": clip, "folderId": folder})
+            }
+            "setFavorite" => {
+                let clip = required(params, "clipId")?;
+                let favorite = params.get("favorite").is_none_or(pytext::truthy);
+                self.storage.set_favorite(clip, favorite)?;
+                json!({"clipId": clip, "favorite": favorite})
+            }
+            "getJobActivity" => {
+                let job = required(params, "jobId")?;
+                activity::job_activity(&self.storage, &self.log, job, &model_names())?.into()
+            }
+            "listLogs" => {
+                let limit = params.get("limit").filter(|limit| pytext::truthy(limit));
+                let limit = limit.map_or(Ok(100), whole)?;
+                let clip = optional(params, "clipId")?;
+                let before = params.get("before").filter(|before| !before.is_null());
+                self.log.entries(&text("level"), &text("source"), clip, before, limit)?.into()
+            }
+            "clearLogs" => self.log.clear()?.into(),
+            "search" => self.search(params)?["clips"].take(),
+            "searchWithStatus" => self.search(params)?,
+            "downloadModels" => self.download_models(params)?,
+            "loadModels" => {
+                self.refuse_during_batch("loaded")?;
+                let loaded = self.providers().and_then(|models| {
+                    models.vision.load()?;
+                    models.transcription.load()?;
+                    models.embedding.load()
+                });
+                if let Err(error) = loaded {
+                    self.log_start_failure(&error, "The models could not be loaded");
+                    self.unload();
+                    return Err(error);
+                }
+                self.runtime_status()
+            }
+            "unloadModels" => {
+                self.refuse_during_batch("unloaded")?;
+                self.unload();
+                self.runtime_status()
+            }
+            "shutdown" => self.shutdown(),
+            _ => return Err(EngineError::value(format!("unknown method: {method}"))),
+        })
+    }
+
+    fn download_models(&self, params: &Object) -> Result<Json> {
+        let keys = params.get("keys").and_then(Json::as_array);
+        let keys: Option<Vec<String>> = keys.map(|keys| keys.iter().map(pytext::str).collect());
+        let progress = |payload| self.emit("modelDownloadProgress", payload);
+        match self.downloads.run(keys.as_deref(), Consent(()), &progress) {
+            Ok(statuses) => Ok(json!({"status": "complete", "models": statuses})),
+            Err(error) => {
+                let message = match error.code {
+                    "InsufficientDiskSpace" => {
+                        "The models were not downloaded because there is not enough free disk space."
+                    }
+                    "OfflineModelError" => "The models were not downloaded because offline mode is on.",
+                    _ => "The models were not downloaded. Check the internet connection, then download them again.",
+                };
+                self.note("error", "models", "download_failed", message, "downloadModels", Some(&error));
+                Err(error)
+            }
+        }
+    }
+
+    fn runtime_status(&self) -> Json {
+        let held = lock(&self.providers).as_ref().map(|(_, providers)| providers.clone());
+        let loaded = held.map_or([false; 3], |models| {
+            [models.vision.is_loaded(), models.transcription.is_loaded(), models.embedding.is_loaded()]
+        });
+        let count = loaded.iter().filter(|loaded| **loaded).count();
+        let state = match count {
+            3 => "loaded",
+            0 => "unloaded",
+            _ => "partial",
+        };
+        let models = ["vision", "transcription", "embedding"].into_iter().zip(loaded);
+        let models: Vec<Json> = models.map(|(key, loaded)| json!({"key": key, "loaded": loaded})).collect();
+        json!({"state": state, "loadedCount": count, "models": models})
+    }
+
+    fn refuse_during_batch(&self, what: &str) -> Result<()> {
+        match lock(&self.batch).active {
+            true => Err(EngineError::runtime(format!("models cannot be {what} while indexing is active"))),
+            false => Ok(()),
+        }
+    }
+
+    fn unload(&self) {
+        let held = lock(&self.providers).take();
+        if let Some((_, models)) = held {
+            models.vision.unload();
+            models.transcription.unload();
+            models.embedding.unload();
+        }
+    }
+
+    fn log_start_failure(&self, error: &EngineError, what: &str) {
+        let code = activity::problem(error, "", None);
+        let (reason, action) = match code {
+            "models_missing" => (" because a model is not downloaded", "downloadModels"),
+            "out_of_memory" => (" because there was not enough free memory", "unloadModels"),
+            "disk_full" => (" because the disk is full", ""),
+            "engine_incomplete" => (" because part of the engine is not installed", ""),
+            _ => ("", ""),
+        };
+        let code = if code == "clip_failed" { "start_failed" } else { code };
+        self.note("error", "models", code, &format!("{what}{reason}."), action, Some(error));
+    }
+
+    fn scan_library(&self, params: &Object) -> Result<Json> {
+        let scan = || {
+            let given = params.get("folder").filter(|folder| pytext::truthy(folder)).cloned();
+            let folder = match given {
+                Some(folder) => Some(folder),
+                None => self.storage.get_setting("clipsFolder")?.filter(pytext::truthy),
+            };
+            let folder = folder.ok_or_else(|| EngineError::value("clipsFolder is not configured"))?;
+            self.storage.set_setting("clipsFolder", &folder)?;
+            let root = PathBuf::from(pytext::str(&folder));
+            let jobs = self.discovery.scan(&root, params.get("assumeStable").is_some_and(pytext::truthy), None)?;
+            let at = self.scanned()?;
+            Ok(json!({
+                "newJobIds": jobs, "newCount": jobs.len(), "scannedAt": at, "notices": self.discovery.notices(),
+            }))
+        };
+        scan().inspect_err(|error: &EngineError| {
+            let (code, said, action) = if error.is("OSError") || error.is("ValueError") {
+                let said =
+                    "The clips folder could not be scanned. It may have moved, or its drive may be disconnected.";
+                ("scan_failed", said, "chooseFolder")
+            } else {
+                ("check_failed", "The last check for new clips did not finish.", "rescan")
+            };
+            self.note("warning", "library", code, said, action, Some(error));
+        })
+    }
+
+    fn scanned(&self) -> Result<String> {
+        let at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.6f+00:00").to_string();
+        self.storage.set_setting("lastScanAt", &at.as_str().into())?;
+        Ok(at)
+    }
+
+    fn scan_files(&self, params: &Object) -> Result<Json> {
+        let listed = params.get("paths").and_then(Json::as_array);
+        let files = listed.and_then(|files| files.iter().map(|file| file.as_str().map(PathBuf::from)).collect());
+        let files: Vec<PathBuf> = files.ok_or_else(|| EngineError::value("paths must be a list of clip file paths"))?;
+        let stable = params.get("assumeStable").is_some_and(pytext::truthy);
+        let jobs = self.discovery.scan_files(&files, stable, None).inspect_err(|error| {
+            if error.is("OSError") || error.is("ValueError") {
+                let formats = discovery::formats();
+                let (last, others) = formats.split_last().expect("some formats");
+                let said = format!(
+                    "The chosen clips could not be added. {} and {last} files on a connected drive work.",
+                    others.join(", ")
+                );
+                self.note("warning", "library", "import_failed", &said, "", Some(error));
+            }
+        })?;
+        let at = self.scanned()?;
+        Ok(json!({"jobIds": jobs, "count": jobs.len(), "scannedAt": at}))
+    }
+
+    fn clip(&self, clip: i64) -> Result<Object> {
+        self.storage.get_clip(clip)?.ok_or_else(|| EngineError::key(&format!("unknown clip {clip}")))
+    }
+
+    fn export_clip(&self, params: &Object) -> Result<Json> {
+        let clip = self.clip(required(params, "clipId")?)?;
+        let source = paths::resolve(Path::new(clip["filepath"].as_str().unwrap_or_default()));
+        let wanted = params.get("destination").map_or_else(String::new, pytext::str);
+        let destination = paths::resolve(&paths::expand(Path::new(&wanted)));
+        let suffix = paths::suffix(&source);
+        if paths::suffix(&destination) != suffix {
+            let kept = source.extension().map_or("source".into(), |suffix| format!(".{}", suffix.to_string_lossy()));
+            return Err(EngineError::value(format!("original export must keep the {kept} file extension")));
+        }
+        let shown = destination.to_string_lossy().into_owned();
+        if !source.exists() {
+            let said = format!("source clip is unavailable: {}", source.display());
+            return Err(EngineError::new("FileNotFoundError", said));
+        }
+        if let Some(folder) = destination.parent().filter(|folder| !folder.is_dir()) {
+            return Err(EngineError::value(format!("export folder does not exist: {}", folder.display())));
+        }
+        if source == destination {
+            return Err(EngineError::value("export destination must differ from the source clip"));
+        }
+        if destination.exists() && !params.get("overwrite").is_some_and(pytext::truthy) {
+            return Err(EngineError::new("FileExistsError", format!("export destination already exists: {shown}")));
+        }
+        let failed = |error: std::io::Error| EngineError::file(&error, &destination);
+        let bytes = fs::copy(&source, &destination).map_err(failed)?;
+        // Like `shutil.copy2`, the copy keeps the clip's date where the drive can store it.
+        if let Ok(time) = source.metadata().and_then(|file| file.modified())
+            && let Ok(copy) = fs::File::options().write(true).open(&destination)
+        {
+            let _ = copy.set_modified(time);
+        }
+        Ok(json!({"destination": shown, "bytes": bytes, "format": "original"}))
+    }
+
+    /// A file the player can open. The original is never changed, and export uses it.
+    fn get_playback(&self, id: i64) -> Result<Json> {
+        let clip = self.clip(id)?;
+        let path = clip["filepath"].as_str().unwrap_or_default();
+        let source = Path::new(path);
+        if !source.is_file() {
+            return Err(EngineError::new("FileNotFoundError", format!("source clip is unavailable: {path}")));
+        }
+        let _one = lock(&self.playback);
+        if self.media.plays_as_is(source)? {
+            return Ok(json!({"path": path, "copied": false}));
+        }
+        let folder = self.storage.data_dir.join("playback");
+        let fingerprint = clip["fingerprint"].as_str().unwrap_or_default();
+        let tail: String = fingerprint.rsplit(':').next().unwrap_or_default().chars().take(16).collect();
+        let copy = folder.join(format!("{id}-{tail}.mp4"));
+        let listed = |ending: &str| -> Result<Vec<PathBuf>> {
+            let files = fs::read_dir(&folder).map_err(|error| EngineError::file(&error, &folder))?;
+            let files = files.filter_map(|file| Some(file.ok()?.path()));
+            Ok(files.filter(|file| paths::suffix(file) == ending).collect())
+        };
+        if copy.is_file() {
+            // Marks it as used, so it is kept.
+            let _ = fs::File::options().write(true).open(&copy).and_then(|file| file.set_modified(SystemTime::now()));
+        } else {
+            fs::create_dir_all(&folder).map_err(|error| EngineError::file(&error, &folder))?;
+            // Left when the app quit halfway.
+            for unfinished in listed(".partial")? {
+                fs::remove_file(&unfinished).map_err(|error| EngineError::file(&error, &unfinished))?;
+            }
+            let size = source.metadata().map_err(|error| EngineError::file(&error, source))?.len();
+            if free_space(&folder)? < size + 1_000_000_000 {
+                let said = "there is not enough free space to prepare this clip for playback";
+                return Err(EngineError::runtime(said));
+            }
+            self.media.rewrap(source, &copy)?;
+        }
+        let mut copies: Vec<(SystemTime, u64, PathBuf)> = listed(".mp4")?
+            .into_iter()
+            .filter_map(|file| {
+                let about = file.metadata().ok()?;
+                Some((about.modified().ok()?, about.len(), file))
+            })
+            .collect();
+        copies.sort_by_key(|(used, ..)| Reverse(*used));
+        let mut total = 0;
+        for (_, size, old) in copies {
+            total += size;
+            if total > PLAYBACK_BYTES && old != copy {
+                // Windows keeps a file that is still open. It goes next time.
+                let _ = fs::remove_file(&old);
+            }
+        }
+        Ok(json!({"path": copy.to_string_lossy(), "copied": true}))
+    }
+
+    fn pending(&self) -> Result<Vec<i64>> {
+        let jobs = self.storage.list_jobs(&PENDING, None)?;
+        Ok(jobs.iter().filter_map(|job| job["id"].as_i64()).collect())
+    }
+
+    fn process_queue(self: &Arc<Self>, background: bool) -> Result<Json> {
+        self.process_jobs(self.pending()?, background)
+    }
+
+    fn job_ids(&self, params: &Object) -> Result<Vec<i64>> {
+        let given = params.get("jobIds").and_then(Json::as_array).filter(|jobs| !jobs.is_empty());
+        let given = given.ok_or_else(|| EngineError::value("jobIds must contain at least one job"))?;
+        let jobs: Option<Vec<i64>> = given.iter().map(Json::as_i64).collect();
+        let jobs = pytext::unique(jobs.ok_or_else(|| EngineError::value("jobIds must contain integers"))?);
+        for job in &jobs {
+            if self.storage.get_job(*job)?.is_none() {
+                return Err(EngineError::key(&format!("unknown job {job}")));
+            }
+        }
+        Ok(jobs)
+    }
+
+    /// The batch, or the reason it cannot start now.
+    fn claim(&self, jobs: &[i64], nothing: Json) -> Result<std::result::Result<Claim<'_>, Json>> {
+        let set = |key: &str| -> Result<bool> {
+            Ok(self.storage.get_setting(key)?.is_some_and(|value| pytext::truthy(&value)))
+        };
+        let refused = |reason: &str| Ok(Err(json!({"started": false, "reason": reason})));
+        if set("gameActive")? {
+            return refused("game_running");
+        }
+        if set("paused")? {
+            return refused("paused");
+        }
+        if jobs.is_empty() {
+            return Ok(Err(nothing));
+        }
+        let mut batch = lock(&self.batch);
+        if batch.active {
+            return refused("busy");
+        }
+        batch.active = true;
+        self.cancel.store(false, Ordering::SeqCst);
+        Ok(Ok(Claim(self)))
+    }
+
+    fn process_jobs(self: &Arc<Self>, jobs: Vec<i64>, background: bool) -> Result<Json> {
+        match self.claim(&jobs, json!({"started": true, "jobs": []}))? {
+            Ok(_claim) => self.run_batch(jobs, background),
+            Err(refused) => Ok(refused),
+        }
+    }
+
+    fn start_batch(self: &Arc<Self>, jobs: Vec<i64>) -> Result<Json> {
+        match self.claim(&jobs, json!({"started": true, "jobIds": [], "count": 0}))? {
+            // The thread takes the claim over.
+            Ok(claim) => std::mem::forget(claim),
+            Err(refused) => return Ok(refused),
+        }
+        let answer = json!({"started": true, "jobIds": jobs, "count": jobs.len()});
+        let backend = Arc::clone(self);
+        // Held until the handle is stored, so a short batch cannot end before that.
+        let mut batch = lock(&self.batch);
+        let started = thread::Builder::new().name("clipvault-index-batch".into()).spawn(move || {
+            let claim = Claim(&backend);
+            backend.emit("batchChanged", json!({"state": "starting", "count": jobs.len()}));
+            let result = guarded(|| backend.run_batch(jobs, false)).unwrap_or_else(
+                |error| json!({"started": true, "jobs": [], "error": {"code": error.code, "message": error.message}}),
+            );
+            drop(claim);
+            backend.emit("batchChanged", json!({"state": "finished", "result": result}));
+        });
+        match started {
+            Ok(thread) => batch.thread = Some(thread),
+            Err(error) => {
+                batch.active = false;
+                return Err(error.into());
+            }
+        }
+        Ok(answer)
+    }
+
+    fn run_batch(self: &Arc<Self>, jobs: Vec<i64>, background: bool) -> Result<Json> {
+        let (mut token, stuck) = lock(&self.last_background).clone();
+        if !background || stuck != jobs {
+            token = logbook::stamp();
+        }
+        let tried = {
+            let _batch = self.log.batch(&token);
+            let began = Instant::now();
+            let said = format!("Indexing started for {}.", activity::count(jobs.len() as i64, "clip"));
+            self.note("info", "pipeline", "batch_started", &said, "", None);
+            self.log_missing_tools();
+            let tried =
+                self.run_jobs(&jobs).inspect_err(|error| self.log_start_failure(error, "Indexing could not start"))?;
+            let cancelled = self.cancel.load(Ordering::SeqCst);
+            self.log_batch(&tried, cancelled, jobs.len(), began.elapsed().as_secs_f64());
+            (tried, cancelled)
+        };
+        let (tried, cancelled) = tried;
+        // Clips that keep failing are retried in the background. Count those attempts
+        // together so they do not bury everything else in the log.
+        let done = tried.iter().any(|job| job["state"] == JobState::Complete.as_str());
+        *lock(&self.last_background) = (token, if done { vec![] } else { jobs });
+        Ok(json!({"started": true, "jobs": tried, "cancelled": cancelled}))
+    }
+
+    fn run_jobs(self: &Arc<Self>, jobs: &[i64]) -> Result<Vec<Object>> {
+        let providers = self.providers()?;
+        let engine = IndexEngine {
+            storage: &self.storage,
+            media: &self.media,
+            providers: &providers,
+            progress: &|payload| self.emit("indexProgress", payload),
+            cancel: &Stop(&self.cancel),
+            log: &self.log,
+        };
+        let mut tried = vec![];
+        for job in jobs {
+            if self.cancel.load(Ordering::SeqCst) {
+                break;
+            }
+            tried.push(engine.run_job(*job)?);
+        }
+        Ok(tried)
+    }
+
+    fn log_missing_tools(&self) {
+        if !(is_program(&self.media.ffmpeg) && is_program(&self.media.ffprobe)) {
+            let said = "FFmpeg is not installed, so clips cannot be opened.";
+            self.note("error", "media", "ffmpeg_not_installed", said, "installFFmpeg", None);
+        }
+        if ocr::path().is_none() {
+            let said = "Tesseract is not installed, so on-screen text such as kills and maps cannot be read.";
+            self.note("warning", "media", "tesseract_not_installed", said, "installTesseract", None);
+        }
+    }
+
+    fn log_batch(&self, jobs: &[Object], cancelled: bool, wanted: usize, seconds: f64) {
+        let count = |states: &[JobState]| {
+            jobs.iter().filter(|job| states.iter().any(|state| job["state"] == state.as_str())).count()
+        };
+        let done = count(&[JobState::Complete]);
+        let away = count(&[JobState::Unavailable]);
+        let failed = count(&[JobState::FailedRetryable, JobState::FailedTerminal]);
+        let ready = if done == 1 { "is ready" } else { "are ready" };
+        let parts = [(done, ready), (failed, "did not finish"), (away, "could not be found")];
+        let parts = parts.into_iter().filter(|(count, _)| *count > 0).enumerate().map(|(i, (count, said))| match i {
+            0 => format!("{} {said}", activity::count(count as i64, "clip")),
+            _ => format!("{count} {said}"),
+        });
+        let parts = parts.collect::<Vec<_>>().join(", ");
+        // Without a time here, repeated failures stay one entry with a count.
+        let timed = done > 0 && seconds >= 1.0;
+        let spent = |word: &str| if timed { format!(" {word} {}", activity::length(seconds)) } else { String::new() };
+        let mut message = match cancelled {
+            true => format!("Indexing was stopped{}", spent("after")),
+            false => format!("Indexing finished{}", spent("in")),
+        };
+        message += &if parts.is_empty() { ". No clip was finished.".into() } else { format!(". {parts}.") };
+        if timed && jobs.len() > 1 && seconds >= jobs.len() as f64 {
+            message += &format!(" That is about {} per clip.", activity::length(seconds / jobs.len() as f64));
+        }
+        let trouble = failed > 0 || away > 0;
+        let detail = format!(
+            "{} of {wanted} clips tried · {done} complete · {failed} failed · {away} unavailable · {}",
+            jobs.len(),
+            activity::length(seconds)
+        );
+        self.log.add(Entry {
+            level: if trouble { "warning" } else { "info" },
+            source: "pipeline",
+            code: "batch_finished",
+            message: &message,
+            detail: &detail,
+            action: if trouble { "rescan" } else { "" },
+            ..Entry::default()
+        });
+    }
+
+    fn cancel_batch(&self) -> Json {
+        let active = lock(&self.batch).active;
+        if active {
+            self.cancel.store(true, Ordering::SeqCst);
+        }
+        json!({"cancellationRequested": active})
+    }
+
+    fn shutdown(&self) -> Json {
+        self.cancel.store(true, Ordering::SeqCst);
+        self.coordinator.stop();
+        let end = Instant::now() + Duration::from_secs(15);
+        while lock(&self.batch).active && Instant::now() < end {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // A model that is still answering would keep this waiting. Its process ends with the engine.
+        if !lock(&self.batch).active {
+            self.unload();
+        }
+        json!({"shutdown": true})
+    }
+
+    fn search(self: &Arc<Self>, params: &Object) -> Result<Json> {
+        let (providers, failed) = match self.providers() {
+            Ok(providers) => (Some(providers), None),
+            Err(error) => (None, Some(error)),
+        };
+        if let Some(error) = &failed {
+            self.log_search(Some(error));
+        }
+        let query = params.get("query").map_or_else(String::new, pytext::str);
+        let limit = integer(params, "limit", 30)?.max(0) as usize;
+        let embedding = providers.as_ref().map(|providers| &*providers.embedding);
+        let (clips, warning) = search::search(&self.storage, embedding, &query, limit)?;
+        if !warning.is_empty() {
+            self.log_search(None);
+        }
+        let warning = failed.map_or(warning, |error| format!("Keyword search only. {}", error.message));
+        Ok(json!({"clips": clips, "warning": warning}))
+    }
+
+    fn log_search(&self, error: Option<&EngineError>) {
+        let missing = error.is_some_and(|error| activity::problem(error, "", None) == "models_missing");
+        let why = if missing { "downloaded." } else { "working right now." };
+        self.log.add(Entry {
+            level: "warning",
+            source: "models",
+            code: "search_words_only",
+            message: &format!("Search matched words only, because the search model is not {why}"),
+            detail: error.map_or("", |error| error.code),
+            action: if missing { "downloadModels" } else { "" },
+            ..Entry::default()
+        });
     }
 }
 
-/// Answers one message per line until `shutdown` or the end of the input.
-pub fn serve(backend: Arc<Backend>, input: impl BufRead, output: impl Write + Send + 'static) -> Result<()> {
-    todo!()
+fn rows(found: Vec<Object>) -> Json {
+    found.into_iter().map(Json::Object).collect()
 }
 
-/// The engine as a program. `CLIPVAULT_FAKE_PROVIDERS=1` uses the fake models.
+/// `int(value)`
+fn whole(value: &Json) -> Result<i64> {
+    match value {
+        Json::Bool(value) => Ok(i64::from(*value)),
+        Json::Number(number) => Ok(number.as_i64().unwrap_or_else(|| number.as_f64().unwrap_or_default() as i64)),
+        Json::String(text) => pytext::int(text).ok_or_else(|| {
+            EngineError::value(format!("invalid literal for int() with base 10: {}", pytext::repr(text)))
+        }),
+        _ => Err(EngineError::new(
+            "TypeError",
+            format!(
+                "int() argument must be a string, a bytes-like object or a real number, not '{}'",
+                pytext::type_name(value)
+            ),
+        )),
+    }
+}
+
+/// `int(params[key])`
+fn required(params: &Object, key: &str) -> Result<i64> {
+    whole(params.get(key).ok_or_else(|| EngineError::key(key))?)
+}
+
+/// `int(params.get(key, default))`
+fn integer(params: &Object, key: &str, default: i64) -> Result<i64> {
+    params.get(key).map_or(Ok(default), whole)
+}
+
+fn optional(params: &Object, key: &str) -> Result<Option<i64>> {
+    params.get(key).filter(|value| !value.is_null()).map(whole).transpose()
+}
+
+fn failure(error: &EngineError) -> Json {
+    json!({"code": error.code, "message": error.message})
+}
+
+/// Answers one message per line until `shutdown` or the end of the input.
+pub fn serve(backend: Arc<Backend>, mut input: impl BufRead, output: impl Write + Send + 'static) -> Result<()> {
+    let output = Arc::new(Mutex::new(output));
+    let write = move |value: &Json| {
+        let mut output = lock(&output);
+        // Without a reader the input ends too, and that ends the engine.
+        let _ = writeln!(output, "{value}").and_then(|()| output.flush());
+    };
+    let events = write.clone();
+    backend.on_event(Arc::new(move |event, payload| {
+        events(&json!({"protocolVersion": PROTOCOL_VERSION, "event": event, "payload": payload}));
+    }));
+    backend.coordinator.start();
+    let answer = |backend: &Arc<Backend>, request: &Object| -> (Json, bool) {
+        let result = guarded(|| {
+            let method = request.get("method").ok_or_else(|| EngineError::key("method"))?;
+            let empty = Object::new();
+            let params = match request.get("params") {
+                None => &empty,
+                Some(Json::Object(params)) => params,
+                Some(other) => return Err(not_an_object(other)),
+            };
+            backend.dispatch(&pytext::str(method), params)
+        });
+        let id = request.get("id").cloned().unwrap_or_default();
+        match result {
+            Ok(result) => (json!({"protocolVersion": PROTOCOL_VERSION, "id": id, "result": result}), true),
+            Err(error) => (json!({"protocolVersion": PROTOCOL_VERSION, "id": id, "error": failure(&error)}), false),
+        }
+    };
+    let mut line = vec![];
+    while input.read_until(b'\n', &mut line)? > 0 {
+        let request = pyjson::loads(&String::from_utf8_lossy(&line)).and_then(|request| match request {
+            Json::Object(request) => Ok(request),
+            other => Err(not_an_object(&other)),
+        });
+        line.clear();
+        let request = match request {
+            Ok(request) => request,
+            Err(error) => {
+                write(&json!({"protocolVersion": PROTOCOL_VERSION, "id": null, "error": failure(&error)}));
+                continue;
+            }
+        };
+        let method = request.get("method").and_then(Json::as_str).unwrap_or_default().to_string();
+        if SLOW_METHODS.contains(&method.as_str()) {
+            let (backend, write) = (Arc::clone(&backend), write.clone());
+            thread::spawn(move || write(&answer(&backend, &request).0));
+            continue;
+        }
+        let (response, worked) = answer(&backend, &request);
+        write(&response);
+        if worked && method == "shutdown" && request.get("id").is_some_and(|id| !id.is_null()) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn not_an_object(value: &Json) -> EngineError {
+    EngineError::new("AttributeError", format!("'{}' object has no attribute 'get'", pytext::type_name(value)))
+}
+
+/// `CLIPVAULT_FAKE_PROVIDERS=1` uses the fake models.
+pub(crate) fn chosen_factory() -> Option<ProviderFactory> {
+    let fakes = std::env::var("CLIPVAULT_FAKE_PROVIDERS").is_ok_and(|value| value == "1");
+    fakes.then(|| Box::new(|| Ok(providers::fake())) as ProviderFactory)
+}
+
+/// The engine as a program.
 pub fn main() -> ExitCode {
-    todo!()
+    let run = || {
+        let backend = Backend::open(&default_data_dir()?, chosen_factory())?;
+        serve(backend, std::io::stdin().lock(), std::io::stdout())
+    };
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("clipvault-engine: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]

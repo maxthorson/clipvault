@@ -77,6 +77,16 @@ export CLIPVAULT_PARITY_FRAMES=<folder of clips' frames>     # optional
 cargo test --release -p parity --test cv-rules -- --nocapture
 ```
 
+`cv-engine` is also compared as a running program. This starts both engines with the fake models,
+asks them the same 110 questions and compares the answers, events, database rows and files:
+
+```
+.venv/bin/python windows/parity/cv-engine/session.py windows/target/debug/clipvault-engine
+```
+
+It takes about 10 seconds and needs Tesseract and FFmpeg 8 or newer on `PATH`. It says nothing
+about the real models.
+
 ## Where Rust and Python differ
 
 - **JSON:** write with `cv_core::pyjson`, never with serde. The library stores Python's spacing and

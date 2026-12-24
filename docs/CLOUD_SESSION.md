@@ -64,16 +64,21 @@ The whole workspace builds for Windows. **Nothing has ever run on Windows.**
 | --- | --- |
 | `cv-core` | Done. 3,973 public and 34,081 private comparisons with Python, none different |
 | `cv-vision` | Ported. 455 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
-| `cv-rules` | Ported. 39 of 4,852 public comparisons fail: about 20 in `describe` give different JSON, and the others hit missing cases in `parity/cv-rules/cases.rs`. The whole-library replay (plan, 5.6) has not run |
-| `cv-library` | Storage, folders, recorders, discovery, monitoring and logbook are ported. `activity.rs`, `search.rs` and `filters.rs` are stubs. No comparison cases yet |
-| `cv-engine` | Stubs: media, providers, downloads, pipeline, server, command line |
+| `cv-rules` | Ported. 4,852 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
+| `cv-library` | Ported. 580 public comparisons, none different. Private comparisons have not run |
+| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. llama.cpp, whisper.cpp and the search model have never run with it. See "Model files" below |
 | `cv-app` | Window, library, folders, search, activity, logs, settings, first run, scan and import are written. The clip page is a stand-in. Not yet reviewed side by side with the Mac app |
 | `cv-player` | Written and tested on the Mac with generated clips. Not connected to the app yet |
 | `native/` | `ffmpeg.sh` works for Mac and Windows. Its `linux` target is new and untested. Tesseract, llama.cpp and whisper.cpp have recipes, not scripts |
 | `installer/` | A working NSIS script from an early trial. It must learn the engine and model programs |
 
-Order that makes sense: fix the 39 cases, finish `cv-library`, build the clip page on `cv-player`, write
-`cv-engine`, connect the app to it, review every screen against the Swift source, then make the installer.
+Order that makes sense: build the clip page on `cv-player`, connect the app to `cv-engine`, review every screen
+against the Swift source, then make the installer.
+
+**Model files:** `cv-engine/src/downloads.rs` checks each file's size and SHA-256, but still asks Hugging Face for
+`main` instead of a fixed commit. The search model also needs the size and SHA-256 of its `tokenizer.json` and
+`config.json`. Until they are added, search by meaning cannot work on Windows.
+
 When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
 
 Test commands are in `windows/README.md`. `cv-player` also needs FFmpeg:
@@ -96,8 +101,9 @@ cd windows && cargo test --workspace --no-fail-fast
 | Build the Windows `.exe` | Yes, with mingw-w64 | Yes | Yes, with MSYS2 |
 | Run the Windows `.exe` | No | No | **Yes, the only place** |
 
-In a cloud session, start with `bash tools/setup_cloud.sh`. It has only been checked for syntax, so expect to fix
-a package name or a blocked download site. If tools for the owner's computers are available, use them for the
+In a cloud session, start with `bash tools/setup_cloud.sh`. It works there. Ubuntu's FFmpeg 6.1.1 is too old for
+five tests in `tests/test_recorders.py`, which pass with 9.1. `windows/native/ffmpeg.sh` also needs `ffmpeg.org` and
+`code.videolan.org`, which the default cloud network blocks. If tools for the owner's computers are available, use them for the
 rows above. If not, open Claude Code on that computer, in its own clone of this repository, and share work
 through branches.
 
