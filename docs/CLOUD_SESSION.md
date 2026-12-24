@@ -56,8 +56,11 @@ the on-screen readers, not from the vision model:
 
 ### Indexing the owner's library (Mac only)
 
-- The run was stopped on purpose after 110 of 616 clips, so that all clips get the new model. The library passed
-  its integrity check. Backups are in `build/Highlights/Backups/`.
+- **The full run with the new model started on December 24** and needs about 18 hours for 615 clips. Look in
+  `build/Highlights/reindex-2026-12-24.log`: `DONE` means finished, `STOP` gives the reason it ended early.
+  Starting it again continues where it was. Do not open the app on this library while it runs.
+- The app was rebuilt from `main` and the model is in the library's model cache. The library as it was before this
+  run, with its integrity check passed, is in `build/Highlights/Backups/2026-12-24-before-qwen35/`.
 - `build/Highlights/reindex.py <library> <backup.sqlite3> full` runs it. The LEXAR drive must be connected.
   Use `CLIPVAULT_DATA_DIR=<library>`, `HF_HUB_OFFLINE=1` and `caffeinate -i`, and leave fake providers off.
 - Its `current()` now also checks the vision model, so clips done with the old model are not skipped. The script is
