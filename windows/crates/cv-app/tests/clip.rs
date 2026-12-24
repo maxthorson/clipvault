@@ -332,6 +332,7 @@ fn clips_that_miss_something_say_so() {
         (json!({"hud_available": false, "moments": []}), "On-screen text couldn't be read. Check Tesseract, then import this clip again"),
         (json!({"hud_available": null, "moments": [], "summary": "Harrow clip. A bridge at night."}), "Harrow clip. A bridge at night."),
         (json!({"moments": [], "transcript_segments": [], "transcript": ""}), "No speech detected"),
+        (json!({"transcript_segments": [], "transcript": "", "transcript_status": "failed"}), "Retry this clip from the Activity page."),
         (json!({"transcript_segments": [], "transcript": "Only words without times."}), "Only words without times."),
     ] {
         let mut clip = detailed();

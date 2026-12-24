@@ -95,8 +95,9 @@ struct VaultMark: View {
 
     var body: some View {
         Group {
+            // Indexing runs for hours. Thirty frames a second looks the same at this size.
             if working && !reduceMotion {
-                TimelineView(.animation) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
                     FilmSafe(turn: Self.clicks(at: timeline.date.timeIntervalSinceReferenceDate))
                 }
             } else {

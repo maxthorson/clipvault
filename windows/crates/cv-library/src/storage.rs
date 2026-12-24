@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use cv_core::{EngineError, JobState, Json, Object, PIPELINE_VERSION, ProviderIdentity, Result, pyjson, pytext};
+use cv_rules::data::text;
 use cv_rules::{details, organize::COLORS};
 use rusqlite::types::{Value, ValueRef};
 use rusqlite::{Connection, Params, Row, params, params_from_iter};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
-use crate::{activity, organize, paths};
+use crate::{activity, organize, paths, speech};
 
 pub const SCHEMA_VERSION: i64 = 5;
 /// One script for each version, copied from Python to the letter so both engines store the same text.
@@ -442,6 +443,25 @@ impl Storage {
         activity::job_rows(self, states, job)
     }
 
+    /// Finished clips whose game is unknown and was last looked for by an older version.
+    ///
+    /// They stay finished, and so stay in the library, until their turn comes. A look
+    /// saves its version, so each clip is listed once per version. One whose file is away
+    /// is left out, because running it would only hide the clip.
+    pub fn unidentified_jobs(&self, version: &str) -> Result<Vec<i64>> {
+        let sql = "SELECT j.id,c.filepath,(SELECT prompt_version FROM artifacts WHERE clip_id=c.id
+                AND stage='game-identification' ORDER BY id DESC LIMIT 1) AS looked
+            FROM jobs j JOIN clips c ON c.id=j.clip_id
+            WHERE j.state='complete' AND c.game='Unknown' ORDER BY j.id";
+        let read = |row: &Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+        let found: Vec<(i64, String, Option<String>)> = rows(&self.connect()?, sql, [], read)?;
+        let looked = format!("{version}:");
+        let due = |(_, path, last): &(i64, String, Option<String>)| {
+            !last.as_ref().is_some_and(|last| last.starts_with(&looked)) && Path::new(path).exists()
+        };
+        Ok(found.into_iter().filter(due).map(|(job, ..)| job).collect())
+    }
+
     pub fn transition_job(
         &self,
         job: i64,
@@ -804,7 +824,16 @@ impl Storage {
             let artifact = self.get_artifact(clip, stage)?;
             Ok(artifact.and_then(|a| a["payload"].get(key).cloned()).unwrap_or_else(|| Json::Array(vec![])))
         };
-        row.insert("transcript_segments".into(), stored("transcript", "segments")?);
+        let transcript = self.get_artifact(clip, "transcript")?;
+        let payload = transcript.as_ref().and_then(|found| found["payload"].as_object());
+        row.insert("transcript_segments".into(), payload.map_or_else(Vec::new, speech::segments).into());
+        if !speech::has_words(text(&row, "transcript")) {
+            row.insert("transcript".into(), "".into());
+        }
+        let job: Option<String> =
+            first(&self.connect()?, "SELECT state FROM jobs WHERE clip_id=?", [clip], |row| row.get(0))?;
+        let status = speech::status(transcript.as_ref(), text(&row, "fingerprint"), &job.unwrap_or_default());
+        row.insert("transcript_status".into(), status.into());
         let mut row = self.with_highlights(vec![row])?.remove(0);
         let moments = match row.get("events") {
             Some(events) => events.clone(),

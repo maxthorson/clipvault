@@ -3,7 +3,7 @@ mod common;
 use common::{Library, clip, settle, start};
 use cv_app::{engine::{Failure, Incoming}, model::{Destination, Effect, Model, STOPPING, UP_TO_DATE}, records::{EngineAction, Job}, settings::Settings};
 use serde_json::json;
-use std::path::PathBuf;
+use std::{path::PathBuf, time::{Duration, Instant}};
 
 fn names(m: &Model) -> Vec<&str> { m.folders.iter().map(|f| f.name.as_str()).collect() }
 
@@ -281,6 +281,20 @@ fn logs_count_new_problems_until_they_are_seen() {
     assert_eq!((m.new_problems, m.logs.len(), m.logs[0].id), (2, 3, 3), "a repeat is not a new problem");
     m.go(Destination::Logs);
     assert_eq!(m.new_problems, 0);
+}
+
+#[test]
+fn a_slow_drive_does_not_hold_up_the_window() {
+    let (mut m, _, _) = start(Library::filled());
+    m.exists = |_| { std::thread::sleep(Duration::from_millis(400)); false };
+    let began = Instant::now();
+    m.open_id(3);
+    settle(&mut m);
+    assert!(began.elapsed() < Duration::from_millis(300), "{:?}", began.elapsed());
+    assert!(m.selected_clip.is_some() && m.next_check().is_some());
+    std::thread::sleep(Duration::from_millis(500));
+    settle(&mut m);
+    assert!(m.selected_clip.is_none() && m.batch_notice.starts_with("Source unavailable"));
 }
 
 #[test]

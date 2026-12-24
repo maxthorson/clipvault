@@ -52,8 +52,14 @@ enum FolderLook {
 
     /// An icon from a newer version may not exist on this Mac.
     static func symbol(_ name: String) -> String {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? "folder" : name
+        // Every card asks for each folder's icon, so remember the answers.
+        if let known = knownSymbols.object(forKey: name as NSString) { return known as String }
+        let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? "folder" : name
+        knownSymbols.setObject(symbol as NSString, forKey: name as NSString)
+        return symbol
     }
+
+    private static let knownSymbols = NSCache<NSString, NSString>()
 }
 
 struct FolderIcon: View {

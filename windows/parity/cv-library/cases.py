@@ -23,9 +23,10 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from clipvault import activity, filters, logbook, organize, recorders, recording
+from clipvault import activity, fake_mode, filters, logbook, organize, recorders, recording, speech
 from clipvault import search as search_module
-from clipvault.domain import EmbeddingBatch, JobState, ProviderIdentity
+from clipvault.discovery import DiscoveryService
+from clipvault.domain import EmbeddingBatch, JobState, ProviderIdentity, Transcript
 from clipvault.media import MediaError
 from clipvault.model_downloads import ModelDownloadError
 from clipvault.search import SearchService
@@ -245,6 +246,80 @@ SIMPLE = {
 }
 
 
+def heard(transcript):
+    return [transcript.text, transcript.segments]
+
+
+def listen(tracks, names, duration, trouble):
+    """What the tracks say, how much was noise, and the order they were heard in."""
+    order = []
+
+    def transcribe(index, language):
+        order.append([index, language])
+        return Transcript(tracks[index][0], language, tracks[index][1])
+    found, noise = speech.listen(list(range(len(tracks))), names, transcribe, duration=duration,
+                                 skip={int(track) for track, kind in trouble.items() if kind != "partial"})
+    return [[heard(track) for track in found], noise, order]
+
+
+SPEECH = {
+    "has words": speech.has_words,
+    "listen": listen,
+    "usable": speech.usable,
+    "transcript status": speech.status,
+    "nearest folders": lambda path: recorders.nearest_folders(Path(path)),
+}
+
+
+def said(rng):
+    """Made-up answers of the speech model, tidy and not."""
+    lines = ["Push left now.", "Thank you.", " Thanks for watching! ", "you", "Bye", "...", "", " ", "\u266a", "né ça",
+             "he is on the left", "left, now push", "Straße frei", "12", "THANK  YOU so much", "watch out behind you"]
+
+    def track():
+        at, segments = 0.0, []
+        for _ in range(rng.choice((0, 0, 1, 2, 4))):
+            at += rng.choice((0, .4, 1.25, 3))
+            end = at + rng.choice((0, .5, 2.125))
+            segment = {"start": at, "end": end, "text": rng.choice(lines)}
+            if rng.random() < .5:
+                segment |= {"no_speech_prob": rng.choice((.1, .6, .7, .95)), "avg_logprob": rng.choice((-.2, -.5, -.6, -1.2))}
+            if rng.random() < .2:
+                segment |= rng.choice(({"start": None}, {"end": None}, {"start": "1.5"}, {"end": "nan"}, {"start": -2},
+                                       {"end": 0}, {"text": None}, {"start": "soon"}, {"end": True}))
+            if rng.random() < .1:
+                del segment[rng.choice(("start", "end", "text"))]
+            segments.append(segment)
+        text = " ".join(str(part.get("text", "")) for part in segments)
+        return [rng.choice((text, text, text, "", "...", "Someone is here")), segments]
+
+    layouts = [["Game", "Mic", "Chat"], [recorders.MIX, "Game", "Mic"], [recorders.MIX, "Mic", "Chat"], [recorders.MIX],
+               [recorders.MIX, "Mic", "Desktop"], [], ["Game", recorders.MIX, "Chat"], ["Track 1", "Track 2"]]
+    for _ in range(400):
+        names = rng.choice(layouts)
+        tracks = [track() for _ in range(rng.choice((len(names), 1, 3)))]
+        trouble = {str(n): rng.choice(("silent", "unread", "partial")) for n in range(len(tracks)) if rng.random() < .15}
+        yield "listen", [tracks, names, rng.choice((0.0, 30.0)), trouble]
+    for text in lines + [None, "\u0301", "①", "…?"]:
+        yield "has words", [text]
+    for names in layouts:
+        for text in ("", "...", "hello", None):
+            for version in ("", speech.VERSION, "speech-v1:en"):
+                yield "usable", [{"text": text, "segments": [], "tracks": 2, "language": "en"}, version, 2, names]
+    whole = {"text": "hello", "segments": [], "tracks": 2, "language": "en"}
+    for change in ({"tracks": 1}, {"unread": [1]}, {"unread": []}, {"language": "de"}):
+        for version in ("", speech.VERSION):
+            yield "usable", [whole | change, version, 2, ["Game", "Mic"]]
+    yield "usable", [{"text": "hello", "tracks": 2}, "", 2, []]
+    for change in ({}, {"text": "..."}, {"text": ""}, {"tracks": 0, "text": ""}, {"unread": [0]}, {"unread": [0], "text": ""}):
+        for mark in ("x", "y"):
+            for state in ("complete", "failed_retryable", "queued", ""):
+                yield "transcript status", [{"input_fingerprint": mark, "payload": whole | change}, "x", state]
+    yield "transcript status", [None, "x", "failed_terminal"]
+    for path in ("/Volumes/My Clips/Medal/Clips/Example Game/a.mp4", "/a.mp4", "/Volumes/a.mp4", "/clips/one/b.mp4"):
+        yield "nearest folders", [path]
+
+
 def settled(kind, value):
     """The answer if it is the same in every time zone and for every user."""
     if str(Path.home()) in json.dumps(value):
@@ -356,6 +431,11 @@ def shown(folder):
     return [folder[key] for key in ("id", "name", "icon", "color")]
 
 
+def provider(model):
+    """"real:x" is a real model. All others are the test models."""
+    return ("real", model[5:]) if model.startswith("real:") else ("fake", model)
+
+
 class Script:
     def __init__(self, folder):
         self.folder = folder
@@ -376,7 +456,7 @@ class Script:
         return list(self.db.discover_clip(self.path(name), mark, requeue_unavailable=again))
 
     def artifact(self, clip, stage, mark, model, payload, prompt, vector):
-        self.db.put_artifact(clip, stage, mark, ProviderIdentity("fake", model), payload, prompt_version=prompt,
+        self.db.put_artifact(clip, stage, mark, ProviderIdentity(*provider(model)), payload, prompt_version=prompt,
                              vector=vector)
 
     def job(self, job, state, code, message, again):
@@ -395,7 +475,12 @@ class Script:
             for name, *values in calls:
                 if name in {"failed", "hud_failed"}:
                     values = [failure(values[0], values[1].replace("{folder}", str(self.folder)), values[2])]
+                if name == "sound":
+                    values[1] = {int(track): kind for track, kind in values[1].items()}
                 getattr(run, name)(*values)
+
+    def scan(self, name):
+        return sorted(DiscoveryService(self.db).scan(self.path(name), assume_stable=True))  # Python has no order here
 
     def finish(self):
         """Gives every moment a fixed value, and answers what the app would read next."""
@@ -421,6 +506,10 @@ class Script:
         "favorite": lambda self, clip, on: self.db.set_favorite(clip, on),
         "setting": lambda self, key, value: self.db.set_setting(key, value),
         "generate": lambda self: organize.generate(self.db),
+        "scan": scan,
+        "repair": lambda self: fake_mode.repair(self.db, self.log),
+        "refusal": lambda self: fake_mode.refusal(self.db),
+        "unidentified": lambda self, version: self.db.unidentified_jobs(version),
     }
 
 
@@ -532,6 +621,43 @@ def script(rng):
     return steps + [some() for _ in range(rng.randint(8, 30))]
 
 
+def repairs(rng):
+    """A library that the test models, the real ones or both have been in."""
+    names = [f"Clips/{n}.mp4" for n in ("one", "two", "three", "four")]
+    steps = [["refusal"], ["setting", "testModels", rng.random() < .5], ["refusal"]]
+    for n, name in enumerate(names, 1):
+        steps += [["write", name, n * 10], ["discover", name, f"print {n}", False]]
+    steps.append(["refusal"])
+    for n in range(1, len(names) + 1):
+        kinds = rng.choice((["real:m"], ["m"], ["real:m", "m"], ["m", "real:m"]))
+        for model in kinds:
+            text = rng.choice(("", "hello there", "..."))
+            steps += [
+                ["artifact", n, "probe", "x", "real:ffprobe", {"duration": 12.5, "recording": {
+                    "tracks": rng.choice((["Game", "Mic"], [recorders.MIX, "Game", "Mic"], [recorders.MIX]))}}, "", None],
+                ["artifact", n, "transcript", "x", model, {"text": text, "segments": [], "tracks": 2},
+                 rng.choice(("", speech.VERSION)), None],
+                ["artifact", n, "game-identification", "x", model, {"game": "Unknown"},
+                 rng.choice(("game-id-v3:a", "game-id-v4:a", "game-id-v40:a")), None],
+                ["artifact", n, "taxonomy", "x", "real:taxonomy", {}, "", None],
+                ["artifact", n, "synthesis", "x", "real:pipeline", {}, f"v7|{provider(model)[0]}|{model}", None]]
+        if rng.random() < .3:
+            steps = [step for step in steps if step[:3] != ["artifact", n, "game-identification"]]
+        steps += [["complete", n, {
+            "game": rng.choice(("Unknown", "Valorant")), "duration": 12.5, "summary": "A clip", "tags": "fps",
+            "transcript": "words", "onscreen_text": "ACE", "thumbnail_path": "", "highlights": {"title": f"Clip {n}"}}],
+            ["job", n, rng.choice(("complete", "complete", "failed_retryable", "unavailable")), "", "", False]]
+        if rng.random() < .3:
+            steps.append(["run", n, [1.25], [["enter", "audio"], ["work"], ["sound", rng.randint(0, 3), {
+                str(track): kind for track, kind in enumerate(("silent", "partial", "unread")) if rng.random() < .6}],
+                ["close"]]])
+    if rng.random() < .4:
+        steps.append(["remove", rng.choice(names)])
+    steps += [["write", rng.choice(names), rng.choice((60, 77))]] * (rng.random() < .5)
+    return steps + [["refusal"], ["unidentified", "game-id-v4"], ["repair"], ["unidentified", "game-id-v4"], ["refusal"],
+                    ["write", "Clips/five.mp4", 50], ["scan", "Clips"], ["scan", "Clips"], ["repair"], ["generate"]]
+
+
 def public():
     rng = random.Random(7)
     libraries, plain = traced()
@@ -561,3 +687,9 @@ def public():
     for _ in range(80):
         steps = script(rng)
         yield "scripts", "script", steps, ask_script(steps)
+    rng = random.Random(11)
+    for _ in range(25):
+        steps = repairs(rng)
+        yield "repairs", "script", steps, ask_script(steps)
+    for kind, value in said(rng):
+        yield "speech", kind, value, SPEECH[kind](*json.loads(json.dumps(value)))

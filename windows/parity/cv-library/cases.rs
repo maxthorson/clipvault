@@ -4,9 +4,13 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use cv_core::{EmbeddingBatch, EmbeddingProvider, EngineError, JobState, Object, ProviderIdentity, Result};
+use cv_core::{
+    EmbeddingBatch, EmbeddingProvider, EngineError, JobState, Object, ProviderIdentity, Result, Transcript,
+};
+use cv_library::discovery::DiscoveryService;
+use cv_library::speech::{self, Heard, Trouble, Troubles};
 use cv_library::storage::FolderChange;
-use cv_library::{Clock, Logbook, Storage, activity, filters, logbook, organize, recorders, recording, search};
+use cv_library::{Clock, Logbook, Storage, activity, fake_mode, filters, logbook, organize, recorders, recording, search};
 use rusqlite::params_from_iter;
 use rusqlite::types::{Value as Stored, ValueRef};
 use serde_json::{Value, json};
@@ -33,8 +37,52 @@ fn answer(kind: &str, input: &Value) -> Value {
         "count" => activity::count(whole(&input[0]), text(&input[1])).into(),
         "role" => recorders::role(text(&input[0])).into(),
         "recording" => recording::recording_info(Path::new(text(&input[0])), &input[1]).into(),
+        "has words" => speech::has_words(input[0].as_str().unwrap_or("")).into(),
+        "listen" => listen(input),
+        "usable" => {
+            let names = speech::texts(Some(&input[3]));
+            speech::usable(input[0].as_object().unwrap(), text(&input[1]), whole(&input[2]) as usize, &names).into()
+        }
+        "transcript status" => speech::status(input[0].as_object(), text(&input[1]), text(&input[2])).into(),
+        "nearest folders" => recorders::nearest_folders(Path::new(text(&input[0]))).into(),
         _ => panic!("no answer for {kind}"),
     }
+}
+
+fn listen(input: &Value) -> Value {
+    let tracks = list(&input[0]);
+    let paths: Vec<String> = (0..tracks.len()).map(|index| index.to_string()).collect();
+    let order = Mutex::new(vec![]);
+    let transcribe = |path: &Path, language: &str| {
+        let index: usize = path.to_str().unwrap().parse().unwrap();
+        order.lock().unwrap().push(json!([index, language]));
+        let segments = list(&tracks[index][1]).clone();
+        Ok(Transcript { text: text(&tracks[index][0]).into(), language: language.into(), segments })
+    };
+    let (found, noise) = speech::listen(
+        &paths,
+        &strings(&input[1]),
+        input[2].as_f64().unwrap(),
+        &troubles(&input[3]),
+        transcribe,
+        || Ok(()),
+    )
+    .unwrap();
+    let heard = |track: &Heard| {
+        let segments = track.segments.iter().map(|part| json!({"start": part.start, "end": part.end, "text": part.text}));
+        json!([track.text, segments.collect::<Vec<_>>()])
+    };
+    json!([found.iter().map(heard).collect::<Vec<_>>(), noise, order.into_inner().unwrap()])
+}
+
+fn troubles(value: &Value) -> Troubles {
+    let kind = |kind: &Value| match text(kind) {
+        "silent" => Trouble::Silent,
+        "unread" => Trouble::Unread,
+        "partial" => Trouble::Partial,
+        kind => panic!("no trouble {kind}"),
+    };
+    value.as_object().unwrap().iter().map(|(track, found)| (track.parse().unwrap(), kind(found))).collect()
 }
 
 fn text(value: &Value) -> &str {
@@ -265,6 +313,7 @@ impl Script {
                 "cancelled" => run.cancelled(),
                 "close" => run.close(),
                 "complete" => run.complete(call[1].as_object().unwrap()),
+                "sound" => run.sound(whole(&call[1]) as usize, &troubles(&call[2])),
                 "failed" => run.failed(&fault()),
                 "hud_failed" => run.hud_failed(&fault()),
                 name => panic!("no step {name}"),
@@ -295,7 +344,11 @@ impl Script {
             "remove" => std::fs::remove_file(path(1)).map_err(|error| EngineError::file(&error, &path(1)))?,
             "discover" => return Ok(json!(db.discover_clip(&path(1), text(&step[2]), step[3] == true)?)),
             "artifact" => {
-                let model = ProviderIdentity::new("fake", text(&step[4]));
+                let model = text(&step[4]);
+                let model = match model.strip_prefix("real:") {
+                    Some(model) => ProviderIdentity::new("real", model),
+                    None => ProviderIdentity::new("fake", model),
+                };
                 let vector = numbers(&step[7]);
                 db.put_artifact(
                     id(1),
@@ -322,6 +375,14 @@ impl Script {
             "favorite" => db.set_favorite(id(1), step[2] == true)?,
             "setting" => db.set_setting(text(&step[1]), &step[2])?,
             "generate" => return Ok(json!(organize::generate(db)?)),
+            "scan" => {
+                let mut jobs = DiscoveryService::new(db.clone(), 30.0).scan(&path(1), true, None)?;
+                jobs.sort();
+                return Ok(json!(jobs));
+            }
+            "repair" => fake_mode::repair(db, &self.log)?,
+            "refusal" => return Ok(fake_mode::refusal(db, None)?.into()),
+            "unidentified" => return Ok(json!(db.unidentified_jobs(text(&step[1]))?)),
             name => panic!("no step {name}"),
         }
         Ok(Value::Null)

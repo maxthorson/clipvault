@@ -311,7 +311,9 @@ def files(folder, pictures, order):
 
 def still():
     """Whole clips of drawn frames, from JPEG files to samples."""
+    from io import BytesIO
     from tempfile import TemporaryDirectory
+    from PIL import Image
     from clipvault import games, hud, ocr
     small = [jpeg(picture(160, 90, 3, seed)) for seed in (11, 12)]
     known = {}
@@ -325,6 +327,12 @@ def still():
         rows = games.feature(files(folder, small, order))
         yield "clips", "feature", [small, order, packed(rows.astype(np.float32))], True
         yield "clips", "vote", [small, order], games.visual_vote(files(folder, small, order))
+        looks = [*small, jpeg(picture(1280, 720, 3, 13)), jpeg(Image.new("RGB", (320, 180), (90, 90, 90)))]
+        looks += [jpeg(Image.open(BytesIO(base64.b64decode(looks[2]))).point(lambda p: min(255, p + 4))),
+                  base64.b64encode(b"not a picture").decode()]
+        for order in ([0, 0, 1, 1, 0], [3, 2, 3, 2, 4, 2], [5, 0, 5, 0], [i // 9 % 3 for i in range(130)], []):
+            paths = files(folder, looks, order)
+            yield "clips", "distinct", [looks, order], [paths.index(path) for path in games.distinct_frames(paths)]
         for game, specs, order in clips:
             pictures = [jpeg(frame(spec)) for spec in specs]
             read = Said({**SAID.get(game, {}), **NAMES.get(game, {})}, "CLUTCH" if game == "valorant" else "Paper Fox")

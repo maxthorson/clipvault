@@ -10,7 +10,7 @@ use cv_core::{EngineError, JobState, Json, Object, Result, pyjson, pytext};
 use cv_library::paths;
 use serde_json::json;
 
-use crate::server::{Backend, chosen_factory, default_data_dir};
+use crate::server::{Backend, default_data_dir, open_backend};
 
 const USAGE: &str = "\
 usage: clipvault-engine [--data-dir FOLDER] [--json] COMMAND
@@ -98,7 +98,7 @@ fn run(arguments: &[String], output: &mut impl Write) -> Result<()> {
     let command = words.next().ok_or_else(|| usage("a command is required".into()))?;
     let wanted = Wanted::read(&command, words)?;
     let data = data.map_or_else(default_data_dir, |folder| Ok(PathBuf::from(folder)))?;
-    let backend = Backend::open(&data, chosen_factory())?;
+    let backend = open_backend(&data)?;
     backend.on_event(Arc::new(|event, payload| {
         eprintln!("{}", pyjson::dumps(&json!({"event": event, "payload": payload}), pyjson::COMPACT));
     }));
@@ -273,15 +273,18 @@ fn human(command: &str, value: &Json) -> String {
             let models = list(&value["models"]);
             let ready = models.iter().filter(|row| row["state"] == "ready").count();
             let folder = text(&value["settings"]["clipsFolder"]);
-            [
+            let mut lines = vec![
                 format!("Data: {}", text(&value["dataDir"])),
                 format!("Clip folder: {}", if folder.is_empty() { "not configured" } else { &folder }),
                 format!("Indexed clips: {}", text(&value["library"]["clipCount"])),
                 format!("Jobs: {}", if jobs.is_empty() { "none" } else { &jobs }),
                 format!("Models ready: {ready}/{}", models.len()),
                 format!("FFmpeg: {}", if value["system"]["ffmpeg"] == true { "ready" } else { "missing" }),
-            ]
-            .join("\n")
+            ];
+            if value["system"]["testModels"] == true {
+                lines.push("Test models are in use. Transcripts and descriptions are made up.".into());
+            }
+            lines.join("\n")
         }
     }
 }

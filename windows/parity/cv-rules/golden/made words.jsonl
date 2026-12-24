@@ -975,7 +975,7 @@
 {"kind":"killer","input":["Overwatch 2","Goal +100"],"output":""}
 {"kind":"named","input":["Rome, Italy","Romc, Italy"],"output":true}
 {"kind":"closest","input":["Rome-, Italy",["St. Petersburg, Russia","Jetpack Cat","the odins archive","A Link","Moisty Mire","setting","Desert","Hall of Djalia","Numbani","islands","Meadow","B Site","Rome, Italy"],0.8],"output":"Rome, Italy"}
-{"kind":"game","input":"CounterStrike- 2","output":["counterstrike 2","Counterstrike 2","general","Read the game's own result, objective, achievement or score banners.","counterstrike- 2"]}
+{"kind":"game","input":"CounterStrike- 2","output":["counterstrike 2","Counter-Strike 2","general","Read the game's own result, objective, achievement or score banners.","counterstrike- 2"]}
 {"kind":"place","input":"MAP - PEARL 1 DEFEAT 5","output":"map pearl 1 defeat 5"}
 {"kind":"minecraft","input":["Drift","You died!",""],"output":""}
 {"kind":"infer","input":{"Reaper":3,"Lazy Lagoon":1,"hbid":4},"output":["",[]]}

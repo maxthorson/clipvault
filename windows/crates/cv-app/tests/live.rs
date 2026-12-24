@@ -2,7 +2,9 @@
 //! it draws. Nothing here runs by itself. It needs a library with real clips,
 //! so its pictures belong outside the repository:
 //!
-//! CLIPVAULT_DATA_DIR=<copy> CLIPVAULT_FAKE_PROVIDERS=1 CLIPVAULT_ENGINE=<program> \
+//! Test models are not needed, and a library that uses the real ones refuses them.
+//!
+//! CLIPVAULT_DATA_DIR=<copy> CLIPVAULT_ENGINE=<program> \
 //! CLIPVAULT_SHOTS=<folder> cargo test --test live -- --ignored
 use cv_app::{app::App, engine::{Client, Launch}, model::{Destination, Dialogs, Engine, Model, Pick}, settings::Settings, theme::{Accent, Theme}, thumbs::Thumbs, views::{scan, shell::BAR}};
 use egui_kittest::{Harness, kittest::Queryable};
@@ -15,7 +17,7 @@ type Window = Harness<'static, Option<App>>;
 
 /// The Mac's pictures are 1280 by 892 with a bar inside. Ours is above it.
 fn window(dark: bool) -> Window {
-    assert!(std::env::var_os("CLIPVAULT_DATA_DIR").is_some() && std::env::var_os("CLIPVAULT_FAKE_PROVIDERS").is_some(), "this needs a copy of a library");
+    assert!(std::env::var_os("CLIPVAULT_DATA_DIR").is_some(), "this needs a copy of a library");
     let client = Client::start(Launch::find().unwrap(), Arc::new(|| {})).unwrap();
     let mut model = Some(Model::new(Settings::default(), Ok(Box::new(client) as Box<dyn Engine>), Box::new(NoDialogs)));
     let mut h = Harness::builder().with_size([1280.0, 892.0 + BAR]).with_pixels_per_point(2.0).with_max_steps(400).wgpu().build_ui_state(move |ui, state: &mut Option<App>| {
