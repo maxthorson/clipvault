@@ -132,6 +132,9 @@ All of that used test models. They name no game, so those clips stay unknown the
   model there writes no words. With the real model, a transcript's segments should have `no_speech_prob` and `avg_logprob`.
   Without them, invented lines in silence are harder to tell apart.
 
+Open in both versions: two identical files share one library entry, and every folder scan moves that entry to the other
+copy. The fix belongs in `discover_clip`: keep the known path while its file is still there unchanged. Change Python and Rust together.
+
 When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
 
 Test commands are in `windows/README.md`. `cv-player` also needs FFmpeg:

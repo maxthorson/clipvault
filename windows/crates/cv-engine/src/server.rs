@@ -610,13 +610,14 @@ impl Backend {
             return Err(EngineError::new("FileExistsError", format!("export destination already exists: {shown}")));
         }
         let failed = |error: std::io::Error| EngineError::file(&error, &destination);
-        let bytes = fs::copy(&source, &destination).map_err(failed)?;
+        fs::copy(&source, &destination).map_err(failed)?;
         // Like `shutil.copy2`, the copy keeps the clip's date where the drive can store it.
         if let Ok(time) = source.metadata().and_then(|file| file.modified())
             && let Ok(copy) = fs::File::options().write(true).open(&destination)
         {
             let _ = copy.set_modified(time);
         }
+        let bytes = destination.metadata().map_err(failed)?.len();
         Ok(json!({"destination": shown, "bytes": bytes, "format": "original"}))
     }
 
