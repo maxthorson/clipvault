@@ -223,8 +223,8 @@ struct ClipDetailView: View {
                         Image(systemName: "captions.bubble")
                             .font(.largeTitle.weight(.light))
                             .foregroundStyle(.secondary)
-                        Text("No speech detected").font(.headline)
-                        Text("No timed speech was found in the indexed audio.")
+                        Text(clip.missingTranscript.title).font(.headline)
+                        Text(clip.missingTranscript.detail)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 300)

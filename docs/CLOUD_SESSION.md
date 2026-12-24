@@ -1,6 +1,6 @@
 # Where work stands
 
-Checkpoint: December 23, 2026, evening. Update this page when a job finishes or a
+Checkpoint: December 24, 2026. Update this page when a job finishes or a
 decision changes. It is written so that a new session, in the cloud or on another
 computer, can continue without the earlier chat.
 
@@ -9,6 +9,7 @@ computer, can continue without the earlier chat.
 | Branch | Holds | State |
 | --- | --- | --- |
 | `main` | The redesigned Mac app and the Python engine | Current app. 522 Python tests passed. Vision model is still Qwen2.5-VL 7B |
+| `main-i45f8c` | Fixes for the spinning cursor, unidentified games and missing transcripts | Tested on Linux only. **Check on the Mac before merging** (job 3) |
 | `work/qwen35` | The switch to Qwen3.5-9B on the Mac | Code, tests and docs written. 536 Python tests pass. **Not checked enough to merge** (job 1) |
 | `windows-rust` | The Windows app and engine in Rust, in `windows/` | Unfinished (job 2). The owner wants it to stay a separate branch |
 | `windows-prototype` | The old Tk prototype | Leave alone |
@@ -106,6 +107,33 @@ windows/native/ffmpeg.sh linux        # or mac, or win
 export LD_LIBRARY_PATH=$FFMPEG_DIR/lib
 cd windows && cargo test --workspace --no-fail-fast
 ```
+
+## Job 3: check the three fixes on the Mac
+
+`main-i45f8c` holds them. The Python suite passes on Linux except five recorder tests, which need a newer FFmpeg.
+The Swift code was compiled and tested there against stand-ins for Apple's frameworks. The real app has not been
+built, and `PlaybackTests` and `PlaybackSourceTests` have not run. The real models have not run with these changes.
+
+What to expect: "transcript for audio-0" is what the test models write. How it got into the owner's library is
+not confirmed. The new engine removes those results when it opens a library and queues the clips. They are missing
+from the library view until they are analyzed again, which takes minutes each.
+
+1. Run the Python suite and `swift test --package-path native -c release`.
+2. Quit Clipvault. Find the library the owner uses. An app made with `--context` uses `build/Highlights/Library`,
+   and the ordinary app uses `~/Library/Application Support/Clipvault`. Back up that folder.
+3. In a **copy** of the database, count the clips whose transcript contains "transcript for audio", the empty
+   transcripts and the clips with an unknown game. Report only the counts.
+4. Build with `bash tools/build_presentation.sh --context`. Connect the clips drive and open the app without
+   `CLIPVAULT_FAKE_PROVIDERS`. Logs should say how many clips came from test models.
+5. Ask the owner before scanning the whole library. A scan re-analyzes the queued clips, and looks once more at each
+   finished clip with an unknown game. That second look happens once per `games.VERSION`, so decide first whether
+   Qwen3.5 (job 1) should land before it. To try a few clips only, use a separate library.
+6. While clips are being analyzed: scroll the library, switch pages, search, open and play a clip, export one, and
+   quit. If the cursor still spins, see "Keep the window answering" in the handoff.
+7. Count again as in step 3, and listen to a few clips that still have no transcript.
+
+Known limits: the cutoffs for unclear speech are not calibrated on real clips. Transcription is English only.
+A game can't be corrected by hand. The Rust version does not have these fixes yet.
 
 ## What each computer can do
 
