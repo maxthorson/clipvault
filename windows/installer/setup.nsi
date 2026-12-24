@@ -54,6 +54,12 @@ Section
   File /r "app\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\ClipVault.lnk" "$INSTDIR\ClipVault.exe"
+  ; Once only, so an update does not bring back an icon the owner took off the desktop.
+  ReadRegStr $0 HKCU "Software\ClipVault" "DesktopIcon"
+  ${If} $0 == ""
+    CreateShortcut "$DESKTOP\ClipVault.lnk" "$INSTDIR\ClipVault.exe"
+    WriteRegStr HKCU "Software\ClipVault" "DesktopIcon" "1"
+  ${EndIf}
   WriteRegStr HKCU "Software\ClipVault" "InstallDir" $INSTDIR
   WriteRegStr HKCU "${KEY}" "DisplayName" "ClipVault"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
@@ -79,6 +85,7 @@ Section Uninstall
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\ClipVault.lnk"
+  Delete "$DESKTOP\ClipVault.lnk"
   DeleteRegKey HKCU "${KEY}"
   DeleteRegKey HKCU "Software\ClipVault"
 SectionEnd
