@@ -161,7 +161,7 @@ func spokenTime(_ seconds: Double) -> String {
 }
 
 struct JobsView: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     @State private var filter: JobRecord.Group?
     @State private var expanded: Int?
 
@@ -244,7 +244,7 @@ struct JobsView: View {
 }
 
 struct JobRow: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     let job: JobRecord
     let expanded: Bool
     let toggle: () -> Void
@@ -305,7 +305,7 @@ struct JobRow: View {
 
     private var heading: some View {
         HStack(spacing: 14) {
-            ClipThumbnail(path: job.thumbnailPath)
+            ClipThumbnail(path: job.thumbnailPath, version: job.state)
                 .frame(width: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
@@ -327,7 +327,7 @@ struct JobRow: View {
 }
 
 private struct JobDetail: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     let job: JobRecord
     let activity: JobActivity
     @Environment(\.vaultAccent) private var accent
