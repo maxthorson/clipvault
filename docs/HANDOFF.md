@@ -94,6 +94,8 @@ The spinning cursor means the main thread is waiting. These rules keep it free:
 - Work out what a card or page shows once, in `ClipRecord.init` or `LibraryDigest`.
 - In the engine, a slow request goes in `SLOW_METHODS`, or in `MODEL_METHODS` if it uses
   the models. Any other method holds up every request behind it.
+- Import a model library only while holding `LOADING` from `providers/base.py`. A search and
+  a scan run on different threads, and importing `transformers` on both at once fails.
 
 If it still happens, run `sample Clipvault 10 -file ~/Desktop/clipvault-sample.txt` in
 Terminal while the cursor spins. The top of `com.apple.main-thread` names the cause. The
