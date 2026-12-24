@@ -72,6 +72,10 @@ def test_vision_json_parser_accepts_first_object_and_ignores_trailing_output():
     }
 
 
+def test_vision_json_parser_skips_an_empty_reasoning_block():
+    assert _json_object('<think>\n\n</think>\n\n{"game":"Fortnite"}') == {"game": "Fortnite"}
+
+
 def test_vision_json_parser_recovers_complete_fields_before_truncation():
     parsed = _json_object(
         '```json\n{"game":"Fortnite","tags":["combat"],'
@@ -81,8 +85,17 @@ def test_vision_json_parser_recovers_complete_fields_before_truncation():
     assert parsed == {"game": "Fortnite", "tags": ["combat"]}
 
 
+def test_a_nested_object_never_stands_in_for_a_cut_off_answer():
+    parsed = _json_object(
+        '{"game":"Valorant","onscreen_text":["WON"],'
+        '"notable":[{"type":"kill"},{"type":"de'
+    )
+
+    assert parsed == {"game": "Valorant", "onscreen_text": ["WON"]}
+
+
 def test_vision_provider_abstains_after_two_unparseable_responses(monkeypatch):
-    calls = []
+    calls, templates = [], []
 
     def generate(*args, **kwargs):
         calls.append({"images": args[3], **kwargs})
@@ -92,7 +105,7 @@ def test_vision_provider_abstains_after_two_unparseable_responses(monkeypatch):
     monkeypatch.setitem(
         sys.modules,
         "mlx_vlm.prompt_utils",
-        SimpleNamespace(apply_chat_template=lambda *args, **kwargs: args[2]),
+        SimpleNamespace(apply_chat_template=lambda *args, **kwargs: templates.append(kwargs) or args[2]),
     )
     provider = object.__new__(MLXVisionProvider)
     provider._model = object()
@@ -104,6 +117,8 @@ def test_vision_provider_abstains_after_two_unparseable_responses(monkeypatch):
 
     assert len(calls) == 2
     assert all(call["max_tokens"] == 320 for call in calls)
+    # The answer is short, so none of it may go to the model's reasoning.
+    assert [item["enable_thinking"] for item in templates] == [False, False]
     assert calls[0]["images"] == ["frame.jpg"]
     assert calls[1]["images"] is None
     assert [item["used_images"] for item in provider.last_diagnostics] == [True, False]
