@@ -208,6 +208,18 @@ class Run:
                      clip=self.clip, action="retryClip", error=error)
 
     @quiet
+    def sound(self, noise, trouble):
+        """Say what the transcript leaves out."""
+        if noise:
+            logbook.model_event(self.log, "transcription", "noise", segments=noise)
+        unread = [f"Track {track + 1}: {'read in part' if kind == 'partial' else 'not read'}"
+                  for track, kind in sorted(trouble.items()) if kind != "silent"]
+        if unread:
+            self.log.add("warning", "media", "audio_incomplete",
+                         "Some of the sound in {clip} could not be read, so its transcript may be incomplete.",
+                         " · ".join(unread), clip=self.clip, action="retryClip")
+
+    @quiet
     def missing(self):
         if Path(self.clip["filepath"]).parent.is_dir():
             return self._report("source_missing")
