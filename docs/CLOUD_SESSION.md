@@ -65,11 +65,11 @@ The installed app has also run on the owner's Windows 11 laptop. See "Results on
 | Part | State |
 | --- | --- |
 | `cv-core` | Done. 3,973 public and 34,081 private comparisons with Python, none different |
-| `cv-vision` | Ported. 455 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
-| `cv-rules` | Ported. 4,852 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
-| `cv-library` | Ported. 580 public comparisons, none different. Private comparisons have not run |
-| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (110 questions, 91 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. The three real models ran with it on the Windows laptop. See "Model files" below |
-| `cv-app` | All pages are written, and compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
+| `cv-vision` | Ported. 460 public comparisons, none different. Private comparison so far covers map detection only (360 frames) |
+| `cv-rules` | Ported. 7,356 public comparisons, none different. The whole-library replay (plan, 5.6) has not run |
+| `cv-library` | Ported. 1,183 public comparisons, none different. Private comparisons have not run |
+| `cv-engine` | Ported. 300 answer-parsing comparisons and one whole session with fake models (127 questions, about 144 events, all database rows), none different. The Windows program gives the same answers under Wine, apart from what another Tesseract version reads in noise. The three real models ran with it on the Windows laptop. See "Model files" below |
+| `cv-app` | All pages are written. A sleeping drive no longer stops the window while a clip opens. Pages were compared with the Swift source. One test uses the app with its engine from an empty library to an export, with fake models. Nobody has seen it beside the Mac app yet |
 | `cv-player` | Written, tested with generated clips and used by the clip page. On the Windows laptop the graphics card decoded H.264 and HEVC |
 | `native/` | `ffmpeg.sh win` and `programs.sh` (Tesseract, llama.cpp, whisper.cpp) build every Windows program on Ubuntu 24.04. All start under Wine. All but `whisper-cli` were checked by hand on Windows, and it ran there as part of indexing. The `linux` target is new and untested |
 | `installer/` | `package.sh` makes the whole installer, 41 MB, from the real programs. A 64-bit copy installed under Wine, the installed app opened its window and its engine made a library, and it uninstalled. The real installer installed silently on the Windows laptop. Its pages and uninstalling have not been tried there |
@@ -96,6 +96,18 @@ together. They say nothing about how well it reads real gameplay.
 - Fixed: a quick tap on the timeline was lost when the press and release came within one frame.
 - Open: the video model repeated itself until its answer was cut off for one part of one clip, in both runs. Whisper wrote
   "." or "Thank you." for tracks that only held a hum.
+
+### The three fixes of job 3 in Rust
+
+They are ported: listening to every track and saying why a transcript is empty, finding games that a clip's name does
+not tell, and answering while exports, scans and searches run. Every recorded answer matches Python, and so does a
+session with clips whose sound is late, silent or in an unknown format, and whose game only the picture or folder tells.
+All of that used test models. They name no game, so those clips stay unknown there. Not checked yet:
+
+- The real models with these changes. The results on the laptop above are from the installer before them.
+- `native/whisper.patch`, which makes `whisper-cli` report how sure it is. The rebuilt program starts under Wine, but the small test
+  model there writes no words. With the real model, a transcript's segments should have `no_speech_prob` and `avg_logprob`.
+  Without them, invented lines in silence are harder to tell apart.
 
 When job 1 lands on `main`, port its changes to `hud.py`, `pipeline.py`, `server.py` and `model_downloads.py` too.
 
@@ -133,7 +145,7 @@ from the library view until they are analyzed again, which takes minutes each.
 7. Count again as in step 3, and listen to a few clips that still have no transcript.
 
 Known limits: the cutoffs for unclear speech are not calibrated on real clips. Transcription is English only.
-A game can't be corrected by hand. The Rust version does not have these fixes yet.
+A game can't be corrected by hand. The Rust version has the same fixes. See job 2.
 
 ## What each computer can do
 
