@@ -100,7 +100,7 @@ asks them the same 127 questions and compares the answers, events, database rows
 .venv/bin/python windows/parity/cv-engine/session.py windows/target/debug/clipvault-engine
 ```
 
-It takes about 20 seconds and needs Tesseract and FFmpeg 8 or newer on `PATH`. It says nothing
+It takes about 35 seconds, also opens the library a second time as a newer version would, and needs Tesseract and FFmpeg 8 or newer on `PATH`. It says nothing
 about the real models.
 
 On Linux the Windows engine can go through the same comparison under Wine: pass a script that starts

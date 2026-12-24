@@ -11,7 +11,7 @@ from statistics import median
 
 from clipvault import logbook, places
 from clipvault.domain import JobState
-from clipvault.model_downloads import DEFAULT_MODELS
+from clipvault.model_downloads import model_names
 
 STAGES = (
     ("probing", "Read the file"), ("game", "Identify the game"), ("vision", "Watch the video"),
@@ -211,6 +211,11 @@ class Run:
                      clip=self.clip, action="retryClip", error=error)
 
     @quiet
+    def no_picture(self, error):
+        self.log.add("warning", "media", "no_picture", "No picture could be made for {clip}. The clip itself is not affected.",
+                     clip=self.clip, action="retryClip", error=error)
+
+    @quiet
     def sound(self, noise, trouble):
         """Say what the transcript leaves out."""
         if noise:
@@ -331,6 +336,7 @@ def job_rows(storage, states=(), job_id=None):
             FROM jobs j JOIN clips c ON c.id=j.clip_id LEFT JOIN highlights h ON h.clip_id=c.id
             LEFT JOIN runs r ON r.id=(SELECT MAX(id) FROM runs WHERE clip_id=c.id)
             {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY j.created_at,j.id""", params)]
+    storage.with_pictures(rows, "clip_id")
     for row in rows:
         title, moments = _headline(row["game"], row.pop("facts"))
         row.update(title=title, moment_count=moments, favorite=bool(row["favorite"]),
@@ -359,8 +365,7 @@ def _tally(events):
 
 
 def _model_names(found):
-    names = {spec.repo_id: spec.display_name for spec in DEFAULT_MODELS}
-    names["bge-small"] = names["BAAI/bge-small-en-v1.5"]
+    names = model_names()
     models = [{"role": role, "name": names.get(found[stage]["model_id"], found[stage]["model_id"])}
               for stage, role in (("vision", "Video"), ("transcript", "Speech"), ("embedding", "Search")) if stage in found]
     if "hud" in found:

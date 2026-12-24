@@ -4,12 +4,14 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use cv_core::{EngineError, Json, Object, ProbeResult, Result, pyjson, pytext};
 use cv_library::speech::{Trouble, Troubles};
 use cv_library::{paths, recording::recording_info};
+use cv_vision::games::{CLEAR_PICTURE, picture_detail};
 
 use crate::{models::find_tool, process};
 
@@ -17,13 +19,16 @@ use crate::{models::find_tool, process};
 pub const TIMELINE_SAMPLE_INTERVAL_SECONDS: f64 = 0.5;
 const HDR_TRANSFERS: [&str; 2] = ["smpte2084", "arib-std-b67"];
 const PLAYABLE_CONTAINERS: [&str; 3] = [".mp4", ".mov", ".m4v"];
+/// Where to look for a clip's picture, as parts of its length, until one is clear.
+const THUMBNAIL_MOMENTS: [f64; 6] = [0.3, 0.5, 0.7, 0.15, 0.9, 0.0];
 /// How FFmpeg reaches the video hardware, for builds that cannot read AV1 by themselves.
 const HARDWARE: &str = if cfg!(target_os = "macos") { "videotoolbox" } else { "d3d11va" };
 
 /// What a tool says when the drive failed, not the recording.
 const LOST: [&str; 3] = ["no space left", "input/output error", "permission denied"];
 /// A sound file with nothing in it: 16000 samples a second, one track of 16 bits.
-const SILENCE: &[u8; 44] = b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\x3e\0\0\0\x7d\0\0\x02\0\x10\0data\0\0\0\0";
+const SILENCE: &[u8; 44] =
+    b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\x3e\0\0\0\x7d\0\0\x02\0\x10\0data\0\0\0\0";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Av1 {
@@ -315,12 +320,66 @@ impl Media {
         Ok((outputs, trouble))
     }
 
-    pub fn extract_thumbnail(&self, path: &Path, output: &Path, duration: f64) -> Result<PathBuf> {
+    /// Writes one picture that stands for the clip.
+    ///
+    /// The first choice can be a black loading screen, or lie after the last frame of a file
+    /// whose sound runs longer than its video. So other moments get a turn, and the clearest
+    /// picture is kept. An earlier picture stays until there is a new one.
+    pub fn extract_thumbnail(&self, path: &Path, output: &Path, duration: f64) -> Result<()> {
+        // The folder check and an indexing batch can work on the same clip.
+        static TURN: AtomicUsize = AtomicUsize::new(0);
         parent(output)?;
+        let turn = format!("{:x}-{:x}", std::process::id(), TURN.fetch_add(1, Ordering::Relaxed));
+        let stem = output.file_stem().unwrap_or_default().to_string_lossy();
+        let partial = output.with_file_name(format!("{stem}-{turn}.partial.jpg"));
+        let chosen = partial.with_extension("best");
+        let found = self.clearest(path, &partial, &chosen, duration);
+        let found = found.and_then(|()| fs::rename(&chosen, output).map_err(|error| EngineError::file(&error, output)));
+        for left in [&partial, &chosen] {
+            let _ = fs::remove_file(left);
+        }
+        found
+    }
+
+    fn clearest(&self, path: &Path, partial: &Path, chosen: &Path, duration: f64) -> Result<()> {
         let (options, color) = self.reading(path)?;
-        let (at, filter) = (pytext::float((duration * 0.3).max(0.0)), format!("scale=640:-1{color}"));
-        self.picture(path, options, &at, &["-q:v", "3", "-vf", &filter], output)?;
-        Ok(output.into())
+        let filter = format!("scale=640:-1{color}");
+        let source: [&OsStr; 2] = ["-i".as_ref(), path.as_os_str()];
+        let picture = args(&["-frames:v", "1", "-q:v", "3", "-vf", &filter]);
+        let file = written(partial);
+        let moments = THUMBNAIL_MOMENTS.map(|part| format!("{:.3}", (duration * part).max(0.0)));
+        let (mut best, mut failure, mut patient) = (0.0, None, 2);
+        for at in pytext::unique(moments) {
+            let _ = fs::remove_file(partial);
+            let seek = args(&["-ss", &at]);
+            if let Err(error) = self.run_picture(options, &[&seek, &source, &picture, &file], 180) {
+                failure = Some(error);
+                if best > 0.0 || patient == 0 || !path.exists() {
+                    continue;
+                }
+                patient -= 1;
+                // TS files have no index to jump with, so read up to that point instead.
+                let slow = patience(path)
+                    .and_then(|limit| self.run_picture(options, &[&source, &seek, &picture, &file], limit));
+                if let Err(error) = slow {
+                    failure = Some(error);
+                    continue;
+                }
+            }
+            let shown = picture_detail(partial);
+            if shown > best {
+                best = shown;
+                fs::rename(partial, chosen).map_err(|error| EngineError::file(&error, chosen))?;
+            }
+            if best >= CLEAR_PICTURE {
+                break;
+            }
+        }
+        if best > 0.0 {
+            return Ok(());
+        }
+        let detail = failure.map_or_else(String::new, |error| error.detail);
+        Err(EngineError::media("No picture could be made from this video").with_detail(detail))
     }
 
     /// Whether the Mac's player can open this file. It rejects HEVC tagged hev1, as Steam writes it.

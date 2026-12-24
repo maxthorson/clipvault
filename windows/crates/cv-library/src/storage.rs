@@ -113,7 +113,10 @@ fn bind(value: &Json) -> Result<Value> {
         Json::String(text) => Value::Text(text.clone()),
         other => {
             let kind = pytext::type_name(other);
-            return Err(EngineError::new("ProgrammingError", format!("Error binding parameter: type '{kind}' is not supported")));
+            return Err(EngineError::new(
+                "ProgrammingError",
+                format!("Error binding parameter: type '{kind}' is not supported"),
+            ));
         }
     })
 }
@@ -169,9 +172,10 @@ fn folder_values(change: FolderChange) -> Result<Vec<(&'static str, String)>> {
         // Pasted control characters would break the sidebar. Joiners in emoji stay.
         let shown: String =
             pytext::squeeze(name).chars().filter(|c| get_general_category(*c) != GeneralCategory::Control).collect();
-        if shown.chars().all(|c| {
-            matches!(get_general_category(c), GeneralCategory::Format | GeneralCategory::SpaceSeparator)
-        }) {
+        if shown
+            .chars()
+            .all(|c| matches!(get_general_category(c), GeneralCategory::Format | GeneralCategory::SpaceSeparator))
+        {
             return Err(EngineError::value("folder name cannot be empty"));
         }
         let name = pytext::strip(&shown);
@@ -266,6 +270,67 @@ impl Storage {
         Ok(result)
     }
 
+    // Pictures
+
+    pub fn thumbnail_file(&self, clip: i64) -> PathBuf {
+        self.data_dir.join("thumbnails").join(format!("{clip}.jpg"))
+    }
+
+    /// Points each row at its picture as it is on disk now, or at nothing. `key` holds the clip's id.
+    ///
+    /// The stored path goes stale when the library's folder is moved or renamed.
+    pub fn with_pictures(&self, mut rows: Vec<Object>, key: &str) -> Result<Vec<Object>> {
+        let clip = |row: &Object| row[key].as_i64().unwrap_or_default();
+        let there: HashSet<i64> = if rows.len() < 20 {
+            rows.iter().map(clip).filter(|clip| filled(&self.thumbnail_file(*clip))).collect()
+        } else {
+            let mut found = HashSet::new();
+            for entry in std::fs::read_dir(self.data_dir.join("thumbnails"))? {
+                let entry = entry?;
+                let name = entry.file_name();
+                let number = name.to_str().and_then(|name| name.strip_suffix(".jpg"));
+                let number = number.filter(|number| number.bytes().all(|byte| byte.is_ascii_digit()));
+                if let Some(clip) = number.and_then(|number| number.parse().ok())
+                    && entry.metadata().is_ok_and(|file| file.len() > 0)
+                {
+                    found.insert(clip);
+                }
+            }
+            found
+        };
+        for row in &mut rows {
+            let clip = clip(row);
+            let stored = text(row, "thumbnail_path");
+            let path = if there.contains(&clip) {
+                self.thumbnail_file(clip).to_string_lossy().into_owned()
+            } else if !stored.is_empty() && !filled(Path::new(stored)) {
+                String::new()
+            } else {
+                continue;
+            };
+            row.insert("thumbnail_path".into(), path.into());
+        }
+        Ok(rows)
+    }
+
+    fn pictured(&self) -> Result<Vec<Object>> {
+        let sql = "SELECT id,filepath,fingerprint,duration,thumbnail_path FROM clips ORDER BY updated_at DESC,id DESC";
+        self.with_pictures(rows(&self.connect()?, sql, [], object)?, "id")
+    }
+
+    pub fn clips_without_picture(&self) -> Result<Vec<Object>> {
+        Ok(self.pictured()?.into_iter().filter(|row| text(row, "thumbnail_path").is_empty()).collect())
+    }
+
+    /// Clips whose picture shows one shade, such as a black loading screen. `clear` judges a file.
+    pub fn dark_pictures(&self, clear: impl Fn(&Path) -> bool) -> Result<Vec<Object>> {
+        let dark = |row: &Object| {
+            let path = text(row, "thumbnail_path");
+            !path.is_empty() && !clear(Path::new(path))
+        };
+        Ok(self.pictured()?.into_iter().filter(dark).collect())
+    }
+
     fn recover_interrupted_jobs(&self) -> Result<Vec<Object>> {
         let running: Vec<&str> = JobState::ALL.iter().filter(|s| s.is_running()).map(|s| s.as_str()).collect();
         let marks = marks(running.len());
@@ -280,6 +345,16 @@ impl Storage {
                 object,
             )?;
             execute(db, "UPDATE runs SET outcome='interrupted' WHERE outcome='running'", [])?;
+            // A clip that was being read again keeps its earlier result. Only finished clips are searchable.
+            execute(
+                db,
+                &format!(
+                    "UPDATE jobs SET state='{}',updated_at=CURRENT_TIMESTAMP WHERE state IN ({marks})
+                    AND clip_id IN (SELECT clip_id FROM clips_fts)",
+                    JobState::Complete
+                ),
+                params_from_iter(&running),
+            )?;
             execute(
                 db,
                 &format!(
@@ -383,7 +458,7 @@ impl Storage {
                         updated_at=CURRENT_TIMESTAMP WHERE clip_id=?",
                         (JobState::Queued.as_str(), clip),
                     )?;
-                    let thumbnail = self.data_dir.join("thumbnails").join(format!("{clip}.jpg"));
+                    let thumbnail = self.thumbnail_file(clip);
                     match std::fs::remove_file(&thumbnail) {
                         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                             return Err(EngineError::file(&error, &thumbnail));
@@ -443,21 +518,20 @@ impl Storage {
         activity::job_rows(self, states, job)
     }
 
-    /// Finished clips whose game is unknown and was last looked for by an older version.
+    /// Finished clips that were read with other rules, those with the least to show first.
     ///
-    /// They stay finished, and so stay in the library, until their turn comes. A look
-    /// saves its version, so each clip is listed once per version. One whose file is away
-    /// is left out, because running it would only hide the clip.
-    pub fn unidentified_jobs(&self, version: &str) -> Result<Vec<i64>> {
-        let sql = "SELECT j.id,c.filepath,(SELECT prompt_version FROM artifacts WHERE clip_id=c.id
-                AND stage='game-identification' ORDER BY id DESC LIMIT 1) AS looked
-            FROM jobs j JOIN clips c ON c.id=j.clip_id
-            WHERE j.state='complete' AND c.game='Unknown' ORDER BY j.id";
+    /// They stay finished, and so stay in the library, until their turn comes. One whose
+    /// file is away is left out, because running it would only hide the clip.
+    pub fn outdated_jobs(&self, rules: &str) -> Result<Vec<i64>> {
+        let sql = "SELECT j.id,c.filepath,(SELECT prompt_version FROM artifacts WHERE clip_id=c.id AND stage='rules'
+                AND input_fingerprint=c.fingerprint ORDER BY id DESC LIMIT 1) AS used
+            FROM jobs j JOIN clips c ON c.id=j.clip_id LEFT JOIN highlights h ON h.clip_id=c.id
+            WHERE j.state='complete' ORDER BY c.game<>'Unknown',
+                COALESCE(json_array_length(h.facts,'$.events'),0)>0, c.id DESC";
         let read = |row: &Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
         let found: Vec<(i64, String, Option<String>)> = rows(&self.connect()?, sql, [], read)?;
-        let looked = format!("{version}:");
-        let due = |(_, path, last): &(i64, String, Option<String>)| {
-            !last.as_ref().is_some_and(|last| last.starts_with(&looked)) && Path::new(path).exists()
+        let due = |(_, path, used): &(i64, String, Option<String>)| {
+            used.as_deref() != Some(rules) && Path::new(path).exists()
         };
         Ok(found.into_iter().filter(due).map(|(job, ..)| job).collect())
     }
@@ -532,16 +606,9 @@ impl Storage {
     pub fn complete_clip(&self, clip: i64, metadata: &Object, _vector: &[f64]) -> Result<()> {
         let read = |key: &str, default: Json| bind(metadata.get(key).unwrap_or(&default));
         let mut values = vec![read("game", "Unknown".into())?, read("duration", 0.into())?];
-        for key in [
-            "transcript",
-            "summary",
-            "tags",
-            "onscreen_text",
-            "characters",
-            "locations",
-            "notable",
-            "thumbnail_path",
-        ] {
+        for key in
+            ["transcript", "summary", "tags", "onscreen_text", "characters", "locations", "notable", "thumbnail_path"]
+        {
             values.push(read(key, "".into())?);
         }
         values.push(Value::Integer(clip));
@@ -810,11 +877,12 @@ impl Storage {
             "SELECT c.*,j.state FROM clips c JOIN jobs j ON j.clip_id=c.id {join}
             WHERE j.state='complete' ORDER BY c.updated_at DESC,c.id DESC LIMIT ? OFFSET ?"
         );
-        self.with_highlights(rows(&db, &sql, params_from_iter(values), object)?)
+        self.with_highlights(self.with_pictures(rows(&db, &sql, params_from_iter(values), object)?, "id")?)
     }
 
     pub fn get_clip(&self, clip: i64) -> Result<Option<Object>> {
-        first(&self.connect()?, "SELECT * FROM clips WHERE id=?", [clip], object)
+        let found = first(&self.connect()?, "SELECT * FROM clips WHERE id=?", [clip], object)?;
+        Ok(self.with_pictures(found.into_iter().collect(), "id")?.pop())
     }
 
     /// `get_clip` with everything the detail pane shows.
@@ -860,7 +928,7 @@ impl Storage {
         let sql = format!("SELECT * FROM clips WHERE id IN ({})", marks(clips.len()));
         let found = rows(&self.connect()?, &sql, params_from_iter(clips), object)?;
         let known: HashMap<i64, Object> = found.into_iter().map(|row| (id(&row), row)).collect();
-        Ok(clips.iter().filter_map(|clip| known.get(clip).cloned()).collect())
+        self.with_pictures(clips.iter().filter_map(|clip| known.get(clip).cloned()).collect(), "id")
     }
 
     pub fn with_highlights(&self, mut rows_: Vec<Object>) -> Result<Vec<Object>> {
@@ -912,7 +980,7 @@ impl Storage {
         } else {
             words.iter().map(|word| quoted(word)).collect::<Vec<_>>().join(" OR ")
         };
-        rows(
+        let found = rows(
             &self.connect()?,
             "SELECT c.*,bm25(clips_fts) AS fts_score FROM clips_fts
             JOIN clips c ON c.id=clips_fts.clip_id
@@ -920,7 +988,8 @@ impl Storage {
             ORDER BY fts_score LIMIT ?",
             (wanted, limit),
             object,
-        )
+        )?;
+        self.with_pictures(found, "id")
     }
 
     pub fn embeddings(&self) -> Result<Vec<(i64, Vec<f64>)>> {
@@ -946,6 +1015,10 @@ impl Storage {
         }
         Ok(result)
     }
+}
+
+fn filled(path: &Path) -> bool {
+    path.metadata().is_ok_and(|file| file.len() > 0)
 }
 
 fn id(row: &Object) -> i64 {

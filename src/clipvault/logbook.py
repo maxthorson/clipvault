@@ -14,6 +14,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from clipvault.model_downloads import model_names
+
 LEVELS = ("error", "warning", "info")
 SOURCES = ("models", "pipeline", "media", "library", "engine")
 ACTIONS = ("", "retryClip", "openClip", "downloadModels", "chooseFolder", "rescan",
@@ -221,6 +223,8 @@ def model_event(log, role, kind, **facts):
     known = [("model", "{}"), ("seconds", "{:.1f} s"), ("memory", "{} in memory"), ("attempts", "{} attempts"),
              ("tokens", "{} tokens"), ("characters", "{} characters"), ("finish", "stopped by {}"),
              ("segments", "{} segments")]
+    if facts.get("model"):
+        facts["model"] = model_names().get(facts["model"], facts["model"])
     if facts.get("memory"):
         facts["memory"] = f"{facts['memory'] / 1e9:.1f} GB"
     detail = " · ".join(text.format(facts[key]) for key, text in known if facts.get(key) is not None)

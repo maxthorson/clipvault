@@ -43,7 +43,7 @@ def ask(answers):
 
     fakes = {"mlx_vlm": ModuleType("mlx_vlm"), "mlx_vlm.prompt_utils": ModuleType("mlx_vlm.prompt_utils")}
     fakes["mlx_vlm"].generate = generate
-    fakes["mlx_vlm.prompt_utils"].apply_chat_template = lambda _p, _c, text, num_images: text
+    fakes["mlx_vlm.prompt_utils"].apply_chat_template = lambda _p, _c, text, num_images, **_: text
     before = {name: sys.modules.get(name) for name in fakes}
     sys.modules.update(fakes)
     try:

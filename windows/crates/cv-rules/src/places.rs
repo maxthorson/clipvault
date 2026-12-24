@@ -85,9 +85,7 @@ fn game_modes(game: &str) -> &'static [&'static str] {
     match game {
         "marvel rivals" => &["convergence", "domination", "convoy", "competitive", "quick match"],
         "valorant" => &["competitive", "unrated", "swiftplay", "team deathmatch", "deathmatch", "spike rush"],
-        "overwatch" => {
-            &["control", "escort", "hybrid", "push", "flashpoint", "clash", "competitive", "quick play"]
-        }
+        "overwatch" => &["control", "escort", "hybrid", "push", "flashpoint", "clash", "competitive", "quick play"],
         "fortnite" => ROYALE_MODES,
         _ => &[],
     }
@@ -96,8 +94,7 @@ fn game_modes(game: &str) -> &'static [&'static str] {
 /// Optional facts that only some games print. They are left out when unknown.
 const FACTS: &[&str] =
     &["dimension", "death_places", "advancements", "activities", "progress", "scores", "race_position", "car"];
-const CAUSES: &[&str] =
-    &["lava", "fire", "fall damage", "the void", "the storm", "poison", "hunger", "suffocation"];
+const CAUSES: &[&str] = &["lava", "fire", "fall damage", "the void", "the storm", "poison", "hunger", "suffocation"];
 const NETHER: &[&str] = &["Nether Wastes", "Soul Sand Valley", "Crimson Forest", "Warped Forest", "Basalt Deltas"];
 const END: &[&str] = &["The End", "End Highlands", "End Midlands", "End Barrens", "Small End Islands"];
 
@@ -128,7 +125,7 @@ pub fn maps() -> &'static IndexMap<String, Vec<String>> {
 fn panel(text: &str) -> bool {
     re!(
         search,
-        r"\b(?:inventory|storage|container|backpack|crafting|equipment|loot|loading|please wait|settings|options|main menu|lobby|matchmaking)\b"
+        r"\b(?:inventory|storage|container|backpack|crafting|equipment|loot|loading|please wait|settings|options|main menu|lobby|matchmaking|wake up|pick up|interact)\b"
     )
     .matches(&key(text))
 }
@@ -146,9 +143,9 @@ pub fn titled(game: &str, place: &str, segments: &[ClipEvidence]) -> bool {
     if game == "unknown" {
         return TITLES.values().any(|names| names.contains_key(&place));
     }
-    !segments.iter().any(|part| {
-        part.locations.iter().any(|name| key(name) == place) && panel(&part.onscreen_text.join(" "))
-    })
+    !segments
+        .iter()
+        .any(|part| part.locations.iter().any(|name| key(name) == place) && panel(&part.onscreen_text.join(" ")))
 }
 
 /// What ended the player, only from a printed vocabulary. Any other name may be a person.
@@ -344,7 +341,9 @@ pub fn read(game: &str, samples: &[Sample], counts: &Counter<String>) -> Object 
         match game {
             "valorant" => {
                 let term = site(text(&sample.signals, "callout"));
-                if let Some(name) = term.strip_prefix("mid skirmish ").and_then(|rest| names.get(&format!("skirmish {rest}"))) {
+                if let Some(name) =
+                    term.strip_prefix("mid skirmish ").and_then(|rest| names.get(&format!("skirmish {rest}")))
+                {
                     maps.add(name, 1);
                 }
                 found.extend(callout(&term, &anchors));
@@ -377,8 +376,7 @@ pub fn read(game: &str, samples: &[Sample], counts: &Counter<String>) -> Object 
                 }
             }
             "overwatch" => {
-                for task in
-                    ["escort the payload", "stop the payload", "capture the objective", "defend the objective"]
+                for task in ["escort the payload", "stop the payload", "capture the objective", "defend the objective"]
                 {
                     if lines.contains(task) {
                         tasks.add(task, 1);
@@ -387,7 +385,8 @@ pub fn read(game: &str, samples: &[Sample], counts: &Counter<String>) -> Object 
             }
             "fortnite" => {
                 let code = re!(search, r"(?<!\d)\d{4}-\d{4}-\d{4}(?!\d)");
-                islands.extend(unique(sample.text.iter().flat_map(|line| code.all(line))).into_iter().map(String::from));
+                islands
+                    .extend(unique(sample.text.iter().flat_map(|line| code.all(line))).into_iter().map(String::from));
             }
             "marvel rivals" => {
                 for (arena, area, notice) in TASKS.iter() {
@@ -415,9 +414,7 @@ pub fn read(game: &str, samples: &[Sample], counts: &Counter<String>) -> Object 
     for (code, n) in extra.get("codes").and_then(Json::as_object).into_iter().flatten() {
         islands.add(code.clone(), number(Some(n)) as i64);
     }
-    rows.extend(
-        list(&extra, "areas").iter().map(|row| (row[0].as_str().unwrap().to_string(), number(row.get(1)))),
-    );
+    rows.extend(list(&extra, "areas").iter().map(|row| (row[0].as_str().unwrap().to_string(), number(row.get(1)))));
     let spans = sightings(&rows);
     if game == "minecraft" && !spans.is_empty() {
         // Each biome generates in exactly one dimension.

@@ -82,12 +82,12 @@
 {"kind":"redact","input":["Number 11.",null,[]],"output":"Number 11."}
 {"kind":"redact","input":["",{"filename":"1.mp4","filepath":""},[]],"output":""}
 {"kind":"redact","input":["Tick 0.",null,[]],"output":"Tick 0."}
-{"kind":"redact","input":["Same.",null,[]],"output":"Same."}
-{"kind":"redact","input":["Tick 1.",null,[]],"output":"Tick 1."}
 {"kind":"redact","input":["",{"filename":"2.mp4","filepath":""},[]],"output":""}
-{"kind":"redact","input":["Tick 2.",null,[]],"output":"Tick 2."}
 {"kind":"redact","input":["",{"filename":"3.mp4","filepath":""},[]],"output":""}
+{"kind":"redact","input":["Same.",null,[]],"output":"Same."}
 {"kind":"redact","input":["",{"filename":"4.mp4","filepath":""},[]],"output":""}
+{"kind":"redact","input":["Tick 1.",null,[]],"output":"Tick 1."}
+{"kind":"redact","input":["Tick 2.",null,[]],"output":"Tick 2."}
 {"kind":"redact","input":["Tick 3.",null,[]],"output":"Tick 3."}
 {"kind":"redact","input":["Tick 4.",null,[]],"output":"Tick 4."}
 {"kind":"redact","input":["Tick 5.",null,[]],"output":"Tick 5."}
@@ -148,23 +148,24 @@
 {"kind":"diagnose","input":["ModelDownloadError","Whisper is not downloaded.","",""],"output":"models_missing"}
 {"kind":"redact","input":["ModelDownloadError: Whisper is not downloaded.",null,[]],"output":"ModelDownloadError: Whisper is not downloaded."}
 {"kind":"redact","input":["Indexing could not start because a model is not downloaded.",null,[]],"output":"Indexing could not start because a model is not downloaded."}
+{"kind":"diagnose","input":["ModelDownloadError","BGE Small English v1.5 is not downloaded. Open Settings and download models first.","",""],"output":"models_missing"}
 {"kind":"redact","input":["ModelDownloadError",null,[]],"output":"ModelDownloadError"}
 {"kind":"redact","input":["Search matched words only, because the search model is not downloaded.",null,[]],"output":"Search matched words only, because the search model is not downloaded."}
 {"kind":"redact","input":["InsufficientDiskSpace: Models need 9 bytes",null,[]],"output":"InsufficientDiskSpace: Models need 9 bytes"}
 {"kind":"redact","input":["The models were not downloaded because there is not enough free disk space.",null,[]],"output":"The models were not downloaded because there is not enough free disk space."}
 {"kind":"redact","input":["OSError: disk",null,[]],"output":"OSError: disk"}
-{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 0.0 s \u00b7 5.0 GB in memory",{"filename":"a.mp4","filepath":""},[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 0.0 s \u00b7 5.0 GB in memory"}
+{"kind":"redact","input":["Qwen3.5 9B 4-bit \u00b7 0.0 s \u00b7 5.0 GB in memory",{"filename":"a.mp4","filepath":""},[]],"output":"Qwen3.5 9B 4-bit \u00b7 0.0 s \u00b7 5.0 GB in memory"}
 {"kind":"redact","input":["The video model is loaded and ready.",null,[]],"output":"The video model is loaded and ready."}
-{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 19 characters \u00b7 stopped by stop",{"filename":"a.mp4","filepath":""},[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 19 characters \u00b7 stopped by stop"}
+{"kind":"redact","input":["Qwen3.5 9B 4-bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 19 characters \u00b7 stopped by stop",{"filename":"a.mp4","filepath":""},[]],"output":"Qwen3.5 9B 4-bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 19 characters \u00b7 stopped by stop"}
 {"kind":"redact","input":["The video model gave an unclear answer about part of {clip}, and it was repaired.",null,[]],"output":"The video model gave an unclear answer about part of {clip}, and it was repaired."}
-{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 4 characters \u00b7 stopped by stop",{"filename":"a.mp4","filepath":""},[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 4 characters \u00b7 stopped by stop"}
+{"kind":"redact","input":["Qwen3.5 9B 4-bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 4 characters \u00b7 stopped by stop",{"filename":"a.mp4","filepath":""},[]],"output":"Qwen3.5 9B 4-bit \u00b7 2 attempts \u00b7 40 tokens \u00b7 4 characters \u00b7 stopped by stop"}
 {"kind":"redact","input":["Part of {clip} was left out because the video model's answer could not be used.",null,[]],"output":"Part of {clip} was left out because the video model's answer could not be used."}
-{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 1 attempts \u00b7 320 tokens \u00b7 29 characters \u00b7 stopped by length",{"filename":"a.mp4","filepath":""},[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit \u00b7 1 attempts \u00b7 320 tokens \u00b7 29 characters \u00b7 stopped by length"}
+{"kind":"redact","input":["Qwen3.5 9B 4-bit \u00b7 1 attempts \u00b7 320 tokens \u00b7 29 characters \u00b7 stopped by length",{"filename":"a.mp4","filepath":""},[]],"output":"Qwen3.5 9B 4-bit \u00b7 1 attempts \u00b7 320 tokens \u00b7 29 characters \u00b7 stopped by length"}
 {"kind":"redact","input":["The video model's answer about part of {clip} was cut off, so a detail there may be missing.",null,[]],"output":"The video model's answer about part of {clip} was cut off, so a detail there may be missing."}
-{"kind":"redact","input":["mlx-community/Qwen2.5-VL-7B-Instruct-4bit",null,[]],"output":"mlx-community/Qwen2.5-VL-7B-Instruct-4bit"}
+{"kind":"redact","input":["Qwen3.5 9B 4-bit",null,[]],"output":"Qwen3.5 9B 4-bit"}
 {"kind":"redact","input":["The video model was unloaded to free memory.",null,[]],"output":"The video model was unloaded to free memory."}
 {"kind":"recording","input":["/Volumes/Share/MedalTVCounterStrike220260407101112345.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Counter-Strike 2","game_evidence":"filename","detected":true,"marks":"end"}}}}
-{"kind":"recording","input":["/Volumes/Share/MedalTVCyberpunk207720260407101112.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Cyberpunk 2077","game_evidence":"filename","detected":true,"guessed":true,"marks":"end"}}}}
+{"kind":"recording","input":["/Volumes/Share/MedalTVCyberpunk207720260407101112.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Cyberpunk 2077","game_evidence":"filename","detected":true,"marks":"end"}}}}
 {"kind":"recording","input":["/Volumes/Share/1700000000-medaltvvalorant20260407101112-tr-edit.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name","game":"Valorant","game_evidence":"filename","detected":true,"marks":"end"}}}}
 {"kind":"recording","input":["/Volumes/Share/Medal/Clips/Made by Hand/MedalTVMadebyHand20260407101112.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"2026-04-07T10:11:12","date_source":"filename","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"file name and folder","game":"Made by Hand","game_evidence":"filename","detected":true,"marks":"end"}}}}
 {"kind":"recording","input":["/Volumes/Share/Medal/Clips/Rust/aB3_dE6-gH9jK2.mp4",{"format":{"tags":{}},"streams":[]}],"output":{"game":"","map":"","recorded_at":"","date_source":"","tracks":[],"media":{"file":{"extension":"MP4","encoder":"","creation_time":"","title":""},"video":{"fps":null},"audio":[],"capture":{},"markers":[],"recorder":"Medal","source":{"evidence":"folder","game":"Rust","game_evidence":"folder","detected":true}}}}

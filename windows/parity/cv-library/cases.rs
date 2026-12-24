@@ -4,13 +4,13 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use cv_core::{
-    EmbeddingBatch, EmbeddingProvider, EngineError, JobState, Object, ProviderIdentity, Result, Transcript,
-};
+use cv_core::{EmbeddingBatch, EmbeddingProvider, EngineError, JobState, Object, ProviderIdentity, Result, Transcript};
 use cv_library::discovery::DiscoveryService;
 use cv_library::speech::{self, Heard, Trouble, Troubles};
 use cv_library::storage::FolderChange;
-use cv_library::{Clock, Logbook, Storage, activity, fake_mode, filters, logbook, organize, recorders, recording, search};
+use cv_library::{
+    Clock, Logbook, Storage, activity, fake_mode, filters, logbook, organize, recorders, recording, search,
+};
 use rusqlite::params_from_iter;
 use rusqlite::types::{Value as Stored, ValueRef};
 use serde_json::{Value, json};
@@ -39,10 +39,7 @@ fn answer(kind: &str, input: &Value) -> Value {
         "recording" => recording::recording_info(Path::new(text(&input[0])), &input[1]).into(),
         "has words" => speech::has_words(input[0].as_str().unwrap_or("")).into(),
         "listen" => listen(input),
-        "usable" => {
-            let names = speech::texts(Some(&input[3]));
-            speech::usable(input[0].as_object().unwrap(), text(&input[1]), whole(&input[2]) as usize, &names).into()
-        }
+        "usable" => speech::usable(input[0].as_object().unwrap(), whole(&input[1]) as usize).into(),
         "transcript status" => speech::status(input[0].as_object(), text(&input[1]), text(&input[2])).into(),
         "nearest folders" => recorders::nearest_folders(Path::new(text(&input[0]))).into(),
         _ => panic!("no answer for {kind}"),
@@ -69,7 +66,8 @@ fn listen(input: &Value) -> Value {
     )
     .unwrap();
     let heard = |track: &Heard| {
-        let segments = track.segments.iter().map(|part| json!({"start": part.start, "end": part.end, "text": part.text}));
+        let segments =
+            track.segments.iter().map(|part| json!({"start": part.start, "end": part.end, "text": part.text}));
         json!([track.text, segments.collect::<Vec<_>>()])
     };
     json!([found.iter().map(heard).collect::<Vec<_>>(), noise, order.into_inner().unwrap()])
@@ -382,7 +380,7 @@ impl Script {
             }
             "repair" => fake_mode::repair(db, &self.log)?,
             "refusal" => return Ok(fake_mode::refusal(db, None)?.into()),
-            "unidentified" => return Ok(json!(db.unidentified_jobs(text(&step[1]))?)),
+            "outdated" => return Ok(json!(db.outdated_jobs(text(&step[1]))?)),
             name => panic!("no step {name}"),
         }
         Ok(Value::Null)

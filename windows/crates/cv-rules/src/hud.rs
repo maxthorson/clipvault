@@ -12,10 +12,10 @@ use crate::data::{list, number, object, objects, start, text, texts};
 use crate::games::{self, family};
 use crate::re::{Pattern, full, group, re};
 use crate::titles::{self, RESULTS};
-use crate::{places, player_events};
+use crate::{notices, places, player_events};
 
 /// Part of the stored result's version. It changes whenever the answers may.
-pub const VERSION: &str = "hud-9";
+pub const VERSION: &str = "hud-10";
 
 /// (announcement, pattern for the whole normalized line). Search uses the names too.
 pub const BANNERS: &[(&str, &str)] = &[
@@ -25,7 +25,11 @@ pub const BANNERS: &[(&str, &str)] = &[
     ("clutch", "clutch(?: victory)?|you clutched"),
     (
         "kill",
-        r"you (?:killed|eliminated|have slain(?: an enemy)?)(?: [\w-]{2,24})?|eliminated (?!(?:[b8e]y?|sy|bv)\b)[\w-]{2,24}",
+        concat!(
+            r"you (?:killed|eliminated|have slain(?: an enemy)?)(?: (?!(?:",
+            notices::speech!(),
+            r")\b)[\w-]{2,24})?|eliminated (?!(?:[b8e]y?|sy|bv)\b)[\w-]{2,24}"
+        ),
     ),
     ("double kill", "double kill|doublekill|double elim(?:ination)?"),
     ("triple kill", "triple kill|triplekill|triple elim(?:ination)?"),
@@ -33,7 +37,10 @@ pub const BANNERS: &[(&str, &str)] = &[
     ("team wipe", "enemy team wiped"),
     ("victory", "victory(?: royale)?|(?:round |match )?won|you win|winner winner chicken dinner"),
     ("defeat", "defeat|(?:round |match )?lost|you lose"),
-    ("death", r"(?:you (?:died|were eliminated|have been slain|were killed)|killed by|eliminated by)(?: [\w-]{2,24})?"),
+    (
+        "death",
+        r"(?:you (?:died|have died|were (?:eliminated|killed|slain)|have been (?:slain|killed|eliminated|defeated))|killed by|eliminated by)(?: [\w-]{2,24})?",
+    ),
     ("match point", "match point"),
     ("quick match", "quick match[ -]+(?:convergence|convoy|domination|conquest|clash|resource rumble)"),
     ("timed challenge", "timed challenge|time trial"),
@@ -75,7 +82,7 @@ pub fn classify(text: &str) -> Option<&'static str> {
         let assist = PATTERNS.iter().find(|(label, _)| *label == "assist");
         return assist.filter(|(_, pattern)| pattern.matches(&text)).and_then(|_| label());
     }
-    if re!(start, r"(?:eliminated by|killed by|defeated by|you were (?:killed|eliminated) by)\b").matches(&text) {
+    if re!(start, r"(?:(?:you were |you have been )?(?:eliminated|killed|slain)|defeated) by\b").matches(&text) {
         return Some("death");
     }
     label()
@@ -141,7 +148,9 @@ fn scope(game: &str, family: &str, label: &str, line: &str) -> &'static str {
     }
     let nothing = (family == "racing" && !shared)
         || (matches!(label, "goal" | "save") && family != "sports")
-        || (matches!(family, "sandbox" | "sports") && COMBAT.contains(&label))
+        || (matches!(family, "sandbox" | "sports")
+            && COMBAT.contains(&label)
+            && !(family == "sandbox" && !notices::victim(game, line).is_empty()))
         || (label.starts_with("spike ") && game != "valorant")
         || (label == "kill" && !you && !matches!(game, "fortnite" | "overwatch" | "overwatch 2"));
     if nothing {
@@ -151,7 +160,8 @@ fn scope(game: &str, family: &str, label: &str, line: &str) -> &'static str {
         || matches!(label, "kill" | "death" | "save" | "assist" | "advancement" | "achievement")
         || (label == "goal" && line.starts_with("goal "))
         // Fortnite prints these only over the player's own elimination medal.
-        || (game == "fortnite" && matches!(label, "double kill" | "triple kill" | "quad kill"));
+        || (matches!(label, "double kill" | "triple kill" | "quad kill")
+            && (game == "fortnite" || notices::MEDALS.iter().any(|name| key.starts_with(name))));
     if personal { "player" } else { "match" }
 }
 
@@ -163,8 +173,7 @@ fn event(label: &str, start: Json, scope: &str, source: &str, extra: &Object) ->
         ("", "quick match") => "Quick Match".into(),
         _ => capitalize(label),
     };
-    let mut event =
-        object(json!({"type": label, "start": start, "source": source, "scope": scope, "title": title}));
+    let mut event = object(json!({"type": label, "start": start, "source": source, "scope": scope, "title": title}));
     event.extend(extra.clone());
     event.into()
 }
@@ -218,6 +227,17 @@ fn personal(label: &str) -> Option<(&'static str, &'static Pattern)> {
     Some((label, pattern))
 }
 
+/// Whether a line is this long notice with a wrong letter, which is no contradiction.
+fn misread(phrase: &str, lines: &BTreeSet<String>) -> bool {
+    let first = |text: &str| text.split(' ').next().unwrap_or("").to_string();
+    phrase.chars().count() >= 8
+        && lines.iter().filter(|text| !text.is_empty()).any(|text| {
+            first(text) == first(phrase)
+                && !re!(search, r"\b(?:were|been|got|are|by|team)\b").matches(text)
+                && pytext::ratio(text, phrase) >= 0.85
+        })
+}
+
 /// Notices the vision model attributes to the player. Requires a matching phrase in
 /// independent OCR, an allowed meaning and an appropriate perspective.
 fn personal_awards(
@@ -233,8 +253,8 @@ fn personal_awards(
         let phrase = normalize(phrase);
         let Some((label, pattern)) = personal(&normalize(label)) else { continue };
         if phrase.is_empty()
-            || !lines.contains(&phrase)
             || !segment.onscreen_text.iter().any(|line| normalize(line) == phrase)
+            || !lines.contains(&phrase) && !misread(&phrase, lines)
             || classify(&phrase).is_some_and(|other| other != label)
             || label == "kill" && re!(search, r"\b(?:were|been|got|are)\b").matches(&phrase)
             || !pattern.matches(&phrase)
@@ -291,8 +311,12 @@ pub fn analyze(
             down = player_events::fortnite_deaths(samples);
             player_events::fortnite_kills(samples)
         }
+        _ if games::key(game).starts_with("counter strike") => player_events::counter_strike_events(samples),
         _ => vec![],
     };
+    if !notices::READ.iter().any(|name| game.starts_with(name)) {
+        events.extend(notices::kills(samples, game, normalize));
+    }
     let counted: Counter<String>;
     let callouts = match callouts {
         Some(callouts) => callouts,
@@ -302,8 +326,7 @@ pub fn analyze(
         }
     };
     let mut context = places::read(game, samples, callouts);
-    let (mut names, mut races, mut targets): (Counter<String>, Counter<String>, Counter<String>) =
-        Default::default();
+    let (mut names, mut races, mut targets): (Counter<String>, Counter<String>, Counter<String>) = Default::default();
     let mut observations: Vec<Vec<Json>> = vec![];
     let mut causes: Vec<Sample> = vec![];
     // When a notice was last seen, when its run began, and whether that counted.
@@ -317,8 +340,9 @@ pub fn analyze(
         }
         let mut result = "";
         let lines: BTreeSet<String> = sample.text.iter().map(|line| normalize(line)).collect();
-        let shouted: Vec<&str> =
-            sample.text.iter().filter(|line| !has_small(line)).filter_map(|line| classify(line)).collect();
+        let capitals: BTreeSet<String> =
+            sample.text.iter().filter(|line| !has_small(line)).map(|line| normalize(line)).collect();
+        let shouted: Vec<&str> = capitals.iter().filter_map(|line| classify(line)).collect();
         if family == "racing" {
             for raw in unique(&sample.text) {
                 if re!(full, r"target \d{1,2}:[0-5]\d(?:\.\d{3})?").matches(raw) {
@@ -362,13 +386,19 @@ pub fn analyze(
                     continue; // Credited by name in player_events.
                 }
             }
-            let Some(label) = label else { continue };
-            if ROUND_AWARDS.contains(&label) && !shouted.contains(&label) && !line.starts_with("you ") {
+            if label.is_some_and(|label| ROUND_AWARDS.contains(&label) && !shouted.contains(&label))
+                && !line.starts_with("you ")
+            {
                 continue;
             }
-            let scope = scope(game, family, label, line);
-            if !scope.is_empty() {
+            let scope = label.map_or("", |label| scope(game, family, label, line));
+            if let Some(label) = label.filter(|_| !scope.is_empty()) {
                 labels.insert(label, scope);
+                continue;
+            }
+            let label = notices::meaning(game, line, capitals.contains(line));
+            if !label.is_empty() && !matches!(family, "racing" | "sports") {
+                labels.insert(label, if MOMENTS.contains(&label) { "player" } else { "match" });
             }
         }
         let reasons = match sample.signals.get("cause") {
@@ -432,6 +462,11 @@ pub fn analyze(
             run.0 = t;
         }
     }
+    // A kill counted by its victim replaces the plain reading of the same notice.
+    let at = |event: &Json| number(event.get("start"));
+    let kills = |source: &'static str| move |event: &Json| event["type"] == "kill" && event["source"] == source;
+    let by_name: Vec<f64> = events.iter().filter(|event| kills("personal award")(event)).map(at).collect();
+    events.retain(|event| !kills("HUD")(event) || by_name.iter().all(|t| (at(event) - t).abs() > 2.0));
     attach(&mut events, &mut observations, samples, &causes);
     if !cataloged && text(&context, "map").is_empty() {
         let name = confirmed(&names);
@@ -471,9 +506,8 @@ fn attach(events: &mut [Json], observations: &mut [Vec<Json>], samples: &[Sample
         let found = (!value.is_empty()).then(|| (field.to_string(), value.into()));
         found.into_iter().collect::<Object>()
     };
-    let scope = |extra: &Object| {
-        extra.get("owner").map(|owner| Json::from(if owner == "you" { "player" } else { "match" }))
-    };
+    let scope =
+        |extra: &Object| extra.get("owner").map(|owner| Json::from(if owner == "you" { "player" } else { "match" }));
     for event in events.iter_mut().filter_map(Json::as_object_mut) {
         let (label, start) = (text(event, "type").to_string(), start(event));
         if !applies(&label) {
@@ -523,9 +557,9 @@ fn resolve(events: Vec<Json>) -> Vec<Json> {
             || replay && event["scope"] == "player"
             || lasting && result.iter().any(|other| same(other, event) && start(event) - start(other) < 25.0)
             || event["type"] == "kill"
-                && result.iter().any(|other| {
-                    same(other, event) && other["source"] != event["source"] && apart(other, event) < 2.0
-                });
+                && result
+                    .iter()
+                    .any(|other| same(other, event) && other["source"] != event["source"] && apart(other, event) < 2.0);
         if !covered {
             result.push(event);
         }
@@ -570,7 +604,8 @@ pub fn unpack(raw: &Object, interval: f64) -> Vec<Sample> {
 /// Groups of frames in which the vision model read a Valorant result that supports itself.
 ///
 /// One bare word can be a misread. Requires the banner's own subtitle or the same outcome
-/// in the next group, and never a contradictory reading.
+/// in the next group, and never a contradictory reading. `corroborate` also wants a trace of
+/// the banner in the on-screen text.
 fn round_results(segments: &[ClipEvidence]) -> Vec<(usize, &'static str)> {
     let lines = |part: &ClipEvidence| -> BTreeSet<String> {
         part.onscreen_text.iter().flat_map(|text| pytext::splitlines(text)).map(normalize).collect()
@@ -603,16 +638,46 @@ fn round_results(segments: &[ClipEvidence]) -> Vec<(usize, &'static str)> {
     found
 }
 
+/// Whether the on-screen reader saw something close to this notice.
+///
+/// The vision model can write a likely phrase that is not on screen, and can write it
+/// twice. Of 36 clips, 0.7 kept every real trace. Unrelated text reached it in about 1 of
+/// 100 windows. A phrase printed whole inside a longer line, such as "MATCH REPLAY 01:22 /
+/// 14:30", also counts. One word does not.
+fn traced(hud: &Object, label: &str, start: f64, end: f64) -> bool {
+    let phrases = match label {
+        "victory" => &["won", "enemy team eliminated", "round team elimination"][..],
+        "defeat" => &["lost", "team eliminated"],
+        _ => &[label],
+    };
+    let Some(raw) = hud.get("raw").and_then(Json::as_object) else { return false };
+    let (at, lines) = (list(raw, "at"), list(raw, "lines"));
+    let end = ((end * 2.0) as usize).min(at.len());
+    let shown = &at[((start * 2.0).max(0.0) as usize).min(end)..end];
+    let seen: BTreeSet<usize> =
+        shown.iter().filter_map(Json::as_array).flatten().map(|k| number(Some(k)) as usize).collect();
+    let texts = seen.into_iter().map(|k| normalize(lines[k].as_str().unwrap_or("")));
+    texts.filter(|text| text.chars().count() >= 3).any(|text| {
+        phrases.iter().any(|phrase| {
+            pytext::ratio(&text, phrase) >= 0.7
+                || phrase.contains(' ') && format!(" {text} ").contains(&format!(" {phrase} "))
+        })
+    })
+}
+
 /// Adds announcements that the frames and the vision model agree on.
 pub fn corroborate(hud: &Object, segments: &[ClipEvidence], seconds_per_segment: f64) -> Object {
     let game = text(hud, "game");
     let mut events = list(hud, "events").to_vec();
     let is = |event: &Json, label: &str| event["type"] == label;
     let at = |event: &Json| number(event.get("start"));
-    let seen: Vec<Vec<Option<&str>>> = segments
-        .iter()
-        .map(|segment| segment.onscreen_text.iter().map(|line| classify(line)).collect())
-        .collect();
+    let label = |line: &String| {
+        let meaning = || Some(notices::meaning(game, &normalize(line), !has_small(line)));
+        classify(line).or_else(meaning).filter(|label| !label.is_empty())
+    };
+    let seen: Vec<Vec<Option<&str>>> =
+        segments.iter().map(|segment| segment.onscreen_text.iter().map(label).collect()).collect();
+    let traced = |label: &str, start: f64| traced(hud, label, start - 1.0, start + 2.0 * seconds_per_segment + 1.0);
     let mut runs: HashMap<(&str, &str), (f64, f64)> = HashMap::new();
     let none = Object::new();
     for row in list(hud, "observations") {
@@ -639,7 +704,7 @@ pub fn corroborate(hud: &Object, segments: &[ClipEvidence], seconds_per_segment:
             let start = index as f64 * seconds_per_segment;
             // Direct HUD text wins, including when it shows the other result.
             let read = |event: &Json| RESULTS.iter().any(|label| is(event, label)) && (at(event) - start).abs() < 12.0;
-            if !events.iter().any(read) {
+            if !events.iter().any(read) && traced(label, start) {
                 events.push(event(label, start.into(), "match", "vision", &result_extra("round")));
             }
         }
@@ -656,13 +721,30 @@ pub fn corroborate(hud: &Object, segments: &[ClipEvidence], seconds_per_segment:
         if !lasting && !(label == "match replay" && !map.is_empty() && on_map()) {
             continue;
         }
-        if !events.iter().any(|event| is(event, label)) {
-            let start = first as f64 * seconds_per_segment;
+        let start = first as f64 * seconds_per_segment;
+        if !events.iter().any(|event| is(event, label)) && traced(label, start) {
             events.push(event(label, start.into(), "match", "vision", &none));
         }
     }
     let mut hud = hud.clone();
     hud.insert("events".into(), resolve(events).into());
+    hud
+}
+
+/// Adds the events that the recorder marked and that no reader found.
+pub fn recorded(hud: &Object, recording: &Object) -> Object {
+    let markers = recording.get("media").and_then(Json::as_object).map_or(&[][..], |media| list(media, "markers"));
+    let added = notices::marked(hud, markers, normalize);
+    let mut hud = hud.clone();
+    if added.is_empty() {
+        return hud;
+    }
+    let mut events = list(&hud, "events").to_vec();
+    for (label, t, scope, round) in added {
+        events.push(event(label, t.into(), scope, "recorder", &result_extra(if round { "round" } else { "" })));
+    }
+    events.sort_by(|a, b| number(a.get("start")).total_cmp(&number(b.get("start"))));
+    hud.insert("events".into(), events.into());
     hud
 }
 
@@ -690,9 +772,10 @@ fn royale(hud: &Object, won: f64) -> bool {
     let Some(raw) = hud.get("raw").and_then(Json::as_object) else { return false };
     let lines = list(raw, "lines");
     let banner = |k: &Json| normalize(lines[number(Some(k)) as usize].as_str().unwrap_or("")) == "victory royale";
-    list(raw, "at").iter().enumerate().any(|(i, shown)| {
-        (i as f64 / 2.0 - won).abs() <= 3.0 && shown.as_array().into_iter().flatten().any(banner)
-    })
+    list(raw, "at")
+        .iter()
+        .enumerate()
+        .any(|(i, shown)| (i as f64 / 2.0 - won).abs() <= 3.0 && shown.as_array().into_iter().flatten().any(banner))
 }
 
 /// Two seconds after the event starts, but not after the clip. Python keeps a whole number whole.

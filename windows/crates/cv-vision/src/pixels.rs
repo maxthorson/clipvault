@@ -60,6 +60,39 @@ impl Mask {
     }
 }
 
+/// How many pixels are set in each column of every window of one height.
+pub struct Windows {
+    pub w: usize,
+    /// How many windows there are, one for each line at which one can start.
+    pub h: usize,
+    pub n: Vec<i32>,
+}
+
+impl Windows {
+    pub fn new(mask: &Mask, height: usize) -> Self {
+        let mut sums = mask.columns(0, height);
+        let h = mask.h + 1 - height;
+        let mut n = Vec::with_capacity(h * mask.w);
+        n.extend(&sums);
+        for y in 1..h {
+            for ((sum, old), new) in sums.iter_mut().zip(mask.row(y - 1)).zip(mask.row(y + height - 1)) {
+                *sum += i32::from(*new) - i32::from(*old);
+            }
+            n.extend(&sums);
+        }
+        Self { w: mask.w, h, n }
+    }
+
+    pub fn row(&self, y: usize) -> &[i32] {
+        &self.n[y * self.w..(y + 1) * self.w]
+    }
+
+    /// The sum of every window.
+    pub fn totals(&self) -> Vec<i32> {
+        self.n.chunks_exact(self.w).map(|row| row.iter().sum()).collect()
+    }
+}
+
 /// `np.flatnonzero`
 pub fn places<T>(items: &[T], test: impl Fn(&T) -> bool) -> Vec<usize> {
     items.iter().enumerate().filter(|(_, v)| test(v)).map(|(i, _)| i).collect()

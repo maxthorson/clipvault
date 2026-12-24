@@ -1021,6 +1021,10 @@ struct ModelStatusRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName).font(.callout.weight(.medium))
                 Text(item.repository).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                if !item.notice.isEmpty {
+                    Text(item.notice).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer()
             Text(

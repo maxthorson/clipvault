@@ -1,6 +1,7 @@
 //! `server.py`: answers the app's messages. The contract is the same as on the Mac.
 
 use std::cmp::Reverse;
+use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -12,19 +13,18 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
 use cv_core::{
-    Cancel, EngineError, EventHook, JobState, Json, Object, PROTOCOL_VERSION, Result, VERSION, VisionProvider, pyjson,
-    pytext,
+    Cancel, EmbeddingProvider, EngineError, EventHook, JobState, Json, Object, PROTOCOL_VERSION, Result, VERSION,
+    VisionProvider, pyjson, pytext,
 };
 use cv_library::discovery::{self, DiscoveryService};
 use cv_library::logbook::{self, Entry, Logbook};
 use cv_library::monitoring::Coordinator;
 use cv_library::storage::{FolderChange, SCHEMA_VERSION, Storage};
 use cv_library::{Emit, activity, fake_mode, organize, paths, search};
-use cv_rules::games;
-use cv_vision::ocr;
+use cv_vision::{games, ocr};
 use serde_json::json;
 
-use crate::downloads::{Consent, Downloads, free_space, model_names};
+use crate::downloads::{Consent, Downloads, free_space, model_name, model_names};
 use crate::media::Media;
 use crate::models::{Hardware, VisionModel, choose_files, find_tool, is_program};
 use crate::pipeline::{self, IndexEngine};
@@ -89,6 +89,8 @@ pub struct Backend {
     downloads: Downloads,
     /// With the vision model they were made for.
     providers: Mutex<Option<(VisionModel, Providers)>>,
+    /// The search model alone, while another model is not downloaded.
+    search_only: Mutex<Option<Arc<dyn EmbeddingProvider>>>,
     batch: Mutex<Batch>,
     cancel: AtomicBool,
     playback: Mutex<()>,
@@ -97,6 +99,13 @@ pub struct Backend {
     last_background: Mutex<(String, Vec<i64>)>,
     poll_error: Mutex<Option<(String, Instant)>>,
     coordinator: Arc<Coordinator>,
+    /// Clips whose picture was tried since the engine started, by id and fingerprint.
+    pictured: Mutex<HashSet<(i64, String)>>,
+    /// Clips whose picture shows one shade, once they were looked for.
+    dark: Mutex<Option<Vec<Object>>>,
+    /// Finished clips to read again, and those already tried since the engine started.
+    outdated: Mutex<HashSet<i64>>,
+    read_again: Mutex<HashSet<i64>>,
 }
 
 /// A panic in one answer must not stop the next.
@@ -144,10 +153,14 @@ impl Backend {
             })
         };
         let backend = Arc::new_cyclic(|this: &Weak<Self>| {
-            let (queue, background) = (this.clone(), this.clone());
+            let (queue, background, pictures) = (this.clone(), this.clone(), this.clone());
             let process: Box<dyn Fn() -> Result<Json> + Send + Sync> = Box::new(move || match queue.upgrade() {
                 Some(backend) => guarded(|| backend.process_queue(true)),
                 None => Ok(json!({"started": false, "reason": "busy"})),
+            });
+            let pictures = Box::new(move || match pictures.upgrade() {
+                Some(backend) => guarded(|| backend.make_pictures(4.0)).map(drop),
+                None => Ok(()),
             });
             let report: Emit = Arc::new(move |event, payload| {
                 if let Some(backend) = background.upgrade() {
@@ -158,6 +171,7 @@ impl Backend {
                 Arc::clone(&storage),
                 Arc::clone(&discovery),
                 process,
+                pictures,
                 report,
                 5.0,
                 60.0,
@@ -173,11 +187,16 @@ impl Backend {
                 factory,
                 events,
                 providers: Mutex::default(),
+                search_only: Mutex::default(),
                 batch: Mutex::default(),
                 cancel: AtomicBool::new(false),
                 playback: Mutex::default(),
                 last_background: Mutex::default(),
                 poll_error: Mutex::default(),
+                pictured: Mutex::default(),
+                dark: Mutex::default(),
+                outdated: Mutex::default(),
+                read_again: Mutex::default(),
             }
         });
         backend.downloads.choose(backend.vision_model());
@@ -217,6 +236,54 @@ impl Backend {
 
     fn note(&self, level: &str, source: &str, code: &str, message: &str, action: &str, error: Option<&EngineError>) {
         self.log.add(Entry { level, source, code, message, action, error, ..Entry::default() });
+    }
+
+    /// Gives clips without a picture one, a few at a time and newest first.
+    ///
+    /// This covers waiting clips, and clips whose picture was lost or never made. Runs
+    /// between folder checks, so a large library does not hold anything else up.
+    fn make_pictures(&self, seconds: f64) -> Result<usize> {
+        if !(is_program(&self.media.ffmpeg) && is_program(&self.media.ffprobe)) {
+            return Ok(0);
+        }
+        let (began, mut made, mut all) = (Instant::now(), 0, true);
+        let mut waiting = self.storage.clips_without_picture()?;
+        let mut dark = lock(&self.dark);
+        if dark.is_none() {
+            // Pictures made before black frames were passed over get one more try.
+            let checked = self.storage.get_setting("picturesChecked")?.is_some_and(|value| pytext::truthy(&value));
+            let clear = |path: &Path| games::picture_detail(path) >= games::CLEAR_PICTURE;
+            *dark = Some(if checked { vec![] } else { self.storage.dark_pictures(clear)? });
+        }
+        waiting.extend(dark.iter().flatten().cloned());
+        drop(dark);
+        for clip in waiting {
+            let of = |key: &str| clip[key].as_str().unwrap_or_default();
+            let id = clip["id"].as_i64().unwrap_or_default();
+            let key = (id, of("fingerprint").to_string());
+            let source = Path::new(of("filepath"));
+            if lock(&self.pictured).contains(&key) || !source.is_file() {
+                continue;
+            }
+            if began.elapsed().as_secs_f64() > seconds || self.coordinator.stopping() {
+                all = false;
+                break;
+            }
+            lock(&self.pictured).insert(key); // One try for each start of the engine.
+            let known = clip["duration"].as_f64().filter(|length| *length != 0.0);
+            let length = known.map_or_else(|| self.media.probe(source).map(|probe| probe.duration), Ok);
+            let picture = self.storage.thumbnail_file(id);
+            if length.and_then(|length| self.media.extract_thumbnail(source, &picture, length)).is_ok() {
+                made += 1;
+            }
+        }
+        if all {
+            self.storage.set_setting("picturesChecked", &true.into())?;
+        }
+        if made > 0 {
+            self.emit("libraryChanged", json!({"newJobIds": []}));
+        }
+        Ok(made)
     }
 
     fn background_event(&self, event: &str, payload: Json) {
@@ -276,26 +343,55 @@ impl Backend {
         if let Some((_, providers)) = held.as_ref().filter(|(made_for, _)| *made_for == model) {
             return Ok(providers.clone());
         }
-        let providers = match &self.factory {
+        let mut providers = match &self.factory {
             Some(factory) => factory()?,
             None => self.installed_providers(model)?,
         };
-        let hook = |role: &'static str| -> EventHook {
-            let backend = Arc::downgrade(self);
-            Arc::new(move |kind, facts| {
-                if let Some(backend) = backend.upgrade() {
-                    logbook::model_event(&backend.log, role, kind, facts);
-                }
-            })
-        };
-        providers.vision.set_event_hook(hook("vision"));
-        providers.transcription.set_event_hook(hook("transcription"));
-        providers.embedding.set_event_hook(hook("embedding"));
+        if let Some(search) = lock(&self.search_only).take() {
+            // A search may be using it on another thread, so keep it loaded.
+            providers.embedding = search;
+        }
+        providers.vision.set_event_hook(self.hook("vision"));
+        providers.transcription.set_event_hook(self.hook("transcription"));
+        providers.embedding.set_event_hook(self.hook("embedding"));
         if !providers.notice.is_empty() {
             self.note("warning", "models", "low_graphics_memory", &providers.notice, "", None);
         }
         *held = Some((model, providers.clone()));
         Ok(providers)
+    }
+
+    fn hook(self: &Arc<Self>, role: &'static str) -> EventHook {
+        let backend = Arc::downgrade(self);
+        Arc::new(move |kind, facts| {
+            let Some(backend) = backend.upgrade() else { return };
+            let mut facts = facts.clone();
+            if let Some(Json::String(model)) = facts.get_mut("model") {
+                *model = model_name(model).into();
+            }
+            logbook::model_event(&backend.log, role, kind, &facts);
+        })
+    }
+
+    /// The search model alone. It must work while a new video model is not downloaded yet.
+    fn search_model(self: &Arc<Self>) -> Result<Arc<dyn EmbeddingProvider>> {
+        match self.providers() {
+            Err(error) if error.code == "ModelDownloadError" => {}
+            found => return found.map(|providers| providers.embedding),
+        }
+        // Held first, as in `providers`, so the two never wait for each other.
+        let held = lock(&self.providers);
+        if let Some((_, providers)) = held.as_ref() {
+            return Ok(Arc::clone(&providers.embedding));
+        }
+        let mut alone = lock(&self.search_only);
+        if let Some(model) = alone.as_ref() {
+            return Ok(Arc::clone(model));
+        }
+        let model: Arc<dyn EmbeddingProvider> = Arc::new(BgeCpu::new(&self.downloads.local_path("embedding")?));
+        model.set_event_hook(self.hook("embedding"));
+        *alone = Some(Arc::clone(&model));
+        Ok(model)
     }
 
     /// One call of the 44 methods. An unknown one is a ValueError.
@@ -484,9 +580,10 @@ impl Backend {
 
     fn runtime_status(&self) -> Json {
         let held = lock(&self.providers).as_ref().map(|(_, providers)| providers.clone());
-        let loaded = held.map_or([false; 3], |models| {
-            [models.vision.is_loaded(), models.transcription.is_loaded(), models.embedding.is_loaded()]
-        });
+        let loaded = held.map_or_else(
+            || [false, false, lock(&self.search_only).as_ref().is_some_and(|model| model.is_loaded())],
+            |models| [models.vision.is_loaded(), models.transcription.is_loaded(), models.embedding.is_loaded()],
+        );
         let count = loaded.iter().filter(|loaded| **loaded).count();
         let state = match count {
             3 => "loaded",
@@ -507,6 +604,10 @@ impl Backend {
 
     fn unload(&self) {
         let held = lock(&self.providers).take();
+        let alone = lock(&self.search_only).take();
+        if let Some(model) = alone {
+            model.unload();
+        }
         if let Some((_, models)) = held {
             models.vision.unload();
             models.transcription.unload();
@@ -677,17 +778,41 @@ impl Backend {
         Ok(json!({"path": copy.to_string_lossy(), "copied": true}))
     }
 
-    /// Waiting clips first, including those whose drive has come back. Then finished
-    /// ones whose unknown game deserves another look.
+    fn rules(&self) -> String {
+        pipeline::rules(&self.downloads.deciding())
+    }
+
+    /// Waiting clips first. Then finished ones that were read with older rules.
     fn jobs_to_run(&self) -> Result<Vec<i64>> {
+        let mut jobs = self.waiting_jobs()?;
+        // Without a text reader another look would find less than the first one did.
+        let mut again = if ocr::path().is_some() { self.storage.outdated_jobs(&self.rules())? } else { vec![] };
+        // One try for each start of the engine, so a clip that fails is not tried for ever.
+        again.retain(|job| !lock(&self.read_again).contains(job));
+        *lock(&self.outdated) = again.iter().copied().collect();
+        if !again.is_empty() {
+            self.log.add(Entry {
+                level: "info",
+                source: "pipeline",
+                code: "rules_changed",
+                message: "Clips finished by an earlier version are read again, so that all clips follow the same rules. \
+                          They stay in the library meanwhile, and new clips go first.",
+                detail: &activity::count(again.len() as i64, "clip"),
+                ..Entry::default()
+            });
+        }
+        jobs.extend(again);
+        Ok(jobs)
+    }
+
+    /// New clips, including those whose drive has come back.
+    fn waiting_jobs(&self) -> Result<Vec<i64>> {
         let away = |job: &Object| {
             job["state"] == JobState::Unavailable.as_str()
                 && !Path::new(job["filepath"].as_str().unwrap_or_default()).is_file()
         };
         let waiting = self.storage.list_jobs(&PENDING, None)?;
-        let mut jobs: Vec<i64> = waiting.iter().filter(|job| !away(job)).filter_map(|job| job["id"].as_i64()).collect();
-        jobs.extend(self.storage.unidentified_jobs(games::VERSION)?);
-        Ok(jobs)
+        Ok(waiting.iter().filter(|job| !away(job)).filter_map(|job| job["id"].as_i64()).collect())
     }
 
     fn process_queue(self: &Arc<Self>, background: bool) -> Result<Json> {
@@ -801,15 +926,30 @@ impl Backend {
             progress: &|payload| self.emit("indexProgress", payload),
             cancel: &Stop(&self.cancel),
             log: &self.log,
+            rules: &self.rules(),
         };
-        let mut tried = vec![];
-        for job in jobs {
-            if self.cancel.load(Ordering::SeqCst) {
-                break;
+        let stopped = || self.cancel.load(Ordering::SeqCst);
+        let (mut results, mut tried) = (vec![], HashSet::new());
+        let mut waiting: VecDeque<i64> = jobs.iter().copied().collect();
+        while !stopped()
+            && let Some(next) = waiting.front()
+        {
+            if lock(&self.outdated).contains(next) {
+                // Reading a library again takes long. Clips that came in meanwhile go first.
+                let new = self.waiting_jobs()?;
+                let new = new.into_iter().filter(|job| !tried.contains(job) && !waiting.contains(job));
+                let new: Vec<i64> = new.collect();
+                new.into_iter().rev().for_each(|job| waiting.push_front(job));
             }
-            tried.push(engine.run_job(*job)?);
+            let Some(job) = waiting.pop_front() else { break };
+            let again = lock(&self.outdated).contains(&job);
+            tried.insert(job);
+            results.push(engine.run_job(job)?);
+            if again && !stopped() {
+                lock(&self.read_again).insert(job);
+            }
         }
-        Ok(tried)
+        Ok(results)
     }
 
     fn log_missing_tools(&self) {
@@ -888,8 +1028,8 @@ impl Backend {
     }
 
     fn search(self: &Arc<Self>, params: &Object) -> Result<Json> {
-        let (providers, failed) = match self.providers() {
-            Ok(providers) => (Some(providers), None),
+        let (embedding, failed) = match self.search_model() {
+            Ok(model) => (Some(model), None),
             Err(error) => (None, Some(error)),
         };
         if let Some(error) = &failed {
@@ -897,8 +1037,7 @@ impl Backend {
         }
         let query = params.get("query").map_or_else(String::new, pytext::str);
         let limit = integer(params, "limit", 30)?.max(0) as usize;
-        let embedding = providers.as_ref().map(|providers| &*providers.embedding);
-        let (clips, warning) = search::search(&self.storage, embedding, &query, limit)?;
+        let (clips, warning) = search::search(&self.storage, embedding.as_deref(), &query, limit)?;
         if !warning.is_empty() {
             self.log_search(None);
         }

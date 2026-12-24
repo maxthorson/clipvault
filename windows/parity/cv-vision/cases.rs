@@ -118,24 +118,6 @@ fn frames_of(name: &Value) -> Vec<PathBuf> {
     files
 }
 
-fn same_vote(found: Option<(usize, f32)>, expected: &Value) -> bool {
-    match (found, expected) {
-        (None, Value::Null) => true,
-        (Some((top, score)), wanted) => {
-            wanted[0] == top && wanted[1].as_f64().is_some_and(|wanted| (f64::from(score) - wanted).abs() < 1e-4)
-        }
-        _ => false,
-    }
-}
-
-/// The vote, if the numbers behind it are close enough to Python's.
-fn layout(files: &[PathBuf], input: &Value) -> Value {
-    let rows = games::feature(files).unwrap();
-    let far = rows.concat().iter().zip(floats(&unpacked(&input[1]))).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
-    let same = same_vote(games::decide(&rows), &input[2]);
-    if far < 1e-4 && same { games::visual_vote(files).unwrap().into() } else { json!({"far": far, "same": same}) }
-}
-
 /// A drawn frame, as in cases.py.
 fn frame(spec: &Value) -> Img {
     let numbers = |v: &Value| -> Vec<usize> { v.as_array().unwrap().iter().map(number).collect() };
@@ -208,15 +190,6 @@ fn named(image: &Img, name: &str, said: &Value) -> Value {
         "overwatch_killer" => json!(player_events::overwatch_killer(image, read).unwrap()),
         _ => json!(player_events::rivals_killer(image, read).unwrap()),
     })
-}
-
-/// Rows that lean towards one label, as in cases.py.
-fn leaning(label: usize) -> [Vec<f32>; 4] {
-    let file = data_file("game_layouts.npz");
-    let find = |name| npz::find(&file, name).unwrap().floats();
-    let weights = &find("weights")[label * games::VALUES..];
-    let row: Vec<f32> = find("mean").iter().zip(weights).map(|(mean, weight)| mean + 0.3 * weight + 0.05).collect();
-    std::array::from_fn(|_| row.clone())
 }
 
 /// JPEG files as they would come from a clip.
@@ -317,7 +290,6 @@ fn same_clip((samples, callouts): (Vec<Sample>, Counter<String>), input: &Value)
 fn answer(kind: &str, input: &Value) -> Value {
     let size = |v: &Value| (v[0].as_u64().unwrap() as usize, v[1].as_u64().unwrap() as usize);
     match kind {
-        "layouts" => cv_rules::games::LAYOUT_TITLES.into(),
         "npz" => {
             let arrays = data_file(input.as_str().unwrap());
             let content = |data: &npz::Data| match data {
@@ -359,7 +331,7 @@ fn answer(kind: &str, input: &Value) -> Value {
             let image = &frame(input);
             let health = player_events::fortnite_health(image);
             let (lines, rows) = (player_events::fortnite_feed(image), player_events::rivals_feed(image));
-            json!([player_events::valorant(image), health, lines, rows])
+            json!([player_events::valorant(image), health, lines, rows, player_events::counter_strike(image)])
         }
         "numbers" => {
             let image = &frame(input);
@@ -382,15 +354,10 @@ fn answer(kind: &str, input: &Value) -> Value {
             let (lines, signals, label) = read.run(|| hud::observe(&image, text(&input[1]), read, true)).unwrap();
             json!([lines, unsure(signals), label.map(|label| hash(&label.px))])
         }
-        "decide" => same_vote(games::decide(&leaning(number(&input[0]))), &input[1]).into(),
-        "feature" => {
+        "detail" => {
             let folder = tempfile::tempdir().unwrap();
-            let rows = games::feature(&written(&folder, &input[0], &input[1])).unwrap();
-            rows.concat().iter().zip(floats(&unpacked(&input[2]))).all(|(a, b)| (a - b).abs() < 1e-3).into()
-        }
-        "vote" => {
-            let folder = tempfile::tempdir().unwrap();
-            games::visual_vote(&written(&folder, &input[0], &input[1])).unwrap().into()
+            let files = written(&folder, &json!([input[0]]), &json!([0]));
+            ((games::picture_detail(&files[0]) - input[1].as_f64().unwrap()).abs() < 0.1).into()
         }
         "distinct" => {
             let folder = tempfile::tempdir().unwrap();
@@ -401,7 +368,6 @@ fn answer(kind: &str, input: &Value) -> Value {
         "collect" => collected(input),
         "table" => ocr::labels(text(&input[0]), number(&input[1]), number(&input[2])).into(),
         "map of" => minimap::match_map(&hud::load_frame(&clip(&input[0]).join(text(&input[1]))).unwrap()).into(),
-        "layout of" => layout(&frames_of(&input[0]), input),
         "clip" => whole_clip(input),
         _ => panic!("no answer for {kind}"),
     }

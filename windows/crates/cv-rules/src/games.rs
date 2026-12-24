@@ -1,5 +1,4 @@
 //! `games.py`: names and families of games, and the decision between the evidence for them.
-//! The layout vote itself is `cv_vision::games::visual_vote`.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -14,9 +13,9 @@ use crate::game_names::{self, Support, alike};
 use crate::re::re;
 use crate::synthesis::{game_from_filename, stem};
 
-pub const VERSION: &str = "game-id-v4";
-/// Results from these versions stay valid if `settled` accepts them.
-pub const COMPATIBLE: &[&str] = &["game-id-v3", "game-id-v2"];
+/// Nothing here is learned from anyone's clips. A clip is judged by its own label, its
+/// own picture and general knowledge of games, so every library gets the same rules.
+pub const VERSION: &str = "game-id-v5";
 /// The prompt that asks the vision model for the game.
 pub const IDENTIFY: &str = r#"Identify the video game from the interface in these frames. Use the HUD,
 menu branding, score layout and distinctive game elements. Ignore players' chat,
@@ -93,35 +92,6 @@ pub const IGNORED: &[&str] = &[
     "unknown",
     "video",
 ];
-/// `labels` of game_layouts.npz in its order, including the empty one. A cv-vision test keeps them equal.
-pub const LAYOUT_TITLES: &[&str] = &[
-    "",
-    "Among Us",
-    "Assetto Corsa",
-    "Astroneer",
-    "Balatro",
-    "Big Walk",
-    "Buckshot Roulette",
-    "DayZ",
-    "Fortnite",
-    "Forza Horizon",
-    "Gamble With Your Friends",
-    "Geometry Dash",
-    "MECCHA CHAMELEON",
-    "Marathon",
-    "Marvel Rivals",
-    "Minecraft",
-    "No Man's Sky",
-    "Overwatch",
-    "PEAK",
-    "Planet Coaster 2",
-    "Roblox",
-    "Sledding Game Demo",
-    "The Jackbox Party Starter",
-    "Valorant",
-    "Vein",
-];
-
 /// Other names for one game, as (key, title).
 pub fn aliases() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
     ALIASES.iter().chain(game_names::ALIASES)
@@ -173,27 +143,14 @@ pub(crate) fn named(key: &str, name: &str) -> bool {
     key.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
 }
 
-/// Whether a label names the layout's series. The label can add an edition to it.
-pub fn same(label: &str, layout: &str) -> bool {
-    !label.is_empty() && !layout.is_empty() && format!("{} ", key(label)).starts_with(&format!("{} ", key(layout)))
+/// Whether a title is this one, or an edition of it.
+pub fn same(label: &str, series: &str) -> bool {
+    !label.is_empty() && !series.is_empty() && format!("{} ", key(label)).starts_with(&format!("{} ", key(series)))
 }
 
-/// `_reference`: whether the layout model knows this game.
-pub fn has_layout(title: &str) -> bool {
-    LAYOUT_TITLES.iter().any(|known| same(title, known))
-}
-
-/// Whether a result of an older version still stands. Unknown always gets another look.
-pub fn settled(payload: &Object, version: &str) -> bool {
-    let (game, source) = (text(payload, "game"), text(payload, "source"));
-    if matches!(game, "" | "Unknown") {
-        return false;
-    }
-    if version == "game-id-v2" {
-        // Its layout votes were weaker.
-        return source == "recorder + layout" && same(game, text(payload, "layout"));
-    }
-    source != "vision" || !answer(game).is_empty()
+/// Whether a file or folder name is a game title and not, say, a holiday.
+pub fn familiar(title: &str) -> bool {
+    family(title) != "general" || known_titles().iter().any(|name| same(title, name) || alike(title, name))
 }
 
 /// The title in a vision answer, or "" if it names none or several.
@@ -220,7 +177,7 @@ pub fn known_titles() -> &'static [String] {
         let families = FAMILIES.iter().flat_map(|(_, names)| names.iter().copied());
         let titles = aliases().map(|(_, title)| *title);
         let printed = game_names::PHRASES.iter().map(|(game, _)| *game);
-        let names = families.chain(titles).chain(printed).chain(LAYOUT_TITLES.iter().copied());
+        let names = families.chain(titles).chain(printed).chain(game_names::TITLES.iter().copied());
         names.filter(|name| !name.is_empty()).map(canonical).collect::<BTreeSet<_>>().into_iter().collect()
     });
     &KNOWN
@@ -255,7 +212,8 @@ pub const STILLS: usize = 6;
 pub trait Pictures {
     /// Frames worth asking about: no blank ones, and a picture that stands still only once.
     fn distinct(&self) -> Result<Vec<PathBuf>>;
-    /// Full-size versions of some frames. Used only if the game would otherwise stay unknown.
+    /// Full-size versions of some frames. Used only if the game would otherwise stay
+    /// unknown, or if the picture contradicts the label.
     fn stills(&self, frames: &[PathBuf]) -> Result<Vec<PathBuf>>;
     /// The text on each full-size frame.
     fn pages(&self, stills: &[PathBuf]) -> Result<Vec<Vec<String>>>;
@@ -269,8 +227,6 @@ pub struct Clip<'a> {
     pub recording: &'a Object,
     /// The names of the folders around the clip.
     pub folders: &'a str,
-    /// The answer of `cv_vision::games::visual_vote`, which Python asks in `identify`.
-    pub layout: &'a str,
     pub pictures: &'a dyn Pictures,
 }
 
@@ -301,16 +257,15 @@ struct Looks<'a> {
     origin: Object,
     /// The names of the file and of its folders.
     words: String,
+    usable: Vec<PathBuf>,
+    /// Frames that gave an answer. The others can be tried again, larger.
+    seen: Vec<PathBuf>,
     votes: Vec<String>,
     screen: Vec<String>,
     pages: Vec<Vec<String>>,
 }
 
 impl Looks<'_> {
-    fn disputed(&self) -> bool {
-        !self.clip.layout.is_empty()
-    }
-
     fn labelled(&self, title: &str) -> bool {
         title == self.recorded || title == self.hint
     }
@@ -326,30 +281,47 @@ impl Looks<'_> {
             self.hint = title.clone(); // The picture shows where the spaces belong.
         }
         let agrees = |name: &&str| same(&title, name) || same(name, &title) || alike(&title, name);
-        if let Some(name) = [self.recorded.as_str(), &self.hint, self.clip.layout].into_iter().find(agrees) {
+        if let Some(name) = [self.recorded.as_str(), &self.hint].into_iter().find(agrees) {
             title = name.into();
         }
         self.votes.push(title.clone());
         Ok(title)
     }
 
-    fn in_name(&self, title: &str) -> bool {
-        !title.is_empty() && !self.disputed() && game_names::mentioned(title, &self.words, known_titles())
+    /// Asks about one of up to three separate groups of frames, which makes agreement
+    /// meaningful on long clips. None means that there are no more.
+    fn look(&mut self, index: usize) -> Result<Option<String>> {
+        if index >= self.usable.len().min(3) {
+            return Ok(None);
+        }
+        let group: Vec<PathBuf> = self.usable[index..].iter().step_by(3).cloned().collect();
+        let subset = spread(&group, 3);
+        let title = self.ask(&subset)?;
+        if !title.is_empty() {
+            self.seen.extend(subset);
+        }
+        Ok(Some(title))
     }
 
-    /// The game and where it comes from, if the looks may decide it.
-    fn settle(&self, winner: &str) -> Option<(String, &'static str)> {
-        let source = if !self.disputed() {
-            "vision"
-        } else if winner == self.clip.layout {
-            "vision + layout"
-        } else if self.labelled(winner) {
-            // The picture contradicts the label. A second look must support one side.
-            "vision + label"
-        } else {
-            return None;
-        };
-        (!winner.is_empty()).then(|| (winner.into(), source))
+    fn unseen(&self) -> Vec<PathBuf> {
+        self.usable.iter().filter(|frame| !self.seen.contains(frame)).cloned().collect()
+    }
+
+    /// Reads what some full-size frames print, and returns those frames.
+    fn read(&mut self) -> Result<Vec<PathBuf>> {
+        self.cancel.check()?;
+        let unseen = self.unseen();
+        let chosen = spread(if unseen.is_empty() { &self.usable } else { &unseen }, STILLS);
+        let large = if chosen.is_empty() { vec![] } else { self.clip.pictures.stills(&chosen)? };
+        if !large.is_empty() {
+            self.pages = self.clip.pictures.pages(&large)?;
+        }
+        self.screen = game_names::on_screen(&self.pages, known_titles());
+        Ok(large)
+    }
+
+    fn in_name(&self, title: &str) -> bool {
+        !title.is_empty() && game_names::mentioned(title, &self.words, known_titles())
     }
 
     fn shown(&self, title: &str) -> Support {
@@ -373,126 +345,110 @@ impl Looks<'_> {
         if !enough(found.count, found.others, support) {
             return None;
         }
-        let (title, mut source) = self.settle(&found.title)?;
-        if support == Support::Yes && source == "vision" {
-            let by_name = self.screen.is_empty() && self.in_name(&title);
-            source = if by_name { "vision + name" } else { "vision + screen text" };
+        let source = if support != Support::Yes {
+            "vision"
+        } else if self.screen.is_empty() && self.in_name(&found.title) {
+            "vision + name"
+        } else {
+            "vision + screen text"
+        };
+        Some((found.title, source))
+    }
+
+    /// The label stands unless the picture shows another game and its text proves it.
+    /// One look finds out, and it is the only cost when they agree.
+    fn check(&mut self, label: &str, source: &str) -> Result<(String, String)> {
+        let mut index = 0;
+        while let Some(title) = self.look(index)? {
+            index += 1;
+            let agrees = |title: &str| game_names::series(title).0 == game_names::series(label).0;
+            if title.is_empty() || title == self.hint || agrees(&title) {
+                let named = if self.recorded.is_empty() { &self.hint } else { label };
+                return Ok((named.into(), source.into()));
+            }
         }
-        Some((title, source))
+        let found = game_names::agree(&self.votes);
+        if !found.title.is_empty() && found.count >= 2 && found.one && found.others == 0 {
+            self.read()?;
+            if self.screen.is_empty() {
+                self.screen = game_names::on_screen(&self.pages, std::slice::from_ref(&found.title));
+            }
+            if game_names::supports(&self.screen, &found.title) == Support::Yes {
+                return Ok((found.title, "vision + screen text".into()));
+            }
+        }
+        Ok((label.into(), source.into()))
     }
 }
 
-/// Combines independent evidence into `{game, family, source, layout}`.
+/// Combines independent evidence into `{game, family, source}`.
 ///
 /// The filename is written by the recorder, so those two agreeing counts as one label.
-/// Pass an earlier result for the same footage and vision model as `previous` to avoid
-/// asking the model again. An unknown game also carries what `from_segments` needs.
-pub fn identify(
-    clip: &Clip,
-    vision: &dyn VisionProvider,
-    cancel: &dyn Cancel,
-    previous: Option<&Object>,
-) -> Result<Object> {
-    let layout = clip.layout;
+/// An unknown game also carries what `from_segments` needs.
+pub fn identify(clip: &Clip, vision: &dyn VisionProvider, cancel: &dyn Cancel) -> Result<Object> {
     let recorded = canonical(text(clip.recording, "game"));
     let (hint, origin) = written(clip.filename, clip.recording);
     let named = if is_set(&origin, "game_evidence") { text(&origin, "game_evidence") } else { "filename" };
     let named = named.to_string();
-    let by = if recorded.is_empty() { named.clone() } else { "recorder".into() };
-    let label = if recorded.is_empty() { hint.clone() } else { recorded.clone() };
-    let result = |title: &str, source: &str| {
-        Ok(object(json!({"game": title, "family": family(title), "source": source, "layout": layout})))
+    let result =
+        |title: &str, source: &str| Ok(object(json!({"game": title, "family": family(title), "source": source})));
+    let label = if !recorded.is_empty() && (recorded == hint || hint.is_empty()) {
+        Some((recorded.clone(), "recorder"))
+    } else if !hint.is_empty() && recorded.is_empty() && (familiar(&hint) || is_set(&origin, "detected")) {
+        Some((hint.clone(), named.as_str()))
+    } else {
+        None
     };
-
-    if let Some(agreeing) = [&recorded, &hint].into_iter().find(|name| same(name, layout)) {
-        let by = if *agreeing == recorded { "recorder" } else { &named };
-        return result(agreeing, &format!("{by} + layout"));
-    }
-    if !layout.is_empty() && label.is_empty() {
-        return result(layout, "layout");
-    }
-    if !recorded.is_empty() && layout.is_empty() && (recorded == hint || hint.is_empty()) {
-        return result(&recorded, "recorder");
-    }
-    if !hint.is_empty()
-        && recorded.is_empty()
-        && layout.is_empty()
-        && (has_layout(&hint) || family(&hint) != "general")
-    {
-        return result(&hint, &named);
-    }
-    if let Some(previous) = previous.filter(|_| label.is_empty()) {
-        let game = text(previous, "game");
-        if text(previous, "source") == "vision" && !answer(game).is_empty() {
-            return result(game, "vision");
-        }
+    let mut looks = Looks {
+        clip,
+        vision,
+        cancel,
+        recorded,
+        hint,
+        origin,
+        words: format!("{} {}", stem(clip.filename), clip.folders),
+        usable: clip.pictures.distinct()?,
+        seen: vec![],
+        votes: vec![],
+        screen: vec![],
+        pages: vec![],
+    };
+    if let Some((label, source)) = label {
+        let (title, source) = looks.check(&label, source)?;
+        return result(&title, &source);
     }
 
-    let words = format!("{} {}", stem(clip.filename), clip.folders);
-    let (votes, screen, pages) = (vec![], vec![], vec![]);
-    let mut looks = Looks { clip, vision, cancel, recorded, hint, origin, words, votes, screen, pages };
-    let usable = clip.pictures.distinct()?;
-    let mut seen: Vec<PathBuf> = vec![];
-    // Separate frame groups make agreement meaningful on long clips.
-    for index in 0..usable.len().min(3) {
-        let group: Vec<PathBuf> = usable[index..].iter().step_by(3).cloned().collect();
-        let subset = spread(&group, 3);
-        let title = looks.ask(&subset)?;
+    let mut index = 0;
+    while let Some(title) = looks.look(index)? {
+        index += 1;
         if title.is_empty() {
             continue;
         }
-        seen.extend(subset); // Frames without an answer can be tried again, larger.
         let found = game_names::agree(&looks.votes);
         let agreed = found.count >= 2 && found.one;
-        if agreed
-            || (!looks.disputed() && (looks.labelled(&title) || (found.others == 0 && looks.in_name(&title))))
-        {
+        if agreed || looks.labelled(&title) || (found.others == 0 && looks.in_name(&title)) {
             break;
         }
     }
     let found = game_names::agree(&looks.votes);
     let winner = found.title.as_str();
-    if looks.disputed() {
-        if let Some((title, source)) = looks.settle(winner) {
-            return result(&title, source);
-        }
-        // An unfamiliar game can resemble a known one, so its label stands. The
-        // model knows this one and still prefers another. Neither name is safe.
-        if !has_layout(&label) {
-            return result(&label, &by);
-        }
-    } else {
-        if !winner.is_empty() && (looks.labelled(winner) || (found.count >= 2 && found.one)) {
-            return result(winner, "vision");
-        }
-        if !winner.is_empty() && found.others == 0 && looks.in_name(winner) {
-            return result(winner, "vision + name");
-        }
-        if !looks.recorded.is_empty() {
-            return result(&looks.recorded, &by);
-        }
-        if !looks.hint.is_empty() && (family(&looks.hint) != "general" || is_set(&looks.origin, "detected")) {
-            return result(&looks.hint, &by);
-        }
+    if !winner.is_empty() && (looks.labelled(winner) || (found.count >= 2 && found.one)) {
+        return result(winner, "vision");
+    }
+    if !winner.is_empty() && found.others == 0 && looks.in_name(winner) {
+        return result(winner, "vision + name");
+    }
+    if !looks.recorded.is_empty() {
+        return result(&looks.recorded, "recorder");
     }
 
     // From here on the game would stay unknown. Read the screen, then look closer.
-    let unseen: Vec<PathBuf> = usable.iter().filter(|frame| !seen.contains(frame)).cloned().collect();
-    cancel.check()?;
-    let chosen = spread(if unseen.is_empty() { &usable } else { &unseen }, STILLS);
-    let large = if chosen.is_empty() { vec![] } else { clip.pictures.stills(&chosen)? };
-    if !large.is_empty() {
-        looks.pages = clip.pictures.pages(&large)?;
-    }
-    looks.screen = game_names::on_screen(&looks.pages, known_titles());
+    let unseen = looks.unseen();
+    let large = looks.read()?;
     if let Some((title, source)) = looks.closed() {
         return result(&title, source);
     }
-    if !looks.hint.is_empty()
-        && !looks.disputed()
-        && looks.votes.is_empty()
-        && looks.shown(&looks.hint) == Support::Yes
-    {
+    if !looks.hint.is_empty() && looks.votes.is_empty() && looks.shown(&looks.hint) == Support::Yes {
         return result(&looks.hint, &format!("{named} + screen text"));
     }
     // A desktop or a web page is not a game. More questions would only invite a guess.
@@ -511,9 +467,9 @@ pub fn identify(
             }
         }
     }
-    let mut unknown = result("Unknown", if looks.disputed() { "conflict" } else { "unresolved" })?;
+    let mut unknown = result("Unknown", "unresolved")?;
     // Kept for `from_segments`, which can settle an unknown game later.
-    unknown.extend(object(json!({"votes": looks.votes, "screen": looks.screen, "pictures": usable.len()})));
+    unknown.extend(object(json!({"votes": looks.votes, "screen": looks.screen, "pictures": looks.usable.len()})));
     Ok(unknown)
 }
 
