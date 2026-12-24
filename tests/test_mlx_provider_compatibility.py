@@ -85,6 +85,15 @@ def test_vision_json_parser_recovers_complete_fields_before_truncation():
     assert parsed == {"game": "Fortnite", "tags": ["combat"]}
 
 
+def test_a_nested_object_never_stands_in_for_a_cut_off_answer():
+    parsed = _json_object(
+        '{"game":"Valorant","onscreen_text":["WON"],'
+        '"notable":[{"type":"kill"},{"type":"de'
+    )
+
+    assert parsed == {"game": "Valorant", "onscreen_text": ["WON"]}
+
+
 def test_vision_provider_abstains_after_two_unparseable_responses(monkeypatch):
     calls, templates = [], []
 

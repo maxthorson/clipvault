@@ -117,12 +117,13 @@ class Backend:
 
     def providers(self):
         if self._providers is None:
-            self._providers = self.provider_factory()
-            for key, provider in zip(self._provider_keys, self._providers, strict=False):
-                self._listen(key, provider)
+            providers = self.provider_factory()
             if self._search_only is not None:
-                self._search_only.unload()
-                self._search_only = None
+                # A search may be using it on another thread, so keep it loaded.
+                providers = (*providers[:2], self._search_only)
+            for key, provider in zip(self._provider_keys, providers, strict=False):
+                self._listen(key, provider)
+            self._providers, self._search_only = providers, None
         return self._providers
 
     def _listen(self, key, provider) -> None:
@@ -134,12 +135,14 @@ class Backend:
         try:
             return self.providers()[2]
         except ModelDownloadError:
-            if self._search_only is None:
+            model = self._search_only
+            if model is None:
                 from clipvault.providers.mlx import MLXEmbeddingProvider
 
-                self._search_only = MLXEmbeddingProvider(self.model_downloads.local_path("embedding"))
-                self._listen("embedding", self._search_only)
-            return self._search_only
+                model = MLXEmbeddingProvider(self.model_downloads.local_path("embedding"))
+                self._listen("embedding", model)
+                self._search_only = model
+            return model
 
     def taxonomy(self, embeddings) -> TaxonomyEngine:
         if self._taxonomy_engine is None:

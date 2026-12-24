@@ -56,14 +56,14 @@ def _json_object(text: str) -> dict:
         try:
             value, _ = decoder.raw_decode(candidate[start:])
         except json.JSONDecodeError:
-            continue
-        if isinstance(value, dict):
-            return value
-    # If generation hit its token limit inside the final field, preserve only
-    # complete top-level fields. This is deterministic and cannot invent data.
-    for start, character in enumerate(candidate):
-        if character != "{":
-            continue
+            pass
+        else:
+            if isinstance(value, dict):
+                return value
+        # If generation hit its token limit inside the final field, preserve only
+        # complete top-level fields. This is deterministic and cannot invent data.
+        # Do this before looking further in, where a nested object would pass for
+        # the whole answer.
         stack = []
         boundaries = []
         in_string = False

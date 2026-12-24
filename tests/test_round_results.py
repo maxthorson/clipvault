@@ -63,6 +63,18 @@ def test_vision_alone_never_makes_an_event(groups, label, text):
     assert hud.corroborate(facts, segments(*groups), 3)["events"] == []
 
 
+@pytest.mark.parametrize("groups,label,text", [
+    ([["MATCH REPLAY"], ["MATCH REPLAY"]], "match replay", "MATCH REPLAY 01:22 / 14:30"),
+    ([["BUY PHASE"], ["BUY PHASE"]], "buy phase", "BUY PHASE - PRESS B TO OPEN SHOP"),
+])
+def test_a_phrase_printed_inside_a_longer_line_is_a_trace(groups, label, text):
+    assert [event[0] for event in results(groups, text=[text])] == [label]
+
+
+def test_one_word_inside_a_longer_line_is_no_trace():
+    assert results([["WON"], ["WON"]], text=["we won that one easily"]) == []
+
+
 def test_a_trace_from_another_moment_is_no_support():
     rows = [{"time": i/2, "text": ["TEAM ELIMINATED"] if i > 40 else []} for i in range(60)]
     facts = {"events": [], "observations": [], "game": "valorant", "raw": hud.pack(rows)}
