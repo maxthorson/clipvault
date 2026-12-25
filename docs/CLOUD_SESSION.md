@@ -25,7 +25,7 @@ computer, can continue without the earlier chat.
 - Keep `README.md` as it is. It still names Qwen2.5-VL and only lists MP4, MOV and M4V. Tell the owner, don't edit.
 - Only mute per track and one master volume. No speed or frame-step control, because the Mac app has none.
 
-## Job 1: the Qwen3.5-9B switch (indexing still needs the Mac)
+## Job 1: the Qwen3.5-9B switch (library indexed on December 25)
 
 A benchmark on the owner's clips favored Qwen3.5-9B over Qwen2.5-VL 7B: announcements read 77 against 52 of 97,
 games from pictures alone 85 against 43 of 143, own kills found 13 against 4 with 6 false for both. It is slower
@@ -65,15 +65,16 @@ the on-screen readers, not from the vision model:
 
 - The first full run with the new model stopped after 86 of 615 clips on December 24, when the Mac ran out of battery and
   the drive was gone. The library was intact.
-- **A second run, with the rules of job 3, started that afternoon** and needs about 18 hours. It first reads the 240
-  clips that are also on the owner's network drive, then the other 383 from the LEXAR drive, which is connected again.
-  Look in `build/Highlights/reindex-rules-2026-12-24.log`: `DONE` means finished, `STOP` gives the reason it ended early.
-- `reindex-again.sh` waits for that run and then does it once more for clips that failed or were skipped. Its log is
-  `reindex-again-2026-12-24.log`. One new clip on the network drive is damaged and will keep failing.
+- **The second run, with the rules of job 3, finished on December 25.** 622 of 623 clips are complete with the current
+  rules, and the integrity check passed. None of the 622 has game Unknown. Every game in a file name matches the stored
+  one. Of the 284 clips complete before, four desktop captures changed game, from Overwatch to Valorant (3) or Brawlhalla
+  (1). Nobody has checked which is right.
+- One new clip on the network drive is damaged: `ffmpeg` cannot decode it, also in the extra run for failed clips.
+  The logs are `build/Highlights/reindex-rules-2026-12-24.log` and `reindex-again-2026-12-24.log`.
 - `build/Highlights/reindex-rules.py <library> <clips folder>` runs it, with the environment below. It waits while the
   folder is away or the app is open, and skips clips that already have the current rules. Clips keep their entry when they are found on another drive, because the content is compared.
-- The four clips stored in `build/Highlights/Clips` now point to the network drive too. Adding those files again after the
-  run points them back.
+- The four clips stored in `build/Highlights/Clips` now point to the network drive too. Adding those files again points
+  them back. This has not been done yet.
 - `Clipvault-Context.app` was rebuilt from `main` after job 3, and the model is in the library's model cache. The library as it was before this
   run, with its integrity check passed, is in `build/Highlights/Backups/2026-12-24-before-qwen35/`.
 - `reindex.py` is the older script and does not know the new rules. For either one, use `CLIPVAULT_DATA_DIR=<library>`, `HF_HUB_OFFLINE=1` and `caffeinate -i`, and leave fake providers off.
@@ -158,7 +159,7 @@ Still open:
 
 1. **Use the window by hand while clips are analyzed**: scroll, switch pages, search, play, export and quit. The engine was
    timed, but nobody has clicked through the app. If the cursor spins, see "Keep the window answering" in the handoff.
-2. Clips on the LEXAR drive, which was not connected.
+2. `tools/score_events.py` on the reviewed clips on the LEXAR drive. The drive is connected again.
 3. Ask the owner before scanning the whole library. A scan reads every finished clip again after the new ones, for about
    100 seconds per clip. To try a few clips only, use a separate library.
 4. 8 of the 289 clips whose game was looked up in the `--context` library were identified by picture layout alone. These
