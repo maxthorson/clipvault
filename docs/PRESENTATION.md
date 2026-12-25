@@ -1,6 +1,6 @@
 # Clipvault on the owner Mac
 
-Open `build/Highlights/Clipvault-Context.app` beside its existing Library directory.
+Open `build/Highlights/Clipvault.app` beside its existing Library directory.
 Quit the older Clipvault app first. The builds share data. Use the new build for
 indexing so it saves content titles and personal events. Build offline with
 `bash tools/build_presentation.sh --context`. This preserves the selected folder.

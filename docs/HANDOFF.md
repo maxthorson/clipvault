@@ -237,9 +237,11 @@ bash tools/build_macos_app.sh
 bash tools/build_presentation.sh --context
 ```
 
-The last step refreshes the offline demo from `build/macos/Clipvault.app`.
+The last step refreshes the offline demo. It takes the bundled runtime from
+`build/macos/Clipvault.app`, or from the current demo if that is missing, and
+deletes the version it replaces.
 On the owner Mac, quit older builds first. The current demo is
-`build/Highlights/Clipvault-Context.app`. Its adjacent `Library` stores the
+`build/Highlights/Clipvault.app`. Its adjacent `Library` stores the
 index and references the owner's model cache. A new clone has neither.
 Use **Import clips** to test one file. A folder scan can start the entire
 backlog. Reimport selected clips to refresh older metadata. Do not assume

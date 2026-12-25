@@ -11,17 +11,14 @@ target=Clipvault.app
 if [[ ${1:-} == --context ]]; then
   P="$PWD/build/Highlights"
   bundle=com.clipvault.context
-  target=Clipvault-Context.app
-elif [[ ${1:-} == --games ]]; then
-  P="$PWD/build/Highlights"
-  bundle=com.clipvault.games
-  target=Clipvault-Games.app
-elif [[ ${1:-} == --highlights ]]; then
-  P="$PWD/build/Highlights"
-  bundle=com.clipvault.highlights
+elif [[ -n ${1:-} ]]; then
+  echo "Unknown option: $1" >&2
+  exit 2
 fi
 T="$PWD/build/verification"
+# The bundled runtime comes from a fresh full build if there is one, else from the app being replaced.
 base="$PWD/build/macos/Clipvault.app"
+if [[ ! -d "$base" ]]; then base="$P/$target"; fi
 test -x "$base/Contents/Resources/backend/bin/python"
 mkdir -p "$P"/{Library,Clips,Import} "$T"
 export CLANG_MODULE_CACHE_PATH="$T/clang" SWIFTPM_MODULECACHE_OVERRIDE="$T/mod"
@@ -45,11 +42,12 @@ codesign --force --deep --sign - "$app"
 if [[ ! -e "$P/Library/models" && ! -L "$P/Library/models" ]]; then
   ln -s "$HOME/Library/Application Support/ClipVault/models" "$P/Library/models"
 fi
-if [[ ${1:-} != --games && ${1:-} != --context ]]; then
+if [[ ${1:-} != --context ]]; then
   "$backend/bin/clipvault" --data-dir "$P/Library" configure "$P/Clips"
   "$backend/bin/clipvault" --data-dir "$P/Library" models status
 fi
 codesign --verify --deep --strict "$app"
 if [[ -d "$P/$target" ]]; then mv "$P/$target" "$stage/prior.app"; fi
 mv "$app" "$P/$target"
+rm -rf "$stage"
 echo "Ready in $P"
