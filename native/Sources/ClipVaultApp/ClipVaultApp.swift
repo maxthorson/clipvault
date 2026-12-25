@@ -287,7 +287,7 @@ struct LibraryView: View {
         let digest = digests.digest(of: model.clips, revision: model.clipsRevision, game: selectedGame)
         let (games, visibleClips, featured, months) = (digest.games, digest.visibleClips, digest.featured, digest.months)
         let folder = self.folder, folders = model.folders
-        ScrollView {
+        SteadyScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 16) {
                     VaultSectionHeader(
@@ -701,7 +701,7 @@ struct SearchView: View {
 
     var body: some View {
         let folders = model.folders
-        ScrollView {
+        SteadyScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VaultSectionHeader(
                     title: "Search",

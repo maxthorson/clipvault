@@ -108,6 +108,33 @@ struct MomentStrip: View {
     }
 }
 
+/// A page that scrolls and holds pictures or a grid.
+///
+/// With scroll bars set to always show, a bar takes width from the page. A narrower
+/// 16:9 picture is also shorter, so the page can fit without the bar, which widens it
+/// again until it needs the bar. In a plain ScrollView that never ends and the window
+/// freezes. Here the page always leaves room for the bar, so its height stays the same.
+struct SteadyScrollView<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var barStyle = NSScroller.preferredScrollerStyle
+
+    private var barWidth: CGFloat {
+        barStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
+    var body: some View {
+        GeometryReader { page in
+            ScrollView {
+                content.frame(width: max(0, page.size.width - barWidth), alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
+            barStyle = NSScroller.preferredScrollerStyle
+        }
+    }
+}
+
 enum VaultMetrics {
     static let cornerRadius: CGFloat = 14
     static let hairline = Color.primary.opacity(0.10)
