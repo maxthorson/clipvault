@@ -75,7 +75,7 @@ the on-screen readers, not from the vision model:
   folder is away or the app is open, and skips clips that already have the current rules. Clips keep their entry when they are found on another drive, because the content is compared.
 - The four clips stored in `build/Highlights/Clips` now point to the network drive too. Adding those files again points
   them back. This has not been done yet.
-- `Clipvault-Context.app` was rebuilt from `main` after job 3, and the model is in the library's model cache. The library as it was before this
+- The app was rebuilt from `main` after job 3 and is now named `Clipvault.app` (before: `Clipvault-Context.app`), and the model is in the library's model cache. The library as it was before this
   run, with its integrity check passed, is in `build/Highlights/Backups/2026-12-24-before-qwen35/`.
 - `reindex.py` is the older script and does not know the new rules. For either one, use `CLIPVAULT_DATA_DIR=<library>`, `HF_HUB_OFFLINE=1` and `caffeinate -i`, and leave fake providers off.
 - Its `current()` now also checks the vision model, so clips done with the old model are not skipped. The script is
