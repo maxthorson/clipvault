@@ -40,7 +40,7 @@ struct ClipDetailView: View {
     }
 
     private func playerColumn(_ clip: ClipRecord) -> some View {
-        ScrollView {
+        SteadyScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 8) {
                     Button(action: close) { Label(backTitle, systemImage: "chevron.left") }

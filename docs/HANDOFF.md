@@ -91,6 +91,9 @@ The spinning cursor means the main thread is waiting. These rules keep it free:
   `Coalescer`, which always runs once more at the end. Refresh at once for a press.
 - Reach clip files through `DriveAccess`, because a sleeping drive can take seconds to
   answer. Load pictures through `ThumbnailStore`.
+- Scroll pictures and grids in `SteadyScrollView`. In a plain `ScrollView`, a bar that is
+  set to always show narrows the page, which makes a 16:9 picture shorter. If the page then
+  fits, the bar goes, the page grows and needs the bar again, and the window never recovers.
 - Work out what a card or page shows once, in `ClipRecord.init` or `LibraryDigest`.
 - In the engine, a slow request goes in `SLOW_METHODS`, or in `MODEL_METHODS` if it uses
   the models. Any other method holds up every request behind it.
