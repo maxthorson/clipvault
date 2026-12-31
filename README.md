@@ -1,12 +1,22 @@
 # Clipvault
 
-Find any moment in your gameplay clips by what happened, who said what, or where it was, all on your own Mac.
+Find any moment in your gameplay clips by what happened, who said what, or where it was, all on your own computer.
 
 <!-- Hero GIF: type `my kills Mid Vent`, the clip opens at the moment -->
 
 Clipvault is a local open source tool to help organize and create a searchable database of your clips.
 
 The whole point is to be able to find funny moment, times where your friends said things, cool moments, that may not always be tracked by the clipping software you use. Softwares like Medal and Steelseries GG either require an always online approach to have your clips, or a lack of good tagging for things that happen within the clip, making finding an old good clip difficult to do. However, what reason does anyone have to upload all of their clips to the cloud for some simple processing? In comes Clipvault. Everything is locally processed and thus, everything stays on your computer and nice and secure.
+
+## Mac and Windows
+
+| | Mac | Windows |
+| --- | --- | --- |
+| Built with | SwiftUI app, Python engine | App and engine both in Rust |
+| Where | `main` (this branch) | [`windows-rust`](https://github.com/maxthorson/clipvault/tree/windows-rust/windows) branch, in `windows/` |
+| State | The main version | Works, but unfinished. Only tested on one Windows 11 laptop so far |
+
+The Windows version is a port of the Mac one, made to look and work the same.
 
 ## What it does
 
@@ -26,18 +36,28 @@ The whole point is to be able to find funny moment, times where your friends sai
 
 ## Privacy
 
-Everything runs on your Mac. Clipvault has no account, no telemetry and no cloud processing. The only time it goes online is when you choose to download the models in Settings. Your index and transcripts stay in `~/Library/Application Support/Clipvault`, and your clips stay where they are.
+Everything runs on your computer. Clipvault has no account, no telemetry and no cloud processing. The only time it goes online is when you choose to download the models in Settings. Your index and transcripts stay in `~/Library/Application Support/Clipvault` on Mac or `%LOCALAPPDATA%\Clipvault` on Windows, and your clips stay where they are.
 
 The project will remain free, open source, and does not collect any data at all. (mainly because i dont know how to do that and think its scummy)
 
 ## Requirements
+
+### Mac
 
 - A Mac with Apple Silicon (M1 or newer) on macOS 15 or later
 - 16 GB of memory or more recommended (indexing peaks around 9 GB; developed on a 48 GB machine)
 - About 8 GB of free disk space for the models, plus room for your index
 - Tesseract for on-screen text (`brew install tesseract`)
 
+### Windows
+
+- 64-bit Windows 10 (version 1903) or later. Only Windows 11 has been tested
+- A graphics card with 10 GB of memory or more recommended. It ran on an 8 GB RTX 4070 Laptop. Smaller cards are slower, and a lighter video model can be picked in Settings
+- About 8.4 GB of free disk space for the models, plus room for your index
+
 ## Install
+
+### Mac
 
 A prebuilt `Clipvault.app` will be on the [Releases](https://github.com/maxthorson/clipvault/releases) page with v0.1. Until then, build it from source.
 
@@ -51,6 +71,10 @@ swift run --package-path native Clipvault
 
 Building the app needs Xcode with Swift 6. Run the last command from the repository root.
 
+### Windows
+
+There is no download yet. The `windows-rust` branch has scripts that build an installer, `ClipVault-Setup.exe`, with FFmpeg and Tesseract included. See the [build steps](https://github.com/maxthorson/clipvault/tree/windows-rust/windows#build) and the [installer notes](https://github.com/maxthorson/clipvault/blob/windows-rust/windows/native/PROGRAMS.md). The installer isn't signed, so Windows may show a SmartScreen warning.
+
 ## Usage
 
 1. Open Clipvault and pick your clips folder in Settings.
@@ -58,22 +82,24 @@ Building the app needs Xcode with Swift 6. Run the last command from the reposit
 3. Try **Import clips** on a few files first. Scanning a whole folder indexes your full backlog, which takes a while.
 4. Search. Open a result to jump to the moment, read the transcript, or mute tracks.
 
-Prefer the terminal? `.venv/bin/clipvault --help` covers scanning, indexing, jobs and search without the app.
+Prefer the terminal? On the Mac, `.venv/bin/clipvault --help` covers scanning, indexing, jobs and search without the app.
 
 ## Current limits
 
-- Mac only for now. The Python engine is separate from the app, so other systems are possible later.
+- The Windows version is unfinished. It lives on its own branch, has only run on one laptop, and has not been compared side by side with the Mac app yet.
+- No Linux version yet.
 - Event detection is strongest in Valorant, Fortnite and racing games. Other games get a smaller set of supported announcements.
 - Unusual HUD layouts, spectator views and non-English text can lead to missed or wrong moments.
 
 ## Roadmap
 
 - [x] Local indexing, search and playback
-- [ ] Prebuilt, signed download
+- [ ] Finish and test the Windows version on more PCs
+- [ ] Prebuilt, signed downloads for Mac and Windows
 - [ ] Labeled test set across more games to measure accuracy
 - [ ] Better detection of short events and personal awards
 - [ ] Speaker grouping you confirm yourself
-- [ ] Windows and Linux versions of the engine
+- [ ] Linux version
 
 ## How it was made
 
@@ -85,6 +111,8 @@ This project is majority created with ChatGPT Codex, with responsible use by the
 also anything related to visual design, like the ui, is fully planned and sketched out by me, and anything artistic (like logos, pngs, icons, etc) are either free to use or created by me, please never replace real artists with ai.
 
 ## Developer setup
+
+These steps are for the Mac app and the Python engine. For Windows, see the [Windows README](https://github.com/maxthorson/clipvault/tree/windows-rust/windows#readme).
 
 Target Apple Silicon, macOS 15+, Xcode with Swift 6 and Python 3.12.
 For a fresh checkout, run these commands from the repository root.
