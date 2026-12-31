@@ -94,6 +94,7 @@ are found by color at any height, and in several HUD sizes and video sizes.
 | Valorant | Yellow outline on the player's side of a row | The kill medal, or a lasting clear row while no teammate is watched. A faint row needs a lasting medal of its own |
 | Counter-Strike 2 | Own kill: dark row in a red frame. Own death: dark red row | Nothing counts after the player's death until a new round, because a watched teammate may get the same frame |
 | Marvel Rivals | White row, ally name first | The row lasts |
+| Marvel Rivals result | Large slanted VICTORY or DEFEAT banner. This is a match event | The vision model reads the same result |
 | Overwatch, Fortnite, Minecraft | Their own notices, health bar and death screen | See the code |
 
 `notices.py` covers other games: a kill counts once per named victim, and words

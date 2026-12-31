@@ -103,6 +103,10 @@ pub fn observe(image: &Img, game: &str, ocr: &dyn Ocr, panel: bool) -> Result<(V
             lines.extend(read([20, 15, 560, 135], 7)?);
             killer = player_events::rivals_killer(image, ocr)?;
             set("feed", json!(player_events::rivals_feed(image)));
+            let result = player_events::rivals_result(image, ocr)?;
+            if !result.is_empty() {
+                set("banner", json!(result));
+            }
         }
         _ if games::key(game).starts_with("counter strike") => {
             let [kills, deaths] = player_events::counter_strike(image);

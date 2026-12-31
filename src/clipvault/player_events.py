@@ -881,6 +881,23 @@ def rivals_kills(samples):
             for t in _onsets(samples, "feed", 2)]
 
 
+def rivals_result(image, read):
+    """The match result from the large slanted banner over the middle of the game.
+
+    Its lettering leans, rises to the right and turns pink and yellow at the
+    bottom, so the shared crops read noise. One wrong letter is allowed in the
+    longer word only. `corroborate` wants the vision model to agree.
+    """
+    from PIL import Image
+    # Centered on the lettering, so that it turns around its own middle.
+    banner = image.crop((400, 407, 1500, 727)).rotate(-1.3, Image.Resampling.BICUBIC).crop((40, 29, 1060, 283))
+    if not _lettered(banner, 125, .08, .7):
+        return ""
+    page = _upright(_padded(ink(banner, 125, (398, 99))))
+    word = re.sub(r"[^a-z]", "", " ".join(read(page, 8)).casefold())
+    return "victory" if alike(word, "victory") >= .85 else "defeat" if word == "defeat" else ""
+
+
 def rivals_killer(image, read):
     header = " ".join(read(image.crop((1360, 735, 1915, 790)), 7))
     if alike(re.sub(r"[^a-z]", "", header.casefold()), "defeatedby") < .85:

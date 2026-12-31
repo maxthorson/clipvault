@@ -188,6 +188,7 @@ fn named(image: &Img, name: &str, said: &Value) -> Value {
         "fortnite_killer" => json!(player_events::fortnite_killer(image, read).unwrap()),
         "overwatch" => json!(player_events::overwatch(image, read).unwrap()),
         "overwatch_killer" => json!(player_events::overwatch_killer(image, read).unwrap()),
+        "rivals_result" => json!(player_events::rivals_result(image, read).unwrap()),
         _ => json!(player_events::rivals_killer(image, read).unwrap()),
     })
 }

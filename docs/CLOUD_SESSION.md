@@ -120,7 +120,9 @@ laptop. The first six were done with the release above and checked first. Then a
   second question gives, so most of those were probably rescued by it.
 - A clip of one minute took 1 to 5 minutes, mostly 2 to 3, with the card at about 55 W.
 - **Missed: a Marvel Rivals victory.** The banner is large and slanted. The video model read it, but no event was made. Probably the
-  on-screen reader did not see it, and the rules want its trace. That is not confirmed. Python has the same rule.
+  on-screen reader did not see it, and the rules want its trace. Confirmed on December 31: it stored only noise there. The banner now
+  has a crop of its own in both versions (`rivals_result`). A trial of the same steps read it in all 4 frames that show it.
+  The settings come from that one banner. The clip has not been indexed again with the new code.
 - VALORANT: the deaths, lost and won rounds in the review labels were found in all six clips, up to 5 seconds from the label. Two clips were checked on
   frames, and there the app's times were right.
 - Triple and quad kills in one clip, and some eliminations in another, come from the recorder's own marks. Agreement with

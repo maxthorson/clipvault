@@ -49,9 +49,9 @@ fn upright(image: &Img) -> Img {
 }
 
 /// Whether a crop can hold white lettering. It saves an OCR process.
-fn lettered(image: &Img, minimum: i32, low: f64) -> bool {
+fn lettered(image: &Img, minimum: i32, low: f64, high: f64) -> bool {
     let share = colors(image).filter(|p| lowest(*p) > minimum).count() as f64 / (image.w * image.h) as f64;
-    low < share && share < 0.5
+    low < share && share < high
 }
 
 fn padded(image: &Img) -> Img {
@@ -472,7 +472,7 @@ pub fn fortnite(image: &Img, ocr: &dyn Ocr) -> Result<Vec<String>> {
     }
     // Headings above the medal nameplate. The nameplate itself is another player.
     let heading = crop(image, 850, 725, 1170, 832);
-    if lettered(&heading, 180, 0.006) {
+    if lettered(&heading, 180, 0.006, 0.5) {
         for line in ocr.read(&upright(&ink(&heading, 180, Some((960, 321)))), 6)? {
             let folded = casefold(&line);
             let text = SMALL.find_iter(&folded).map(|m| m.as_str()).collect::<Vec<_>>().join(" ");
@@ -489,7 +489,7 @@ pub fn fortnite(image: &Img, ocr: &dyn Ocr) -> Result<Vec<String>> {
     }
     // The slanted royale banner. Require both of its words in the same frame.
     let banner = rotate_bicubic(&crop(image, 580, 80, 1340, 360), -6.0);
-    if lettered(&banner, 195, 0.02) {
+    if lettered(&banner, 195, 0.02, 0.5) {
         let page = casefold(&ocr.read(&upright(&ink(&banner, 195, Some((608, 224)))), 6)?.join(" "));
         let words: Vec<&str> = BANNER.find_iter(&page).map(|m| m.as_str()).collect();
         let best = |wanted: &str| words.iter().map(|word| ratio(word, wanted)).fold(0.0, f64::max);
@@ -763,6 +763,25 @@ pub fn rivals_feed(image: &Img) -> Vec<usize> {
         }
     }
     vec![]
+}
+
+/// The match result from the large slanted banner over the middle of the game.
+///
+/// Its lettering leans, rises to the right and turns pink and yellow at the bottom, so the
+/// shared crops read noise. One wrong letter is allowed in the longer word only.
+/// `corroborate` wants the vision model to agree.
+pub fn rivals_result(image: &Img, ocr: &dyn Ocr) -> Result<&'static str> {
+    // Centered on the lettering, so that it turns around its own middle.
+    let banner = crop(&rotate_bicubic(&crop(image, 400, 407, 1500, 727), -1.3), 40, 29, 1060, 283);
+    if !lettered(&banner, 125, 0.08, 0.7) {
+        return Ok("");
+    }
+    let word = letters(&ocr.read(&upright(&padded(&ink(&banner, 125, Some((398, 99))))), 8)?.join(" "));
+    Ok(match word.as_str() {
+        "defeat" => "defeat",
+        _ if ratio(&word, "victory") >= 0.85 => "victory",
+        _ => "",
+    })
 }
 
 pub fn rivals_killer(image: &Img, ocr: &dyn Ocr) -> Result<Option<Vec<String>>> {

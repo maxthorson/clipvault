@@ -169,6 +169,10 @@ file contains local paths, so keep it out of the repository.
   HUD version bump, reindex with the source drive connected. Score a library
   backup with `python tools/score_events.py path/to/clipvault.sqlite3`, which
   reads development clips only. Reviews omit some visible kills and deaths.
+- The Marvel Rivals result banner is large, slanted and partly yellow, so it has
+  a crop of its own (`player_events.rivals_result`). It becomes an event only if
+  the vision model read the same result in that group of frames. The settings come
+  from one real VICTORY banner. DEFEAT was tested on drawn frames only.
 - The vision model invents likely phrases, such as "First blood" on a quiet
   screen. Its text never becomes an event, title, tag or search text by itself.
   An event that OCR did not classify also needs a line of on-screen text close to
