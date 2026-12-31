@@ -406,11 +406,11 @@ impl Storage {
         self.write(|db| {
             let known = first(
                 db,
-                "SELECT id,filepath,mtime,availability FROM clips WHERE fingerprint=?",
+                "SELECT id,filepath,size,mtime,availability FROM clips WHERE fingerprint=?",
                 [fingerprint],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )?;
-            let known: Option<(i64, String, f64, String)> = known;
+            let known: Option<(i64, String, Option<i64>, f64, String)> = known;
             let there: Option<(i64, Option<String>)> = first(
                 db,
                 "SELECT c.id,j.state FROM clips c LEFT JOIN jobs j ON j.clip_id=c.id
@@ -426,7 +426,18 @@ impl Storage {
                 execute(db, "UPDATE clips SET filepath=? WHERE id=?", (aside, there))?;
             }
             let clip = match (known, there) {
-                (Some((clip, old_path, old_mtime, availability)), _) => {
+                (Some((clip, old_path, old_size, old_mtime, availability)), _) => {
+                    let own = Path::new(&old_path);
+                    let unchanged = std::fs::metadata(own)
+                        .is_ok_and(|data| Some(data.len() as i64) == old_size && paths::modified(&data) == old_mtime);
+                    // This is a second copy. The clip stays with the file it already has. Windows still
+                    // opens Clip.mp4 after it was renamed to clip.mp4, and then it resolves to the new name.
+                    let copy = old_path != resolved && unchanged && paths::resolve(own) != Path::new(&resolved);
+                    let (resolved, filename, size, mtime) = if copy {
+                        (old_path.clone(), paths::name(own), old_size.unwrap_or(size), old_mtime)
+                    } else {
+                        (resolved, filename, size, mtime)
+                    };
                     // Polling a stable folder should not move old clips ahead of a fresh import.
                     if old_path != resolved || old_mtime != mtime || availability != "available" {
                         execute(

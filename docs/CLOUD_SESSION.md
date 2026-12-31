@@ -171,8 +171,8 @@ answer matches Python. This was checked with drawn frames, made-up text and test
 On the owner's laptop a clip takes 2 to 3 minutes at full power, so reading a large library again takes long there.
 New clips always go first, and finished ones stay in the library meanwhile.
 
-Open in both versions: two identical files share one library entry, and every folder scan moves that entry to the other
-copy. The fix belongs in `discover_clip`: keep the known path while its file is still there unchanged. Change Python and Rust together.
+Two identical files share one library entry. In both versions `discover_clip` keeps that entry on its known path while the
+file there is unchanged, and follows the other copy once it is moved, changed or deleted.
 
 Test commands are in `windows/README.md`. `cv-player` also needs FFmpeg:
 
