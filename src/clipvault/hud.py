@@ -9,7 +9,7 @@ from pathlib import Path
 
 from clipvault import games, minimap, notices, ocr, places, player_events, screen, titles
 
-VERSION = "hud-10"
+VERSION = "hud-11"
 MAPS = places.MAPS
 # Only literal announcement lines, never arbitrary substring hits.
 BANNERS = {
@@ -123,6 +123,8 @@ def _observe(frame, game, read=ocr.read, panel=False):
         lines.extend(read(image.crop((20, 15, 560, 135)), 7))
         killer = player_events.rivals_killer(image, read)
         signals["feed"] = player_events.rivals_feed(image)
+        if result := player_events.rivals_result(image, read):
+            signals["banner"] = result
     if games.key(game).startswith("counter strike"):
         signals.update(player_events.counter_strike(image))
     if killer is not None:
@@ -465,6 +467,9 @@ def analyze(samples, game, callouts=None, *, segments=(), interval=3):
                     labels[label] = "player"
         if any(re.match(r"^(spectating|spectator|watching player|kill cam|killcam)\b", line) for line in lines):
             spectating_until = t + 2
+        if (banner := sample.get("banner")) in RESULTS and banner not in labels:
+            # Not proof alone. `corroborate` makes it an event if the vision model read it too.
+            observations.append([t, banner, "match"])
         if t <= spectating_until:
             # A death notice still belongs to the player during their own kill cam.
             labels = {k: v for k, v in labels.items() if v == "match" or k == "death"}

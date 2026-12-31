@@ -15,7 +15,7 @@ use crate::titles::{self, RESULTS};
 use crate::{notices, places, player_events};
 
 /// Part of the stored result's version. It changes whenever the answers may.
-pub const VERSION: &str = "hud-10";
+pub const VERSION: &str = "hud-11";
 
 /// (announcement, pattern for the whole normalized line). Search uses the names too.
 pub const BANNERS: &[(&str, &str)] = &[
@@ -433,6 +433,11 @@ pub fn analyze(
         let watching = re!(start, r"(?:spectating|spectator|watching player|kill cam|killcam)\b");
         if lines.iter().any(|line| watching.matches(line)) {
             spectating_until = t + 2.0;
+        }
+        let banner = text(&sample.signals, "banner");
+        if RESULTS.contains(&banner) && !labels.contains_key(banner) {
+            // Not proof alone. `corroborate` makes it an event if the vision model read it too.
+            observations.push(vec![t.into(), banner.into(), "match".into()]);
         }
         if t <= spectating_until {
             // A death notice still belongs to the player during their own kill cam.

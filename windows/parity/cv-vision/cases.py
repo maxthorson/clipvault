@@ -221,6 +221,9 @@ def scenes():
     lower = [[x0, y0 + 13, x1, y1 + 13, *color] for x0, y0, x1, y1, *color in feed]
     yield "valorant", scene(plain, lower + medal)
     yield "marvel rivals", scene(plain, plate(51, blue, crimson) + plate(96, blue, crimson))
+    # Strokes as large as the lettering of the Marvel Rivals result, on a yellow slash.
+    yield "marvel rivals", scene(plain, [[350, 520, 1650, 700, 240, 210, 40]]
+        + [[480 + 135 * k, 465, 540 + 135 * k, 670, *white] for k in range(7)])
     yield "gamble with your friends", scene(plain, [[1790 + 14 * k, 38, 1798 + 14 * k, 55, *white] for k in range(6)])
 
 
@@ -233,7 +236,7 @@ NAMES = {
                  "7 648x156": "KNOCKED DOWN"},
     "overwatch": {"7 1360x130": "ELIMINATED BY", "7 2128x248": "Paper_Fox 12",
                   "7 1336x160": "You were el1minated by", "7 636x160": "ASSlST Paper Fox"},
-    "marvel rivals": {"7 555x55": "DEFEATED BY", "7 1040x180": "Paper.Fox"},
+    "marvel rivals": {"7 555x55": "DEFEATED BY", "7 1040x180": "Paper.Fox", "8 446x147": "'yICTORY"},
     "minecraft": {"6 2000x640": "You died!|Fox was slain by Zomble|Score 4"},
     "forza horizon 5": {"6 535x230": "TIME REMAINING 1:02|TARGET: 01:30.250", "6 1120x450": "PAPER SPRINT FINISHED",
                         "6 780x75": "1ST"},
@@ -258,7 +261,7 @@ def drawn():
     texts = [(name.removesuffix(" other"), said) for name, said in SAID.items()]
     readers = {name: getattr(player_events, name) for name in (
         "valorant_feed", "valorant_owner", "valorant_spectated", "valorant_killer", "fortnite",
-        "fortnite_killer", "overwatch", "overwatch_killer", "rivals_killer")}
+        "fortnite_killer", "overwatch", "overwatch_killer", "rivals_killer", "rivals_result")}
     for shows, spec in scenes():
         image = frame(spec)
         yield "scenes", "frame", spec, pixels(image)
@@ -274,7 +277,7 @@ def drawn():
                 read = Said(said)
                 yield "scenes", "context", [spec, game, read.said], unsure(screen.observe(image, game, read))
         for name, reader in readers.items():
-            if general or shows.split()[0] in name or name == "rivals_killer" and "rivals" in shows:
+            if general or shows.split()[0] in name or name.startswith("rivals_") and "rivals" in shows:
                 said = NAMES[next(g for g in NAMES if g.split()[-1] == name.split("_")[0])]
                 read = Said(said, "Paper Fox")
                 yield "scenes", "reader", [spec, name, read.said], reader(image, read)

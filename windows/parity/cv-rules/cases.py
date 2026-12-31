@@ -649,12 +649,25 @@ def few(rng, values, most):
     return values if len(values) <= most else [values[i] for i in sorted(rng.sample(range(len(values)), most))]
 
 
+def banners():
+    """A Marvel Rivals result counts only if the vision model read it at the same time."""
+    for shown in ({"banner": "victory"}, {"banner": "defeat"}, {"banner": "victory", "text": ["VICTORY"]},
+                  {"banner": "victory", "text": ["SPECTATING"]}):
+        for said in ([], ["Victory", "MVP"], ["DEFEAT"]):
+            for group in (0, 1, 2):
+                samples = [{"time": i / 2, "text": [], **(shown if 7 <= i < 10 else {})} for i in range(14)]
+                parts = [{"onscreen_text": said if i == group else []} for i in range(3)]
+                yield "banners", "clip", {
+                    "filename": "paper.mp4", "game": "Marvel Rivals", "segments": parts, "interval": 3, "recording": {},
+                    "duration": 7.0, "transcript": "", "samples": samples, "callouts": None}
+
+
 def public():
     kinds = traced()
     rng = random.Random(2)
     asked = [("tests", kind, value) for kind, values in kinds.items() for value in few(rng, values, 300)]
     asked += [("tests", "definition", None), ("tests", "maps", None), ("tests", "known titles", None)]
-    yield from settle(asked + list(made(kinds, 3, 250, 150)) + list(made_names(6, 250)))
+    yield from settle(asked + list(made(kinds, 3, 250, 150)) + list(made_names(6, 250)) + list(banners()))
 
 
 def private(library):
