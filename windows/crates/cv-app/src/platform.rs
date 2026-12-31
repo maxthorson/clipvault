@@ -62,6 +62,32 @@ impl GameWatch {
     }
 }
 
+/// Held by the one copy of the app that may use a library. Two of them would run
+/// two engines on it.
+pub struct OnlyCopy(system::Claim);
+
+impl OnlyCopy {
+    /// None if another copy has this library open. That one comes to the front instead.
+    pub fn claim() -> Option<Self> {
+        // A copy for tests names another library, and may run beside the installed app.
+        let library = std::env::var("CLIPVAULT_DATA_DIR").unwrap_or_default();
+        system::claim(&claim_name(&library)).map(Self)
+    }
+    /// Tells each time someone starts the app again.
+    pub fn called(&self, wake: impl Fn() + Send + 'static) -> Receiver<()> {
+        let (send, calls) = channel();
+        self.0.listen(move || { let heard = send.send(()).is_ok(); wake(); heard });
+        calls
+    }
+}
+
+/// Windows allows no backslash in these names and little more than 200 letters.
+fn claim_name(library: &str) -> String {
+    let plain: Vec<char> = library.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    let plain = &plain[plain.len().saturating_sub(160)..];
+    format!("Clipvault-{}", plain.iter().collect::<String>())
+}
+
 /// The system's file dialogs. Each runs beside the window, which keeps drawing.
 #[derive(Default)]
 pub struct SystemDialogs { parent: Option<Parent> }
@@ -141,6 +167,9 @@ mod system {
     pub fn color_title_bar(_: &impl HasWindowHandle, _: Theme) {}
     pub fn programs() -> Vec<String> { vec![] }
     pub fn fatal(message: &str) { eprintln!("{message}") }
+    pub struct Claim;
+    impl Claim { pub fn listen(&self, _: impl Fn() -> bool + Send + 'static) {} }
+    pub fn claim(_: &str) -> Option<Claim> { Some(Claim) }
     pub fn reveal(path: &Path) -> std::process::Command {
         let mut command = std::process::Command::new("/usr/bin/open");
         command.arg("-R").arg(path);
@@ -155,11 +184,12 @@ mod system {
     use std::ffi::c_void;
     use std::os::windows::process::CommandExt;
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0},
         Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
         System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS},
+        System::Threading::{CreateEventW, CreateMutexW, INFINITE, SetEvent, WaitForSingleObject},
         UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
-        UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SystemParametersInfoW},
+        UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow, MB_ICONERROR, MB_OK, MessageBoxW, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SystemParametersInfoW},
     };
 
     pub fn comfort() -> Comfort {
@@ -206,8 +236,45 @@ mod system {
         names
     }
 
+    /// The mutex only shows that a copy runs. A later copy sets the event, and then ends.
+    pub struct Claim { mutex: HANDLE, event: HANDLE }
+
+    pub fn claim(name: &str) -> Option<Claim> {
+        let named = |kind: &str| wide(&format!("Local\\{name}-{kind}"));
+        // SAFETY: both names end in a zero and live through the calls.
+        unsafe {
+            // First, so it is there for a copy that starts a moment later. It stays set until someone listens.
+            let event = CreateEventW(std::ptr::null(), 0, 0, named("open").as_ptr());
+            let mutex = CreateMutexW(std::ptr::null(), 0, named("running").as_ptr());
+            if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
+                // Windows lets only the program someone just started bring a window to the front, or one it allows.
+                AllowSetForegroundWindow(ASFW_ANY);
+                if event.is_null() || SetEvent(event) == 0 { fatal("Clipvault is already open. Look for its icon near the clock.") }
+                return None;
+            }
+            Some(Claim { mutex, event })
+        }
+    }
+
+    impl Claim {
+        /// Runs until `heard` returns false or the app ends. The event stays open for that long.
+        pub fn listen(&self, heard: impl Fn() -> bool + Send + 'static) {
+            if self.event.is_null() { return }
+            let event = self.event as usize;
+            // SAFETY: nothing closes the event.
+            std::thread::spawn(move || while unsafe { WaitForSingleObject(event as HANDLE, INFINITE) } == WAIT_OBJECT_0 && heard() {});
+        }
+    }
+    impl Drop for Claim {
+        fn drop(&mut self) {
+            // SAFETY: the handle is ours and is closed once.
+            if !self.mutex.is_null() { unsafe { CloseHandle(self.mutex) }; }
+        }
+    }
+
+    fn wide(text: &str) -> Vec<u16> { text.encode_utf16().chain([0]).collect() }
+
     pub fn fatal(message: &str) {
-        let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
         let (message, title) = (wide(message), wide("Clipvault"));
         // SAFETY: both texts end in a zero and live until the box is closed.
         unsafe { MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR) };
@@ -219,5 +286,31 @@ mod system {
         // Windows path cannot contain one.
         command.raw_arg(format!("/select,\"{}\"", path.display()));
         command
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_library_has_a_name_windows_accepts() {
+        assert_eq!(claim_name(""), "Clipvault-");
+        let (one, other) = (claim_name(r"C:\Clips\Test"), claim_name(r"C:\Clips\Other"));
+        assert!(one != other && !one.contains('\\'));
+        assert_eq!(one, claim_name(r"c:\clips\test"));
+        assert!(claim_name(&"é".repeat(5_000)).len() < 200);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_second_copy_calls_the_first() {
+        let name = claim_name(&format!("test {}", std::process::id()));
+        let first = OnlyCopy(system::claim(&name).unwrap());
+        assert!(system::claim(&name).is_none());
+        // The call waits until someone listens.
+        assert!(first.called(|| {}).recv_timeout(Duration::from_secs(5)).is_ok());
+        drop(first);
+        assert!(system::claim(&name).is_some());
     }
 }

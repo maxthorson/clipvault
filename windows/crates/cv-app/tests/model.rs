@@ -1,7 +1,7 @@
 //! The model against an invented engine: every flow of AppModel.swift.
 mod common;
 use common::{Library, clip, settle, start};
-use cv_app::{engine::{Failure, Incoming}, model::{Destination, Effect, Model, STOPPING, UP_TO_DATE}, records::{EngineAction, Job}, settings::Settings};
+use cv_app::{engine::{Failure, Incoming}, model::{Destination, Effect, Model, STOPPING, UP_TO_DATE, VisionModel}, records::{EngineAction, Job}, settings::Settings};
 use serde_json::json;
 use std::{path::PathBuf, time::{Duration, Instant}};
 
@@ -336,4 +336,45 @@ fn an_export_goes_where_it_was_told() {
     settle(&mut m);
     assert_eq!(fake.0.borrow().last("exportClip"), json!({"clipId": 2, "destination": "/out/take.mp4", "overwrite": true}));
     assert_eq!(m.status, "Exported take-2.mp4");
+}
+
+#[test]
+fn a_game_still_holds_the_scan_after_a_crash() {
+    let (mut m, fake, _) = start(Library::filled());
+    assert_eq!(fake.0.borrow().last("setGameActivity"), json!({"active": false}));
+    m.set_game_running(true);
+    settle(&mut m);
+    fake.0.borrow_mut().say(Incoming::Stopped { code: 9, restarting: true });
+    fake.0.borrow_mut().say(Incoming::Ready);
+    settle(&mut m);
+    assert_eq!(fake.0.borrow().count("setGameActivity"), 3);
+    assert_eq!(fake.0.borrow().last("setGameActivity"), json!({"active": true}));
+    assert!(m.is_game_running && m.status.starts_with("Game running"));
+}
+
+#[test]
+fn another_video_model_is_chosen_and_kept_only_if_the_engine_agrees() {
+    let (mut m, fake, _) = start(Library::filled());
+    assert_eq!(m.vision_model, VisionModel::Usual);
+    fake.0.borrow_mut().models[0]["state"] = "missing".into();
+    m.choose_vision_model(VisionModel::Lighter);
+    settle(&mut m);
+    assert_eq!(fake.0.borrow().last("updateSettings"), json!({"visionModel": "qwen2.5-vl-7b"}));
+    assert!(m.vision_model == VisionModel::Lighter && !m.required_models_ready() && m.can_change_vision_model());
+    fake.0.borrow_mut().failing.insert("updateSettings".into(), "models cannot be changed while indexing is active".into());
+    m.choose_vision_model(VisionModel::Usual);
+    settle(&mut m);
+    assert_eq!((m.vision_model, m.model_runtime_message.as_str()), (VisionModel::Lighter, "Models cannot be changed while indexing is active"));
+    fake.0.borrow_mut().failing.clear();
+    m.scan();
+    let asked = fake.0.borrow().count("updateSettings");
+    m.choose_vision_model(VisionModel::Usual);
+    assert_eq!(fake.0.borrow().count("updateSettings"), asked, "not during a scan");
+}
+
+#[test]
+fn the_saved_video_model_is_shown() {
+    let mut library = Library::filled();
+    library.settings["visionModel"] = "qwen2.5-vl-7b".into();
+    assert_eq!(start(library).0.vision_model, VisionModel::Lighter);
 }

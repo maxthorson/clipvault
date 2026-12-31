@@ -37,19 +37,23 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Section
-  ; An update replaces files in place, so a running copy has to close first.
+; Files in use cannot be replaced or deleted. Closing the window leaves the app running near the clock.
+!macro WaitForQuit
   retry:
   ClearErrors
   ${If} ${FileExists} "$INSTDIR\ClipVault.exe"
     FileOpen $0 "$INSTDIR\ClipVault.exe" a
     ${If} ${Errors}
-      MessageBox MB_RETRYCANCEL "Close ClipVault to continue." /SD IDCANCEL IDRETRY retry
+      MessageBox MB_RETRYCANCEL "ClipVault is still running. Right-click its icon near the clock and choose Quit Clipvault, then retry." /SD IDCANCEL IDRETRY retry
       SetErrorLevel 2
       Abort
     ${EndIf}
     FileClose $0
   ${EndIf}
+!macroend
+
+Section
+  !insertmacro WaitForQuit
   SetOutPath $INSTDIR
   File /r "app\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -71,6 +75,7 @@ Section
 SectionEnd
 
 Section Uninstall
+  !insertmacro WaitForQuit
   ; Names what was installed instead of deleting the folder blindly. The library lives elsewhere and is kept.
   Delete "$INSTDIR\ClipVault.exe"
   Delete "$INSTDIR\clipvault-engine.exe"

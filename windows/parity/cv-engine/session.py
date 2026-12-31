@@ -229,8 +229,9 @@ def session(command, work, clips):
         for table in TABLES:
             rows[table] = [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY rowid")]
     # Python makes the empty model folder at once, Rust with the first download.
+    # Only Rust locks its library.
     files = sorted(name for name in (path.relative_to(work).as_posix() for path in work.rglob("*"))
-                   if "sqlite3" not in name and name not in ("data/models", "data/models/huggingface"))
+                   if "sqlite3" not in name and name not in ("data/models", "data/models/huggingface", "data/engine.lock"))
     return {"said": said, "events": events, "rows": rows, "files": files}
 
 

@@ -149,6 +149,23 @@ built and its tests pass on Linux. It has not been installed on Windows yet.
 
 Next: install the build with the icon, find out why the victory was missed, then the rest of "First checks on the Windows laptop".
 
+### How the app behaves as a Windows program
+
+December 31, 2026, after a comparison of the code with the Mac app. The owner chose the third one.
+
+- **One copy at a time.** Starting Clipvault again brings the open window to the front (`platform::OnlyCopy`, one per library).
+  The engine also locks `engine.lock` in the library and waits up to 30 seconds for the one before it. The Python engine knows no such lock.
+- **The clip page no longer shakes.** It got narrower with a scroll bar, so the video got less high and the bar was not needed, and so on.
+  With the default width this happened in windows about 1,370 high. `Scroll` now always leaves room for the bar.
+- **Closing the window hides it.** Indexing goes on, a playing clip pauses, and the icon near the clock opens the window or quits.
+  Without that icon, closing still quits. The installer and uninstaller now ask the person to quit from there.
+- **The video model can be chosen in Settings.** Switching asks first, because the next scan reads finished clips again.
+- **A running game still pauses indexing** after the engine crashes and starts again.
+
+Tested on Linux with an invented engine and with the real engine on test models, against Ubuntu's FFmpeg 6.1 and not the 9.0 that
+ships. The app was type-checked for Windows, not linked or started there. Try on the laptop, with a temporary library: a second start, a
+second start right after quitting, closing and opening again from the icon and by starting the app, and switching the model.
+
 ### The three fixes of job 3 in Rust
 
 They are ported: listening to every track and saying why a transcript is empty, finding games that a clip's name does

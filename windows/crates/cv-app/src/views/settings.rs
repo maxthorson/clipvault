@@ -2,11 +2,11 @@
 //! indexing, and the local models. "Finish setup" is in `onboarding`.
 use super::{Cx, Scroll, onboarding};
 use crate::{
-    controls::{Button, Kind, page_header_at}, icons::{self, Icon},
-    ink::{self, Side, at, line, middle, paragraph, pressable, selectable, spoken, state}, model::Model, records::ModelStatus,
+    controls::{Answer, Button, Kind, confirm, page_header_at}, icons::{self, Icon},
+    ink::{self, Side, at, line, middle, paragraph, pressable, selectable, spoken, state}, model::{Model, VisionModel}, records::ModelStatus,
     theme::{self, Accent, Theme, Type, alpha},
 };
-use eframe::egui::{Color32, Pos2, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
+use eframe::egui::{Color32, Context, Pos2, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 
 const WIDEST: f32 = 780.0;
 const PAD: f32 = 18.0;
@@ -14,10 +14,20 @@ const PAD: f32 = 18.0;
 pub const GAP: f32 = 15.0;
 
 #[derive(Default)]
-pub struct State { scroll: Scroll }
+pub struct State { scroll: Scroll, switching: Option<VisionModel> }
+
+/// Asks before the video model changes, because that takes a download and a lot of time.
+pub fn sheets(ctx: &Context, cx: &mut Cx, state: &mut State) {
+    let Some(to) = state.switching else { return };
+    let message = "Its files are downloaded only when you ask for them. The next scan then reads finished clips again, so all of them follow the same model.";
+    let answer = confirm(ctx, &format!("Switch to {}?", to.name()), message, "Switch model");
+    if answer == Some(Answer::Confirm) { cx.model.choose_vision_model(to) }
+    if answer.is_some() { state.switching = None }
+}
 
 pub fn show(ui: &mut Ui, cx: &mut Cx, state: &mut State) {
-    if state.scroll.opening() { cx.model.refresh_model_runtime_status() }
+    if state.scroll.opening() { cx.model.refresh_model_runtime_status(); cx.model.refresh_graphics_notice() }
+    let switching = &mut state.switching;
     state.scroll.show(ui, "settings", |ui, o, room, _| {
         let width = room.min(WIDEST);
         let o = o + vec2(((room - width) / 2.0).round(), 0.0);
@@ -30,6 +40,7 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, state: &mut State) {
         if model.setup_needs_attention() { add(ui, onboarding::TITLE, onboarding::SUBTITLE, &mut |ui, o, w| onboarding::show(ui, model, o, w)) }
         add(ui, "Appearance", "One accent, applied throughout Clipvault.", &mut |ui, o, _| accents(ui, model, o));
         add(ui, "Library", "Your clips and generated index stay on this PC.", &mut |ui, o, w| library(ui, model, o, w));
+        add(ui, "Video model", "Watches your clips for the game, the moments and the places. Pick the lighter one if your graphics card struggles.", &mut |ui, o, w| vision(ui, model, o, w, switching));
         add(ui, "Local intelligence", "Core models are required; load them into memory when needed or unload them to free memory.", &mut |ui, o, w| models(ui, model, o, w));
         y - 22.0
     });
@@ -122,6 +133,38 @@ fn library(ui: &mut Ui, model: &mut Model, o: Pos2, width: f32) -> f32 {
     let games = Button::new("Choose game apps…", Kind::Secondary).help("Indexing pauses while one of these runs");
     if row(ui, pos2(r.left() - 8.0, y), Side::Right, 8.0, &[games]).is_some() { model.choose_games() }
     78.0
+}
+
+/// The two video models. Only Windows has this choice: the Mac's memory fits the usual one.
+fn vision(ui: &mut Ui, model: &Model, o: Pos2, width: f32, switching: &mut Option<VisionModel>) -> f32 {
+    let t = Theme::of(ui.ctx());
+    let free = model.can_change_vision_model();
+    let mut y = 0.0;
+    for (i, choice) in VisionModel::ALL.into_iter().enumerate() {
+        if i > 0 { divider(ui, o.x + 38.0, o.y + y, width - 38.0); y += 1.0 }
+        let (rect, chosen) = (at(o, 0.0, y, width, 44.0), model.vision_model == choice);
+        let r = ui.interact(rect, ui.scope_id().with(choice.id()), if free { Sense::click() } else { Sense::hover() });
+        let r = state(r, Role::RadioButton, &format!("{}. {}", choice.name(), choice.detail()), Some(chosen), free);
+        pressable(ui, &r, 1.0, |ui, down| {
+            ui.set_opacity((1.0 - 0.3 * down) * if free { 1.0 } else { 0.5 });
+            let (p, center) = (ui.painter(), pos2(rect.left() + 13.0, rect.center().y));
+            p.circle_stroke(center, 7.5, Stroke::new(1.5, if chosen { t.accent() } else { t.secondary() }));
+            if chosen { p.circle_filled(center, 4.0, t.accent()); }
+            line(p, Side::Left, rect.left() + 37.0, rect.top() + 14.5, width - 37.0, choice.name(), theme::CALLOUT_MEDIUM, t.text());
+            line(p, Side::Left, rect.left() + 37.0, rect.top() + 30.5, width - 37.0, choice.detail(), theme::CAPTION, t.secondary());
+        });
+        if r.clicked() && !chosen { *switching = Some(choice) }
+        y += 44.0;
+    }
+    if !model.graphics_notice.is_empty() {
+        // The engine's words also go to Logs, where they have to say where the choice is.
+        let text = model.graphics_notice.replace(" and can be chosen in Settings", "");
+        let rows = ink::galley(ui.painter(), &text, theme::CAPTION, t.secondary(), width, 4).rows.len() as f32;
+        let r = paragraph(ui.painter(), Side::Left, o.x, o.y + y + GAP, width, 4, &text, theme::CAPTION, t.secondary());
+        spoken(ui, r, Role::Label, &text);
+        y += GAP + 13.0 * rows;
+    }
+    y
 }
 
 fn models(ui: &mut Ui, model: &mut Model, o: Pos2, width: f32) -> f32 {

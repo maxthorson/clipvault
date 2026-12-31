@@ -91,6 +91,11 @@ impl State {
         if let Some(player) = &self.player { for i in 0..32 { player.set_muted(i, self.is_muted(i)) } }
     }
 
+    /// For a window that nobody sees any more.
+    pub fn pause(&mut self) {
+        if let Some(player) = &mut self.player { player.pause() }
+    }
+
     /// Stops and lets go of the file.
     pub fn leave(&mut self, ctx: &Context) {
         if self.open.is_none() { return }

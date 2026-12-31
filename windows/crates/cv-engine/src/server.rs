@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashSet, VecDeque};
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -106,6 +106,8 @@ pub struct Backend {
     /// Finished clips to read again, and those already tried since the engine started.
     outdated: Mutex<HashSet<i64>>,
     read_again: Mutex<HashSet<i64>>,
+    /// Held as long as this engine lives. See `claim`.
+    claim: Mutex<Option<File>>,
 }
 
 /// A panic in one answer must not stop the next.
@@ -197,6 +199,7 @@ impl Backend {
                 dark: Mutex::default(),
                 outdated: Mutex::default(),
                 read_again: Mutex::default(),
+                claim: Mutex::default(),
             }
         });
         backend.downloads.choose(backend.vision_model());
@@ -421,15 +424,25 @@ impl Backend {
                     "whisper-cli": find_tool("whisper-cli").is_some(),
                 },
                 "testModels": self.test_models(),
+                "graphicsNotice": choose_files(self.vision_model(), &Hardware::detect()).notice,
             }),
             "getModelStatus" => self.downloads.status()?.into(),
             "getModelRuntimeStatus" => self.runtime_status(),
             "getSettings" => self.storage.all_settings()?.into(),
             "updateSettings" => {
+                if params.contains_key("visionModel") {
+                    self.refuse_during_batch("changed")?;
+                }
+                let before = self.vision_model();
                 for (key, value) in params {
                     self.storage.set_setting(key, value)?;
                 }
-                self.downloads.choose(self.vision_model());
+                let now = self.vision_model();
+                if now != before {
+                    // The other model would keep the graphics card's memory.
+                    self.unload();
+                }
+                self.downloads.choose(now);
                 self.storage.all_settings()?.into()
             }
             "scanLibrary" | "reconcileLibrary" => self.scan_library(params)?,
@@ -1186,13 +1199,42 @@ fn not_an_object(value: &Json) -> EngineError {
     EngineError::new("AttributeError", format!("'{}' object has no attribute 'get'", pytext::type_name(value)))
 }
 
+/// How long an engine waits for the one before it, which may still finish a segment.
+const CLAIM_PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });
+
+/// Makes this the only engine on the library. A second one would take the first one's
+/// running clips for interrupted ones, and both would index at once.
+///
+/// The system lets go of the file when the engine ends, however it ends.
+fn claim(folder: &Path) -> Result<Option<File>> {
+    let folder = paths::resolve(&paths::expand(folder));
+    std::fs::create_dir_all(&folder).map_err(|error| EngineError::file(&error, &folder))?;
+    let path = folder.join("engine.lock");
+    let file = File::options().create(true).truncate(false).write(true).open(&path);
+    let file = file.map_err(|error| EngineError::file(&error, &path))?;
+    let began = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(file)),
+            Err(TryLockError::WouldBlock) if began.elapsed() < CLAIM_PATIENCE => thread::sleep(Duration::from_millis(100)),
+            Err(TryLockError::WouldBlock) => {
+                return Err(EngineError::runtime("Another copy of Clipvault is using this library. Quit it first."));
+            }
+            // Some network drives cannot lock files.
+            Err(TryLockError::Error(_)) => return Ok(None),
+        }
+    }
+}
+
 /// Opens a library with the real models, or with the test models where they are allowed.
 pub fn open_backend(folder: &Path) -> Result<Arc<Backend>> {
+    let claim = claim(folder)?;
     let storage = Storage::open(folder)?;
     let wanted = std::env::var("CLIPVAULT_FAKE_PROVIDERS").is_ok_and(|value| value == "1");
     let refused = if wanted { fake_mode::refusal(&storage, standard_folder().ok().as_deref())? } else { "" };
     let factory = (wanted && refused.is_empty()).then(|| Box::new(|| Ok(providers::fake())) as ProviderFactory);
     let backend = Backend::new(storage, factory)?;
+    *lock(&backend.claim) = claim;
     let warn = |code, message, detail| {
         backend.log.add(Entry { level: "warning", source: "engine", code, message, detail, ..Entry::default() });
     };
@@ -1225,6 +1267,21 @@ pub fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_engine_at_a_time() {
+        let folder = tempfile::tempdir().unwrap();
+        let first = claim(folder.path()).unwrap();
+        assert!(first.is_some());
+        assert!(claim(folder.path()).unwrap_err().message.contains("Another copy"));
+        // The next one waits for an engine that is about to end.
+        let ending = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            drop(first);
+        });
+        assert!(claim(folder.path()).unwrap().is_some());
+        ending.join().unwrap();
+    }
 
     #[test]
     fn data_folder_comes_from_the_variable() {

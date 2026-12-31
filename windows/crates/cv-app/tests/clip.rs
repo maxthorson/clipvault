@@ -356,3 +356,23 @@ fn clips_that_miss_something_say_so() {
     w.click("Play");
     assert!(!w.player().is_playing());
 }
+
+/// The video gets less high when the page gets narrower. If a scroll bar that comes and goes
+/// changed the width, the page would fit without the bar, not fit with it, and never rest.
+#[test]
+fn the_page_never_shakes() {
+    for moments in [0, 3] {
+        let mut clip = detailed();
+        clip["moments"].as_array_mut().unwrap().truncate(moments);
+        let mut w = window(clip);
+        w.open();
+        w.player();
+        for height in (1340..=1440).step_by(3) {
+            w.h.set_size(vec2(1220.0, height as f32));
+            w.h.run_steps(4);
+            let mut place = || { w.h.step(); w.h.get_by_label("Export").rect().right() };
+            let (a, b, c) = (place(), place(), place());
+            assert!(a == b && b == c, "{moments} moments at {height}: {a} {b} {c}");
+        }
+    }
+}

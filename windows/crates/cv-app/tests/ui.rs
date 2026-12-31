@@ -2,9 +2,9 @@
 //! keyboard, through the real renderer and an invented engine. Pictures go to
 //! the build folder.
 mod common;
-use common::{Library, clip, folder, log, window::{DARK, Window}};
-use cv_app::{model::{Destination, Pick}, theme::{Accent, Theme}};
-use eframe::egui::{Event, Key, Modifiers, accesskit::Role, vec2};
+use common::{Library, clip, folder, log, start, window::{DARK, Window}};
+use cv_app::{app::App, model::{Destination, Pick, VisionModel}, theme::{Accent, Theme}};
+use eframe::egui::{Context, Event, Key, Modifiers, RawInput, ViewportCommand, ViewportEvent, ViewportId, accesskit::Role, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use std::time::Instant;
@@ -460,7 +460,8 @@ fn older_logs_and_raw_output() {
 
 #[test]
 fn settings_change_the_app() {
-    let mut w = Window::new(Library::filled());
+    // High enough for the whole page, so every button can be pressed without scrolling.
+    let mut w = Window::with(Library::filled(), DARK, 1.0, vec2(1280.0, 1200.0));
     w.click("Settings");
     for name in ["Appearance", "Library", "Local intelligence", "Clips folder", "/clips", "0 selected", "Invented vision, Ready, example/vision", "Models are not loaded"] { assert!(w.has(name), "{name} is missing") }
     assert!(!w.has("Finish setup"));
@@ -540,4 +541,45 @@ fn the_new_pages_render_in_light_and_at_the_smallest_size() {
         w.settle();
         w.save(&format!("settings-{name}"));
     }
+}
+
+#[test]
+fn a_lighter_video_model_can_be_chosen() {
+    let mut library = Library::filled();
+    library.graphics_notice = "This graphics card has 8.0 GB of memory. Qwen2.5-VL 7B needs less memory and can be chosen in Settings.".into();
+    let mut w = Window::new(library);
+    w.click("Settings");
+    assert!(w.has("Video model") && w.has("This graphics card has 8.0 GB of memory. Qwen2.5-VL 7B needs less memory."));
+    w.h.check_accessibility();
+    w.save("settings-video-model");
+    let lighter = "Qwen2.5-VL 7B. Needs less memory. Works best with 8 GB of graphics memory or more. 5.5 GB download.";
+    w.click(lighter);
+    w.save("settings-switch-model");
+    w.click("Cancel");
+    assert_eq!(w.app().model.vision_model, VisionModel::Usual);
+    w.click(lighter);
+    w.click("Switch model");
+    assert_eq!(w.app().model.vision_model, VisionModel::Lighter);
+    assert_eq!(w.fake.0.borrow().last("updateSettings"), json!({"visionModel": "qwen2.5-vl-7b"}));
+}
+
+#[test]
+fn closing_the_window_keeps_clipvault_running() {
+    let ctx = Context::default();
+    let mut app = App::new(&ctx, start(Library::filled()).0);
+    let mut close = RawInput::default();
+    close.viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
+    let mut told = |app: &mut App, input: &RawInput, act: fn(&mut App, &Context)| {
+        ctx.run_logic(input, |ctx| act(app, ctx)).viewport_commands.remove(&ViewportId::ROOT).unwrap_or_default()
+    };
+    // Without an icon near the clock nobody could open it again.
+    assert!(told(&mut app, &close, App::closing).is_empty() && !app.is_hidden());
+    app.stays = true;
+    assert!(told(&mut app, &RawInput::default(), App::closing).is_empty() && !app.is_hidden());
+    assert_eq!(told(&mut app, &close, App::closing), [ViewportCommand::CancelClose, ViewportCommand::Visible(false)]);
+    assert!(app.is_hidden());
+    assert_eq!(told(&mut app, &RawInput::default(), App::open), [ViewportCommand::Visible(true), ViewportCommand::Minimized(false), ViewportCommand::Focus]);
+    assert!(!app.is_hidden());
+    assert_eq!(told(&mut app, &RawInput::default(), App::quit), [ViewportCommand::Close]);
+    assert!(told(&mut app, &close, App::closing).is_empty() && !app.is_hidden(), "quitting closes it for real");
 }

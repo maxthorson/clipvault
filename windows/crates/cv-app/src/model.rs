@@ -45,6 +45,22 @@ impl ScanProgress {
     }
 }
 
+/// The models that can watch the video. The engine knows them by these ids.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum VisionModel { #[default] Usual, Lighter }
+
+impl VisionModel {
+    pub const ALL: [Self; 2] = [Self::Usual, Self::Lighter];
+    pub fn id(self) -> &'static str { match self { Self::Usual => "qwen3.5-9b", Self::Lighter => "qwen2.5-vl-7b" } }
+    pub fn name(self) -> &'static str { match self { Self::Usual => "Qwen3.5 9B", Self::Lighter => "Qwen2.5-VL 7B" } }
+    pub fn detail(self) -> &'static str {
+        match self {
+            Self::Usual => "The usual choice. Works best with 10 GB of graphics memory or more. 6.6 GB download.",
+            Self::Lighter => "Needs less memory. Works best with 8 GB of graphics memory or more. 5.5 GB download.",
+        }
+    }
+}
+
 /// What the engine side of the model needs. Tests use a stand-in.
 pub trait Engine {
     fn send(&mut self, method: &str, params: Value) -> u64;
@@ -116,6 +132,10 @@ pub struct Model {
     /// File names of the games indexing waits for, such as `game.exe`.
     pub games: Vec<String>,
     pub is_game_running: bool,
+    /// Which model watches the video: the engine's setting `visionModel`.
+    pub vision_model: VisionModel,
+    /// What the engine says about a graphics card that is small for that model.
+    pub graphics_notice: String,
     pub indexed_clip_count: usize,
     pub last_scan_at: String,
 
@@ -170,7 +190,7 @@ impl Default for Model {
             jobs: vec![], folders: vec![], search_text: String::new(), searching: false, searched: false, search_results: vec![],
             search_notice: String::new(), batch_notice: String::new(), batch_needs_attention: false, scan_notice: String::new(),
             status: "Starting Clipvault…".into(), diagnostic: String::new(), clips_folder: String::new(), games: vec![],
-            is_game_running: false, indexed_clip_count: 0, last_scan_at: String::new(), is_indexing: false, index_progress: None,
+            is_game_running: false, vision_model: VisionModel::default(), graphics_notice: String::new(), indexed_clip_count: 0, last_scan_at: String::new(), is_indexing: false, index_progress: None,
             indexing_detail: String::new(), scan: ScanProgress::default(), model_statuses: vec![], model_download_status: String::new(),
             is_downloading_models: false, model_runtime_state: "unloaded".into(), loaded_model_count: 0,
             model_runtime_message: String::new(), is_changing_model_runtime: false, logs: vec![], log_counts: BTreeMap::new(),
@@ -345,7 +365,9 @@ impl Model {
         self.ask("getSettings", json!({}), |m, r| if let Ok(v) = r {
             m.clips_folder = v["clipsFolder"].as_str().unwrap_or("").into();
             m.games = list(&v["gameBundleIDs"], |id| id.as_str().map(Into::into));
-            m.set_game_running(false);
+            m.vision_model = VisionModel::ALL.into_iter().find(|c| v["visionModel"] == c.id()).unwrap_or_default();
+            // A game can be running already, above all when the engine starts again after a crash.
+            m.set_game_running(m.is_game_running);
             m.update_setup_guidance();
         });
     }
@@ -355,6 +377,30 @@ impl Model {
         self.is_game_running = active;
         self.status = if active { "Game running — new clips will remain queued".into() } else { "Ready".into() };
         self.ask("setGameActivity", json!({"active": active}), |_, _| {});
+    }
+
+    /// Asks what the graphics card can do. Settings shows it beside the video models.
+    pub fn refresh_graphics_notice(&mut self) {
+        self.ask("getSystemStatus", json!({}), |m, r| if let Ok(v) = r { m.graphics_notice = v["graphicsNotice"].as_str().unwrap_or("").into() });
+    }
+    /// The engine cannot swap the model while something uses it.
+    pub fn can_change_vision_model(&self) -> bool {
+        self.ready && !self.engine_down && !self.is_indexing && !self.is_downloading_models && !self.is_changing_model_runtime
+    }
+    pub fn choose_vision_model(&mut self, choice: VisionModel) {
+        if choice == self.vision_model || !self.can_change_vision_model() { return }
+        let before = std::mem::replace(&mut self.vision_model, choice);
+        self.is_changing_model_runtime = true;
+        self.ask("updateSettings", json!({"visionModel": choice.id()}), move |m, r| {
+            m.is_changing_model_runtime = false;
+            if let Err(failure) = r { m.vision_model = before; m.model_runtime_message = failure.plain() } else {
+                m.model_runtime_message.clear();
+                m.model_download_status.clear();
+            }
+            m.refresh_model_status();
+            m.refresh_model_runtime_status();
+            m.refresh_graphics_notice();
+        });
     }
 
     pub fn refresh_model_status(&mut self) {

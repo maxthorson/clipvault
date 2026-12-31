@@ -43,8 +43,11 @@ pub fn note(ui: &mut Ui, text: &str) { ink::label(ui, text, theme::CALLOUT, Them
 /// A scrolling page whose view places everything itself. `content` gets the top
 /// left corner of the page's text, its width and the part that is on screen,
 /// and returns how far down it went. Pages open at the top.
+///
+/// The width never depends on whether the bar is needed. A video is less high on
+/// a narrower page, so it could fit without the bar, and the page would shake.
 #[derive(Default)]
-pub struct Scroll { opened: bool, bar: bool }
+pub struct Scroll { opened: bool }
 
 impl Scroll {
     /// True only on the first frame, SwiftUI's `onAppear`.
@@ -53,14 +56,11 @@ impl Scroll {
     pub fn show(&mut self, ui: &mut Ui, name: &str, content: impl FnOnce(&mut Ui, Pos2, f32, Rect) -> f32) {
         let mut area = ScrollArea::vertical().id_salt(name).auto_shrink(false);
         if !std::mem::replace(&mut self.opened, true) { area = area.vertical_scroll_offset(0.0) }
-        let bar = self.bar;
-        let out = area.show_viewport(ui, |ui, view| {
+        area.show_viewport(ui, |ui, view| {
             let page = ui.max_rect();
-            let width = page.width() - 2.0 * EDGE - if bar { SCROLL_BAR } else { 0.0 };
+            let width = page.width() - 2.0 * EDGE - SCROLL_BAR;
             let bottom = content(ui, page.min + vec2(EDGE, 0.0), width, view);
             ui.set_min_size(vec2(page.width(), bottom + EDGE));
         });
-        self.bar = out.content_size.y > out.inner_rect.height() + 0.5;
-        if self.bar != bar { ui.ctx().request_repaint() }
     }
 }

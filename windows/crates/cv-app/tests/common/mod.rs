@@ -24,6 +24,7 @@ pub struct Library {
     /// How many clips the next scan finds.
     pub new_clips: usize,
     pub closed: bool,
+    pub graphics_notice: String,
     pub revived: usize,
     pub waiting: Vec<(u64, String, Value)>,
     pub out: Vec<Incoming>,
@@ -100,6 +101,7 @@ impl Library {
             "getSettings" => self.settings.clone(),
             "updateSettings" => { for (k, v) in p.as_object().unwrap() { self.settings[k] = v.clone() } self.settings.clone() }
             "getModelStatus" => self.models.clone(),
+            "getSystemStatus" => json!({"graphicsNotice": self.graphics_notice}),
             "getModelRuntimeStatus" => json!({"state": "unloaded", "loadedCount": 0}),
             "getLibraryStats" => json!({"clipCount": self.clips.len(), "lastScanAt": "2026-05-20T10:00:00Z"}),
             "getJobActivity" => json!({

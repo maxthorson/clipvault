@@ -15,6 +15,10 @@ pub struct Tray {
     playing: bool,
 }
 
+/// What the menu asks of the window.
+#[derive(Default)]
+pub struct Asked { pub open: bool, pub quit: bool }
+
 /// Where "Stop After Current Segment" goes: after "Scan Selected Clips…".
 const STOP_AT: usize = 6;
 
@@ -42,7 +46,7 @@ impl Tray {
         Some(Self { icon, menu, status, refresh, scan, selected, stop, open, quit, chosen, shown: String::new(), stop_listed: false, playing: false })
     }
 
-    pub fn update(&mut self, ctx: &Context, model: &mut Model) {
+    pub fn update(&mut self, model: &mut Model) -> Asked {
         let key = format!("{}{}{}{}", model.status, model.is_indexing, model.is_game_running, model.clips_folder.is_empty());
         if key != self.shown {
             self.status.set_text(&model.status);
@@ -60,17 +64,15 @@ impl Tray {
             }
             self.shown = key;
         }
-        let front = || {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        };
+        let mut asked = Asked::default();
         while let Ok(id) = self.chosen.try_recv() {
             if id == *self.refresh.id() { model.refresh() }
             else if id == *self.scan.id() { model.scan_library() }
-            else if id == *self.selected.id() { front(); model.scan_selected() }
+            else if id == *self.selected.id() { asked.open = true; model.scan_selected() }
             else if id == *self.stop.id() { model.stop_indexing() }
-            else if id == *self.open.id() { front() }
-            else if id == *self.quit.id() { ctx.send_viewport_cmd(egui::ViewportCommand::Close) }
+            else if id == *self.open.id() { asked.open = true }
+            else if id == *self.quit.id() { asked.quit = true }
         }
+        asked
     }
 }
