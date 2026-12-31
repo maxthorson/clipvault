@@ -43,6 +43,18 @@ def _filled(path: Path) -> bool:
         return False
 
 
+def _still_there(row, other: Path) -> bool:
+    """Whether a clip's own file is unchanged, and `other` is a second file."""
+    own = Path(row["filepath"])
+    try:
+        stat = own.stat()
+        renamed = str(own).casefold() == str(other.resolve()).casefold() and own.samefile(other)
+    except OSError:
+        return False
+    # On a Mac, Clip.mp4 still opens after it was renamed to clip.mp4.
+    return stat.st_size == row["size"] and stat.st_mtime == row["mtime"] and not renamed
+
+
 class Storage:
     def __init__(self, data_dir: Path):
         self.data_dir = data_dir.expanduser().resolve()
@@ -367,7 +379,7 @@ class Storage:
         resolved = str(path.resolve())
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT id,filepath,mtime,availability FROM clips WHERE fingerprint=?", (fingerprint,)
+                "SELECT id,filepath,size,mtime,availability FROM clips WHERE fingerprint=?", (fingerprint,)
             ).fetchone()
             created = row is None
             there = connection.execute(
@@ -395,6 +407,10 @@ class Storage:
                                    (f"{resolved}#replaced-{there['id']}", there["id"]))
             if row:
                 clip_id = row["id"]
+                if row["filepath"] != resolved and _still_there(row, path):
+                    # This is a second copy. The clip stays with the file it already has.
+                    path = Path(row["filepath"])
+                    resolved, stat = row["filepath"], path.stat()
                 # Polling a stable folder should not move old clips ahead of a fresh import.
                 if (row["filepath"] != resolved or row["mtime"] != stat.st_mtime
                         or row["availability"] != "available"):

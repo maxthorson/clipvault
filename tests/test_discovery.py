@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import threading
 from pathlib import Path
@@ -139,3 +140,67 @@ def test_slow_requests_do_not_hold_up_the_others(tmp_path: Path, monkeypatch, ca
     monkeypatch.setattr("sys.stdin", requests())
     serve(backend)
     assert [json.loads(line)["id"] for line in said[0].splitlines()] == [4, 5]
+
+
+def _entry(storage):
+    with storage.connect() as connection:
+        rows = connection.execute("SELECT id,filepath,filename,availability FROM clips").fetchall()
+    assert len(rows) == 1  # Two copies of one file are still one clip.
+    return tuple(rows[0])
+
+
+@pytest.fixture
+def copies(tmp_path: Path):
+    """A clip that is already in the library, and a later copy of the same file."""
+    library = (tmp_path / "library").resolve()
+    library.mkdir()
+    original, copy = library / "original.mp4", library / "a-copy.mp4"
+    original.write_bytes(b"made-up video")
+    storage = Storage(tmp_path / "data")
+    discovery = DiscoveryService(storage)
+    assert len(discovery.scan(library, assume_stable=True)) == 1
+    copy.write_bytes(original.read_bytes())
+    os.utime(copy, (1_700_000_000, 1_700_000_000))
+    return storage, discovery, library, original, copy
+
+
+def test_repeated_scans_keep_the_first_of_two_identical_files(copies):
+    storage, discovery, library, original, _ = copies
+    before = _entry(storage)
+    assert before[1:3] == (str(original), original.name)
+
+    seen = []
+    for _ in range(4):
+        assert discovery.scan(library, assume_stable=True) == []
+        seen.append(_entry(storage)[2])
+
+    assert seen == [original.name] * 4
+    assert _entry(storage) == before
+
+
+def test_choosing_the_copy_by_hand_keeps_the_original(copies):
+    storage, discovery, _, _, copy = copies
+    before = _entry(storage)
+    assert len(discovery.scan_files([copy], assume_stable=True)) == 1
+    assert _entry(storage) == before
+
+
+def test_a_copy_takes_over_when_the_original_is_deleted(copies):
+    storage, discovery, library, original, copy = copies
+    clip = _entry(storage)[0]
+    original.unlink()
+    for _ in range(3):
+        assert discovery.scan(library, assume_stable=True) == []
+        assert _entry(storage) == (clip, str(copy), copy.name, "available")
+
+
+def test_a_moved_original_is_followed(copies):
+    storage, discovery, library, original, copy = copies
+    clip = _entry(storage)[0]
+    copy.unlink()
+    moved = library / "folder" / "renamed.mp4"
+    moved.parent.mkdir()
+    original.rename(moved)
+    for _ in range(3):
+        assert discovery.scan(library, assume_stable=True) == []
+        assert _entry(storage) == (clip, str(moved), moved.name, "available")

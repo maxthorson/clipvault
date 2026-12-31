@@ -238,3 +238,98 @@ impl DiscoveryService {
         lock(&self.notices).clone()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    type Entry = (i64, String, String, String);
+
+    /// A clip that is already in the library, and a later copy of the same file.
+    struct Copies {
+        _folder: tempfile::TempDir,
+        library: PathBuf,
+        original: PathBuf,
+        copy: PathBuf,
+        discovery: DiscoveryService,
+    }
+
+    impl Copies {
+        fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let library = paths::resolve(folder.path()).join("library");
+            fs::create_dir(&library).unwrap();
+            let (original, copy) = (library.join("original.mp4"), library.join("a-copy.mp4"));
+            fs::write(&original, b"made-up video").unwrap();
+            let storage = Arc::new(Storage::open(&folder.path().join("data")).unwrap());
+            let discovery = DiscoveryService::new(storage, 30.0);
+            assert_eq!(discovery.scan(&library, true, None).unwrap().len(), 1);
+            fs::write(&copy, b"made-up video").unwrap();
+            let earlier = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+            fs::File::options().write(true).open(&copy).unwrap().set_modified(earlier).unwrap();
+            Self { _folder: folder, library, original, copy, discovery }
+        }
+
+        fn scan(&self) {
+            assert!(self.discovery.scan(&self.library, true, None).unwrap().is_empty());
+        }
+
+        fn entry(&self) -> Entry {
+            let sql = "SELECT id,filepath,filename,availability FROM clips";
+            let read = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?));
+            let mut found: Vec<Entry> = rows(&self.discovery.storage.connect().unwrap(), sql, [], read).unwrap();
+            assert_eq!(found.len(), 1); // Two copies of one file are still one clip.
+            found.remove(0)
+        }
+    }
+
+    fn at(clip: i64, path: &Path) -> Entry {
+        (clip, path.to_string_lossy().into_owned(), paths::name(path), "available".into())
+    }
+
+    #[test]
+    fn repeated_scans_keep_the_first_of_two_identical_files() {
+        let copies = Copies::new();
+        let before = copies.entry();
+        assert_eq!(before, at(before.0, &copies.original));
+        for _ in 0..4 {
+            copies.scan();
+            assert_eq!(copies.entry().2, "original.mp4");
+        }
+        assert_eq!(copies.entry(), before);
+    }
+
+    #[test]
+    fn choosing_the_copy_by_hand_keeps_the_original() {
+        let copies = Copies::new();
+        let before = copies.entry();
+        assert_eq!(copies.discovery.scan_files(std::slice::from_ref(&copies.copy), true, None).unwrap().len(), 1);
+        assert_eq!(copies.entry(), before);
+    }
+
+    #[test]
+    fn a_copy_takes_over_when_the_original_is_deleted() {
+        let copies = Copies::new();
+        let clip = copies.entry().0;
+        fs::remove_file(&copies.original).unwrap();
+        for _ in 0..3 {
+            copies.scan();
+            assert_eq!(copies.entry(), at(clip, &copies.copy));
+        }
+    }
+
+    #[test]
+    fn a_moved_original_is_followed() {
+        let copies = Copies::new();
+        let clip = copies.entry().0;
+        fs::remove_file(&copies.copy).unwrap();
+        let moved = copies.library.join("folder").join("renamed.mp4");
+        fs::create_dir(moved.parent().unwrap()).unwrap();
+        fs::rename(&copies.original, &moved).unwrap();
+        for _ in 0..3 {
+            copies.scan();
+            assert_eq!(copies.entry(), at(clip, &moved));
+        }
+    }
+}
