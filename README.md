@@ -4,9 +4,9 @@ Find any moment in your gameplay clips by what happened, who said what, or where
 
 <!-- Hero GIF: type `my kills Mid Vent`, the clip opens at the moment -->
 
-Clipvault is a local open source tool to help organize and create a searchable database of your clips.
+You should be able to find a funny moment, a cool play or something your friend said without scrolling through hundreds of clips. Apps like Medal and SteelSeries GG don't really tag what happens inside a clip, so finding a good old one is hard.
 
-The whole point is to be able to find funny moment, times where your friends said things, cool moments, that may not always be tracked by the clipping software you use. Softwares like Medal and Steelseries GG either require an always online approach to have your clips, or a lack of good tagging for things that happen within the clip, making finding an old good clip difficult to do. However, what reason does anyone have to upload all of their clips to the cloud for some simple processing? In comes Clipvault. Everything is locally processed and thus, everything stays on your computer and nice and secure.
+Clipvault goes through your whole clip folder and makes all of it searchable. It all runs on your own computer, so you never have to upload your clips anywhere.
 
 ## Mac and Windows
 
@@ -28,17 +28,24 @@ The Windows version is a port of the Mac one, made to look and work the same.
 
 ## How clips become searchable
 
-1. Find stable MP4, MOV and M4V files and read recorder metadata and each audio track with FFmpeg.
+1. Find finished clips (MP4, MOV, M4V, MKV, WebM, FLV and TS) and read recorder metadata and each audio track with FFmpeg.
 2. Sample the timeline every half second and transcribe speech locally with Whisper.
-3. Identify the game from capture info, HUD layout and Qwen2.5-VL when needed, then check on-screen evidence for events and places.
+3. Identify the game from capture info, HUD layout and a local vision model (Qwen3.5-9B) when needed, then check on-screen evidence for events and places.
 4. Build a title and timed highlights. Unknown stays unknown instead of guessed.
 5. Save it all in SQLite for text, filter and vector search.
+
+## The hard parts
+
+- **Speed.** A frame every half second is a lot of images for a model to look at. On one test clip, shrinking the frames to 640 pixels wide cut that step from 210 seconds to 90, and the tags got a little better. Testing on eight clips from different games later brought it down to 512 pixels, which was about 22% faster again. The numbers are in the [performance plan](docs/PERFORMANCE_PLAN.md).
+- **Kill feeds.** The first version looked for them at fixed spots on the screen, so a different HUD size or a smaller video made it miss kills. Now it finds the rows by their colors instead.
+- **Not making things up.** Events and places need evidence on the screen. If Clipvault can't tell for sure, it leaves that blank.
+- **Two platforms.** The Mac app is SwiftUI on top of a Python engine that runs its models on Apple Silicon with MLX. The Windows version is a separate app and engine in Rust.
 
 ## Privacy
 
 Everything runs on your computer. Clipvault has no account, no telemetry and no cloud processing. The only time it goes online is when you choose to download the models in Settings. Your index and transcripts stay in `~/Library/Application Support/Clipvault` on Mac or `%LOCALAPPDATA%\Clipvault` on Windows, and your clips stay where they are.
 
-The project will remain free, open source, and does not collect any data at all. (mainly because i dont know how to do that and think its scummy)
+Clipvault is free and open source, and it will stay that way. It doesn't collect any data at all, because I think that's scummy.
 
 ## Requirements
 
@@ -103,12 +110,9 @@ Prefer the terminal? On the Mac, `.venv/bin/clipvault --help` covers scanning, i
 
 ## How it was made
 
-This project is majority created with ChatGPT Codex, with responsible use by the developer to ensure output is meaningful and correct.
-<sub><sup> i did write the readme tho <3 </sup></sub>
+I designed how Clipvault works, from the pipeline to the search, and worked through the speed and accuracy problems above. I used AI coding tools, mainly ChatGPT Codex, to help write the code, and checked the results against real clips.
 
-<sub><sup> btw if you charge for products made almost entirely with ai, youre weird </sup></sub>
-
-also anything related to visual design, like the ui, is fully planned and sketched out by me, and anything artistic (like logos, pngs, icons, etc) are either free to use or created by me, please never replace real artists with ai.
+I planned and sketched the whole UI myself. The logos, icons and other art are either made by me or free to use. Please never replace real artists with AI.
 
 ## Developer setup
 
