@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import time
 from dataclasses import asdict, dataclass
@@ -87,6 +88,12 @@ def model_names() -> dict[str, str]:
     return names
 
 
+# Where the commit of each model without a fixed revision is written down the first time it is found, so
+# later lookups and downloads keep using that commit instead of whatever the model's owner publishes next.
+REVISIONS_FILE = "model-revisions.json"
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
 class ModelDownloadError(RuntimeError):
     pass
 
@@ -118,6 +125,33 @@ class ModelDownloadManager:
         self._snapshot_download = snapshot_download
         self._disk_usage = disk_usage
         self._sleep = sleep
+        self._recorded = self._read_recorded()
+
+    def _read_recorded(self) -> dict[str, str]:
+        try:
+            data = json.loads((self.root / REVISIONS_FILE).read_text())
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {str(repo): str(sha) for repo, sha in data.items() if _COMMIT.fullmatch(str(sha))}
+
+    def revision(self, key: str) -> str | None:
+        """The commit a model is fixed to: its spec's own, or the one first found on this computer."""
+        spec = self._spec(key)
+        return spec.revision or self._recorded.get(spec.repo_id)
+
+    def _remember(self, spec: ModelSpec, path: Any) -> None:
+        if spec.revision or spec.repo_id in self._recorded:
+            return
+        commit = Path(str(path)).name
+        if not _COMMIT.fullmatch(commit):
+            return
+        self._recorded[spec.repo_id] = commit
+        target = self.root / REVISIONS_FILE
+        temporary = target.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self._recorded, indent=2, sort_keys=True) + "\n")
+        os.replace(temporary, target)
 
     @staticmethod
     def offline_requested() -> bool:
@@ -139,7 +173,7 @@ class ModelDownloadManager:
         try:
             value = self._download(
                 spec.repo_id,
-                revision=spec.revision,
+                revision=self.revision(key),
                 cache_dir=self.cache_dir,
                 local_files_only=True,
                 ignore_patterns=list(spec.ignore_patterns),
@@ -149,6 +183,7 @@ class ModelDownloadManager:
                 self.upgrade_notice(key)
                 or f"{spec.display_name} is not downloaded. Open Settings and download models first."
             ) from error
+        self._remember(spec, value)
         return Path(value)
 
     def upgrade_notice(self, key: str) -> str:
@@ -172,6 +207,7 @@ class ModelDownloadManager:
                 path, state, message = None, "missing", str(error)
             rows.append({
                 **asdict(spec),
+                "revision": self.revision(spec.key),
                 "state": state,
                 "local_path": str(path) if path else "",
                 "message": message,
@@ -191,7 +227,7 @@ class ModelDownloadManager:
         for spec in selected:
             files = self._download(
                 spec.repo_id,
-                revision=spec.revision,
+                revision=self.revision(spec.key),
                 cache_dir=self.cache_dir,
                 dry_run=True,
                 ignore_patterns=list(spec.ignore_patterns),
@@ -238,14 +274,15 @@ class ModelDownloadManager:
             })
             for attempt in range(1, retries + 1):
                 try:
-                    self._download(
+                    value = self._download(
                         spec.repo_id,
-                        revision=spec.revision,
+                        revision=self.revision(spec.key),
                         cache_dir=self.cache_dir,
                         local_files_only=False,
                         ignore_patterns=list(spec.ignore_patterns),
                         tqdm_class=progress_bar_type(callback, spec.key),
                     )
+                    self._remember(spec, value)
                     break
                 except Exception as error:
                     if attempt >= retries:

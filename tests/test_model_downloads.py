@@ -171,3 +171,61 @@ def test_models_of_older_clips_keep_a_readable_name():
     assert names["mlx-community/Qwen2.5-VL-7B-Instruct-4bit"] == "Qwen2.5-VL 7B 4-bit"
     assert names[mlx.VISION_MODEL] == "Qwen3.5 9B 4-bit"
     assert names[mlx.EMBEDDING_MODEL]
+
+
+class CommitHub(FakeHub):
+    """A hub that answers with a snapshot folder named for a commit, as the real one does."""
+
+    def __init__(self, root: Path, commit: str):
+        super().__init__(root)
+        self.commit = commit
+
+    def __call__(self, repo_id: str, **kwargs):
+        super().__call__(repo_id, **kwargs)
+        if kwargs.get("dry_run"):
+            return [SimpleNamespace(file_size=100, is_cached=repo_id in self.downloaded)]
+        path = self.root / "snapshots" / (kwargs.get("revision") or self.commit)
+        path.mkdir(parents=True, exist_ok=True)
+        return str(path)
+
+
+def test_an_unpinned_model_keeps_the_commit_it_first_downloaded(tmp_path: Path):
+    first, later = "a" * 40, "b" * 40
+    hub = CommitHub(tmp_path, first)
+    downloads = manager(tmp_path, hub)
+    assert downloads.revision("test") is None
+    downloads.download_all()
+    assert downloads.revision("test") == first
+
+    # The owner publishes a new commit; this computer keeps asking for the first one, even after a restart.
+    hub.commit, hub.calls = later, []
+    again = manager(tmp_path, hub)
+    again.download_all()
+    again.local_path("test")
+    assert {call[1]["revision"] for call in hub.calls} == {first}
+    assert {row["key"]: row for row in again.status()}["test"]["revision"] == first
+
+
+def test_an_existing_download_is_pinned_without_the_network(tmp_path: Path):
+    commit = "c" * 40
+    hub = CommitHub(tmp_path, commit)
+    hub.downloaded.add("owner/test")
+    downloads = manager(tmp_path, hub)
+    downloads.local_path("test")
+    assert json.loads((tmp_path / "models" / "model-revisions.json").read_text()) == {"owner/test": commit}
+    assert not any(call[1].get("local_files_only") is False for call in hub.calls)
+
+
+def test_a_fixed_revision_is_never_replaced_by_a_recorded_one(tmp_path: Path):
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "model-revisions.json").write_text(json.dumps({"owner/test": "d" * 40}))
+    downloads = ModelDownloadManager(
+        tmp_path / "models", (ModelSpec("test", "Test model", "owner/test", "abc123"),),
+        snapshot_download=CommitHub(tmp_path, "e" * 40), disk_usage=lambda _: SimpleNamespace(free=3_000_000_000))
+    assert downloads.revision("test") == "abc123"
+
+
+def test_a_damaged_revisions_file_is_ignored(tmp_path: Path):
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "model-revisions.json").write_text("{not json")
+    assert manager(tmp_path, FakeHub(tmp_path)).revision("test") is None
