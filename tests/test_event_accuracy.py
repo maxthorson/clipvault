@@ -596,3 +596,67 @@ def test_counter_strike_counts_no_kill_of_a_watched_teammate():
     assert events(first, first, first) == []
     assert events({}, death, death, death, first, first) == [("death", .5)]
     assert events({}, death, death, death, "BUY PHASE", "BUY PHASE", first, first) == [("death", .5), ("kill", 3)]
+
+
+def rivals_banner(word, *, back=(60, 70, 90)):
+    """The result banner of Marvel Rivals: large white letters, slanted and tilted, over a yellow slash."""
+    from PIL import Image, ImageDraw, ImageFont
+    letters = Image.new("L", (1920, 1080), 0)
+    ImageDraw.Draw(letters).text((950, 567), word, font=ImageFont.load_default(230), fill=255, anchor="mm",
+                                 stroke_width=5, stroke_fill=255)
+    letters = letters.transform(letters.size, Image.Transform.AFFINE, (1, .19, -.19*567, 0, 1, 0),
+                                Image.Resampling.BICUBIC).rotate(1.3, Image.Resampling.BICUBIC, center=(950, 567))
+    image = Image.new("RGB", (1920, 1080), back)
+    ImageDraw.Draw(image).polygon([(300, 560), (1700, 500), (1650, 690), (350, 740)], fill=(240, 210, 40))
+    image.paste((250, 245, 250), (0, 0), letters)
+    return image
+
+
+def said(*lines):
+    return lambda image, mode=6: list(lines)
+
+
+@pytest.mark.skipif(not ocr.path(), reason="Tesseract is not installed")
+@pytest.mark.parametrize("word,label", [("VICTORY", "victory"), ("DEFEAT", "defeat"), ("OVERTIME", "")])
+def test_the_slanted_rivals_result_is_read(word, label):
+    assert player_events.rivals_result(rivals_banner(word), ocr.read) == label
+
+
+@pytest.mark.parametrize("text,label", [
+    ("VICTORY", "victory"), ("'VICTORY", "victory"), ("yICTORY", "victory"), ("VICTOR", "victory"),
+    ("VIETORV", ""), ("HISTORY", ""), ("FACTORY", ""), ("DEFEAT", "defeat"), ("DEFEAI", ""), ("DEFEATED", ""), ("", "")])
+def test_a_rivals_result_allows_one_wrong_letter_in_victory_only(text, label):
+    assert player_events.rivals_result(rivals_banner("VICTORY"), said(text)) == label
+
+
+def test_a_frame_without_large_lettering_is_not_read():
+    from PIL import Image
+
+    def read(image, mode=6):
+        raise AssertionError("Tesseract was started")
+    for shade in ((60, 70, 90), (250, 250, 250)):
+        assert player_events.rivals_result(Image.new("RGB", (1920, 1080), shade), read) == ""
+
+
+def seen_by_vision(*groups):
+    return [ClipEvidence(onscreen_text=group) for group in groups]
+
+
+def test_a_rivals_banner_counts_when_the_vision_model_read_it_too():
+    rows = [{}] * 7 + [{"banner": "victory"}] * 3 + [{}] * 4
+    agreed = seen_by_vision([], ["Victory"], ["VICTORY", "MVP"])
+    assert found("Marvel Rivals", *rows, segments=agreed) == [("victory", 3.5, "match")]
+    for other in (seen_by_vision([], [], []), seen_by_vision([], ["DEFEAT"], []), seen_by_vision(["VICTORY"], [], [])):
+        assert found("Marvel Rivals", *rows, segments=other) == []
+
+
+def test_a_rivals_result_read_both_ways_is_one_event():
+    rows = [{}] * 7 + [{"text": ["VICTORY"], "banner": "victory"}] * 3 + [{}] * 4
+    assert found("Marvel Rivals", *rows, segments=seen_by_vision([], ["VICTORY"], ["VICTORY"])) == [("victory", 3.5, "match")]
+
+
+@pytest.mark.parametrize("game,expected", [("marvel rivals", "victory"), ("overwatch", None)])
+def test_only_rivals_frames_are_searched_for_its_banner(tmp_path, game, expected):
+    rivals_banner("VICTORY").save(tmp_path / "frame.png")
+    _, signals, _ = hud._observe(tmp_path / "frame.png", game, said("VICTORY"))
+    assert signals.get("banner") == expected
