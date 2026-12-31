@@ -22,7 +22,7 @@ computer, can continue without the earlier chat.
 - Accurate games, titles, tags and events. Unknown is better than wrong.
 - A distinctive look with real, styled buttons. No sparkle icons, no generic AI look, no cross-fading of the
   grid. The scan button fills with progress. Player controls sit below the video and always respond at once.
-- Keep `README.md` as it is. It still names Qwen2.5-VL and only lists MP4, MOV and M4V. Tell the owner, don't edit.
+- `README.md` was rewritten at the owner's request on December 31, 2026. Ask before changing its wording again.
 - Only mute per track and one master volume. No speed or frame-step control, because the Mac app has none.
 
 ## Job 1: the Qwen3.5-9B switch (library indexed on December 25)
